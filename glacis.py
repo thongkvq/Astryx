@@ -164,7 +164,10 @@ def run_app(start_hidden=False, debug=False):
     import glacis_api as API
     import tray as TRAY
 
-    state = {"window": None, "quitting": False, "tray": None, "single": None}
+    state = {"window": None, "quitting": False, "tray": None, "single": None, "releasing": False}
+    # Thu xuong khay = DONG han cua so -> WebView2 (6 tien trinh, ~300-600 MB) thoat het.
+    # Bam mo lai -> show_evt bao vong chinh tao cua so moi (do tren may: mo lai ~1 s).
+    show_evt = threading.Event()
     ico_path = TRAY.icon_path("ico")
     chrome = _Win32WindowChrome(ico_path, TRAY.icon_path("ico", "light"))
 
@@ -207,7 +210,11 @@ def run_app(start_hidden=False, debug=False):
 
     def show_window():
         w = state["window"]
-        if w is None or state["quitting"]:
+        if state["quitting"]:
+            return
+        if w is None or state["releasing"]:
+            ctrl.set_hidden(False)
+            show_evt.set()              # vong chinh se tao cua so moi
             return
         if not show_lock.acquire(blocking=False):
             return                      # đang mở cửa sổ ở luồng khác rồi
@@ -251,12 +258,22 @@ def run_app(start_hidden=False, debug=False):
             ctrl.remember_window()
         except Exception:
             pass
-        eval_js("window.__glacisSetHidden && window.__glacisSetHidden(true)")
-        try:
-            w.hide()
-        except Exception:
-            pass
-        ctrl.set_hidden(True)
+        if ctrl.cfg.get("tray_release_ui", True):
+            # Dong han cua so: webview.start() tra ve, WebView2 thoat; vong chinh cho show_evt.
+            ctrl.set_hidden(True)
+            state["releasing"] = True
+            try:
+                w.destroy()
+            except Exception as e:
+                state["releasing"] = False
+                ctrl._log(f"Giao diện: đóng cửa sổ lỗi: {e}")
+        else:
+            eval_js("window.__glacisSetHidden && window.__glacisSetHidden(true)")
+            try:
+                w.hide()
+            except Exception:
+                pass
+            ctrl.set_hidden(True)
         if state["tray"]:
             state["tray"].notify_hidden()
 
@@ -286,6 +303,7 @@ def run_app(start_hidden=False, debug=False):
             server.stop()
         except Exception:
             pass
+        show_evt.set()                  # danh thuc vong chinh neu dang cho (cua so da dong)
         w = state["window"]
         if w is not None:
             try:
@@ -325,52 +343,54 @@ def run_app(start_hidden=False, debug=False):
     except Exception:
         pass
 
-    window = webview.create_window(
-        title=f"{API.APP_NAME}",
-        url=url,
-        js_api=js_api,
-        width=1360,
-        height=880,
-        min_size=(1060, 700),
-        resizable=True,
-        frameless=True,
-        easy_drag=False,
-        shadow=True,
-        hidden=bool(start_hidden),
-        background_color=bg_hex,
-    )
-    state["window"] = window
-    ctrl.window = window
+    def make_window(hidden):
+        window = webview.create_window(
+            title=f"{API.APP_NAME}",
+            url=url,
+            js_api=js_api,
+            width=1360,
+            height=880,
+            min_size=(1060, 700),
+            resizable=True,
+            frameless=True,
+            easy_drag=False,
+            shadow=True,
+            hidden=bool(hidden),
+            background_color=bg_hex,
+        )
+        state["window"] = window
+        ctrl.window = window
 
-    def on_closing():
-        if state["quitting"]:
+        def on_closing():
+            if state["quitting"] or state["releasing"]:
+                return True
+            if ctrl.cfg.get("close_to_tray", True):
+                threading.Thread(target=hide_to_tray, daemon=True).start()
+                return False
+            threading.Thread(target=quit_app, daemon=True).start()
             return True
-        if ctrl.cfg.get("close_to_tray", True):
-            threading.Thread(target=hide_to_tray, daemon=True).start()
-            return False
-        threading.Thread(target=quit_app, daemon=True).start()
-        return True
 
-    def on_shown():
-        chrome.apply(window)
-        try:
-            ctrl.apply_window_guard(restore_geom=not state.get("geom_done"))
-            state["geom_done"] = True
-        except Exception:
-            pass
-        # Re-apply once more after WinForms finishes initial layout
-        threading.Timer(0.15, lambda: chrome.apply(window)).start()
+        def on_shown():
+            chrome.apply(window)
+            try:
+                # moi cua so moi deu khoi phuc vi tri/co lan truoc (remember_window luc thu xuong khay)
+                ctrl.apply_window_guard(restore_geom=True)
+            except Exception:
+                pass
+            # Re-apply once more after WinForms finishes initial layout
+            threading.Timer(0.15, lambda: chrome.apply(window)).start()
 
-    def on_loaded():
-        ctrl._log("Giao diện: WebView2 đã nạp trang.")
-        chrome.apply(window)
-        if start_hidden and ctrl._hidden:
-            eval_js("window.__glacisSetHidden && window.__glacisSetHidden(true)")
+        def on_loaded():
+            ctrl._log("Giao diện: WebView2 đã nạp trang.")
+            chrome.apply(window)
+            if hidden and ctrl._hidden:
+                eval_js("window.__glacisSetHidden && window.__glacisSetHidden(true)")
 
-    ctrl._log(f"Giao diện: tạo cửa sổ ({'ẩn xuống khay' if start_hidden else 'hiện'}).")
-    window.events.closing += on_closing
-    window.events.shown += on_shown
-    window.events.loaded += on_loaded
+        ctrl._log(f"Giao diện: tạo cửa sổ ({'ẩn xuống khay' if hidden else 'hiện'}).")
+        window.events.closing += on_closing
+        window.events.shown += on_shown
+        window.events.loaded += on_loaded
+        return window
 
     # Start System Tray
     try:
@@ -397,14 +417,33 @@ def run_app(start_hidden=False, debug=False):
     wv_storage = os.path.join(local_app, "GLACIS", "WebView2")
     os.makedirs(wv_storage, exist_ok=True)
 
+    release_ui = ctrl.cfg.get("tray_release_ui", True)
     try:
-        webview.start(
-            gui="edgechromium",
-            debug=bool(debug),
-            storage_path=wv_storage,
-            private_mode=False,
-            icon=ico_path,
-        )
+        if start_hidden and release_ui:
+            # Bat may (--tray): chua tao WebView2, chi chay phan cung + khay; mo khi nguoi dung bam.
+            ctrl._log("Giao diện: chạy dưới khay, chưa nạp WebView2 (tiết kiệm RAM).")
+        else:
+            make_window(start_hidden)
+        while not state["quitting"]:
+            if state["window"] is not None:
+                webview.start(
+                    gui="edgechromium",
+                    debug=bool(debug),
+                    storage_path=wv_storage,
+                    private_mode=False,
+                    icon=ico_path,
+                )
+                state["window"] = None
+                ctrl.window = None
+                if not state["releasing"]:
+                    break               # cua so dong vi ly do khac (thoat app)
+                state["releasing"] = False
+                ctrl._log("Giao diện: đã đóng WebView2 (chạy dưới khay).")
+            show_evt.wait()
+            show_evt.clear()
+            if state["quitting"]:
+                break
+            make_window(False)
     finally:
         quit_app()
 
