@@ -234,6 +234,7 @@ class NV_I2C_INFO_V3(ctypes.Structure):
 class NvApi:
     ID_INIT, ID_ENUM, ID_NAME = 0x0150E828, 0xE5AC921F, 0xCEEE8E9F
     ID_WRITE, ID_READ = 0x283AC65A, 0x4D7B0709
+    ID_PCI = 0x2DDFB66E  # NvAPI_GPU_GetPCIIdentifiers
     _inst = None
 
     @classmethod
@@ -266,6 +267,16 @@ class NvApi:
         io = (ctypes.c_void_p, ctypes.POINTER(NV_I2C_INFO_V3), ctypes.POINTER(ctypes.c_uint32))
         self._write = fn(self.ID_WRITE, *io)
         self._read = fn(self.ID_READ, *io)
+        u32p = ctypes.POINTER(ctypes.c_uint32)
+        self._pci = fn(self.ID_PCI, ctypes.c_void_p, u32p, u32p, u32p, u32p)
+
+    def pci_ids(self, gpu):
+        """(device_id, subsystem_id) dang NVAPI: device_id = DEV<<16 | VEN (vd 0x2B8510DE),
+        subsystem_id = SUBSYS_DEV<<16 | SUBSYS_VEN (vd 0x89DF1043). Loi -> (0, 0)."""
+        d, s, r, e = (ctypes.c_uint32(0) for _ in range(4))
+        if self._pci(gpu, ctypes.byref(d), ctypes.byref(s), ctypes.byref(r), ctypes.byref(e)) != 0:
+            return 0, 0
+        return d.value, s.value
 
     def gpus(self):
         arr = (ctypes.c_void_p * 64)()
@@ -303,6 +314,15 @@ class NvApi:
         unk = ctypes.c_uint32(0)
         st = self._read(gpu, ctypes.byref(info), ctypes.byref(unk))
         return st, buf.raw
+
+
+def _is_target_gpu(dev_id, sub_id):
+    """Cong an toan: chi card nao tra ve True moi duoc ghi I2C (0x61 / 0x75).
+    dev_id, sub_id lay tu NvApi.pci_ids(): dev_id = DEV<<16 | VEN, sub_id = SUBSYS_DEV<<16 | SUBSYS_VEN.
+    Card AORUS RTX 5090 Master ICE: VEN 10DE, DEV 2B85, subsystem vendor 1458 (Gigabyte).
+    Card cua may nay (ASUS ROG Astral RTX 5080): dev_id 0x2C0210DE, sub_id 0x89DF1043 -> phai ra False."""
+    # TODO(human): tra ve True chi khi dung card AORUS 5090 (xem docstring); moi truong hop khac False.
+    return False
 
 
 class BusLock:
@@ -377,6 +397,10 @@ class AorusGpu:
         self.api = NvApi.get()
         with self.lock:
             for g in self.api.gpus():
+                dev, sub = self.api.pci_ids(g)
+                if not _is_target_gpu(dev, sub):
+                    self.log(f"VGA: bỏ qua {self.api.name(g)} (PCI {dev:08X}/{sub:08X}) - không phải AORUS 5090")
+                    continue
                 if self.api.write(g, LCD_ADDR, cmd_frame(OP_PROBE, b"\x03")) != 0:
                     continue
                 st, _ = self.api.read(g, LCD_ADDR, 8)
@@ -384,7 +408,7 @@ class AorusGpu:
                     self.gpu, self.name = g, self.api.name(g)
                     break
             if not self.gpu:
-                raise GpuError("Không thấy màn LCD Edge View (0x61). Tắt GCC/AorusLcdService rồi thử lại.")
+                raise GpuError("Không thấy card AORUS RTX 5090 (đúng PCI ID) có màn Edge View (0x61).")
             # RGB Blackwell: chi probe bang ghi (KHONG doc)
             q = bytearray(64)
             q[0], q[1] = 0x10, 0x01
