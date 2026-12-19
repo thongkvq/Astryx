@@ -11,7 +11,11 @@ import os
 import sys
 import threading
 
-HERE = os.path.dirname(os.path.abspath(__file__))
+# numpy kem OpenBLAS: mac dinh moi luong CPU (32) commit san 1 buffer 32 MB = ~750 MB.
+# App chi dung numpy cho phep tinh anh nho, 1 luong la du. Phai dat TRUOC khi import numpy.
+os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
+
+HERE =os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 

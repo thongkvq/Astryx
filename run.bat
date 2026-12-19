@@ -5,7 +5,12 @@ cd /d "%~dp0"
 :: Tu dong xin quyen Administrator (can cho cam bien CPU/RAM + dieu khien quat)
 net session >nul 2>&1
 if %errorlevel% neq 0 (
-    powershell -NoProfile -Command "Start-Process -FilePath '%~f0' -ArgumentList '%*' -Verb RunAs"
+    :: -ArgumentList '' (chay khong tham so) lam PowerShell 5.1 bao loi va khong hien UAC
+    if "%~1"=="" (
+        powershell -NoProfile -Command "Start-Process -FilePath '%~f0' -Verb RunAs"
+    ) else (
+        powershell -NoProfile -Command "Start-Process -FilePath '%~f0' -ArgumentList '%*' -Verb RunAs"
+    )
     exit /b
 )
 
