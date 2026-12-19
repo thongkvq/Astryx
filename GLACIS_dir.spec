@@ -39,11 +39,19 @@ for root, _dirs, files in os.walk("assets"):
         if full not in ASSET_SKIP:
             asset_datas.append((full, root))
 
+# Man TURZX 5.2": font (Be Vietnam Pro, Chakra Petch) + nen/video cho cac mau ROG.
+# turzx_screen.py tim chung o <_MEIPASS>/turzx/... nen giu nguyen duong dan tuong doi.
+turzx_datas = []
+for sub in ("fonts", "assets"):
+    for root, _dirs, files in os.walk(os.path.join("turzx", sub)):
+        for name in files:
+            turzx_datas.append((os.path.join(root, name), root))
+
 a = Analysis(
     ['glacis.py'],
     pathex=[],
     binaries=[],
-    datas=asset_datas + [('web', 'web'), ('tools/PresentMon.exe', 'tools'), ('VERSION', '.')] + lhm_datas,
+    datas=asset_datas + turzx_datas + [('web', 'web'), ('tools/PresentMon.exe', 'tools'), ('VERSION', '.')] + lhm_datas,
     hiddenimports=['webview.platforms.winforms', 'webview.platforms.edgechromium', 'clr',
                    'pystray._win32', 'fps_pm'],
     hookspath=[],

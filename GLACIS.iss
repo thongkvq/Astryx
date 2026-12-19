@@ -92,7 +92,7 @@ BrowseDialogLabel=Chọn 1 thư mục trong danh sách rồi bấm OK.
 ExitSetupTitle=Thoát cài đặt
 ExitSetupMessage=Cài đặt chưa xong. Thoát bây giờ thì GLACIS sẽ chưa được cài.%n%nBạn có thể chạy lại bộ cài bất cứ lúc nào.%n%nThoát cài đặt?
 WelcomeLabel1=Chào mừng đến với bộ cài [name]
-WelcomeLabel2=Bộ cài sẽ cài [name/ver] vào máy.%n%nĐiều khiển màn hình 5", đèn ARGB, quạt và bơm của ROG Crosshair X870E Glacial, cùng màn Edge View và đèn RGB Fusion của AORUS RTX 5090 MASTER ICE.%n%nBộ cài tự kiểm tra máy: thiếu thành phần nào sẽ tự tải đúng thành phần đó rồi cài. Máy đã đủ thì không cần mạng.
+WelcomeLabel2=Bộ cài sẽ cài [name/ver] vào máy.%n%nĐiều khiển màn hình 5", đèn ARGB, LED RAM, quạt và bơm của ROG Crosshair X870E Glacial, màn TURZX 5.2" và nước làm mát (T_Sensor, LEAKSHIELD).%n%nBộ cài tự kiểm tra máy: thiếu thành phần nào sẽ tự tải đúng thành phần đó rồi cài. Máy đã đủ thì không cần mạng.
 WizardSelectDir=Chọn nơi cài đặt
 SelectDirDesc=Cài [name] vào đâu?
 SelectDirLabel3=Bộ cài sẽ cài [name] vào thư mục sau.
@@ -366,7 +366,8 @@ end;
 
 function HardwareSupported: Boolean;
 begin
-  Result := HwBoardOK and HwGpuOK;
+  { Ban PC: chi can main X870E Glacial; card khac (RTX 5080 Astral...) chi doc cam bien }
+  Result := HwBoardOK;
 end;
 
 { ---------------------------------------------------------------- mau theo app }
@@ -474,10 +475,9 @@ begin
     SetSt(SysIc[1], SysDe[1], ST_OK, 'AORUS RTX 5090 Master ICE')
   else begin
     if HwGpuName = '' then
-      SetSt(SysIc[1], SysDe[1], ST_FAIL, 'Không hỗ trợ · không thấy card')
+      SetSt(SysIc[1], SysDe[1], ST_WARN, 'Không thấy card · chỉ bỏ phần card')
     else
-      SetSt(SysIc[1], SysDe[1], ST_FAIL, 'Không hỗ trợ · ' + HwGpuName);
-    SysBlock := True;
+      SetSt(SysIc[1], SysDe[1], ST_OK, HwGpuName + ' · chỉ đọc cảm biến');
   end;
 
   GetWindowsVersionEx(V);
@@ -527,7 +527,7 @@ begin
     SetSt(SysIc[8], SysDe[8], ST_WARN, 'Còn: ' + S + ' · nên gỡ để khỏi giành đèn/quạt');
 
   if not HardwareSupported then begin
-    SysNote.Caption := #$26A0 + '  GLACIS chỉ cài được trên ROG Crosshair X870E Glacial và AORUS RTX 5090 Master ICE. ' +
+    SysNote.Caption := #$26A0 + '  GLACIS chỉ cài được trên ROG Crosshair X870E Glacial. ' +
       'Ghi lệnh lên phần cứng khác có thể làm sai đèn LED, màn LCD hoặc quạt.';
     SysNote.Font.Color := C_FAIL;
     SysNote.Font.Style := [fsBold];
@@ -548,7 +548,7 @@ var
   Y, TW: Integer;
 begin
   SysPage := CreateCustomPage(wpWelcome, 'Kiểm tra hệ thống',
-    'GLACIS chỉ dành cho ROG Crosshair X870E Glacial và AORUS RTX 5090 Master ICE.');
+    'GLACIS chỉ dành cho ROG Crosshair X870E Glacial.');
   TW := ScaleX(168);
   Y := 0;
   AddRow(SysPage.Surface, SysIc, SysTi, SysDe, Y, TW, 'Bo mạch chủ');               Y := Y + ScaleY(24);
@@ -780,7 +780,7 @@ begin
   { cai im lang (/SILENT, /VERYSILENT) khong qua trang Kiem tra -> chan o day }
   if WizardSilent and not HardwareSupported then begin
     Log('Huy: phan cung khong duoc ho tro.');
-    SuppressibleMsgBox('GLACIS chỉ cài được trên ROG Crosshair X870E Glacial và AORUS RTX 5090 Master ICE.',
+    SuppressibleMsgBox('GLACIS chỉ cài được trên ROG Crosshair X870E Glacial.',
       mbCriticalError, MB_OK, IDOK);
     Result := False;
   end;
