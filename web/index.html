@@ -151,7 +151,7 @@
               <div class="telemetry-eyebrow">
                 <span>LIVE TELEMETRY</span>
                 <span class="sep-dot">&middot;</span>
-                <span id="home-rig-line">RYZEN 9 9950X3D &middot; 48 GB DDR5 &middot; 40" 5K2K</span>
+                <span id="home-rig-line">RYZEN 9 9950X3D &middot; 32 GB DDR5 &middot; 27" QHD 280 Hz</span>
               </div>
               <div class="editorial-stats">
                 <div class="ed-stat">
@@ -215,23 +215,17 @@
 
             <div class="console-spine"></div>
 
-            <!-- Right Column: VGA -->
+            <!-- Right Column: VGA & TURZX 5.2" -->
             <div class="console-col">
               <div class="col-eyebrow eyebrow-champagne">02 &nbsp;&middot;&nbsp; ROG ASTRAL RTX 5080</div>
-              <button class="chan-row" data-nav="gpu:lcd" type="button">
-                <span class="chan-main"><span class="dot" id="st-dot-vga-lcd"></span><strong>Màn Edge View</strong></span>
-                <span class="chan-sub" id="st-sub-vga-lcd">Faith 1 · Sẵn sàng</span>
-                <span class="chan-state" id="st-txt-vga-lcd">Hoạt động</span>
+              <button class="chan-row" data-nav="gpu:turzx" type="button">
+                <span class="chan-main"><span class="dot dot-muted" id="st-dot-turzx"></span><strong>Màn 5.2" TURZX</strong></span>
+                <span class="chan-sub" id="st-sub-turzx">Đang kiểm tra...</span>
+                <span class="chan-state offline" id="st-txt-turzx">Chờ kết nối</span>
                 <span class="chan-chev">&rsaquo;</span>
               </button>
-              <button class="chan-row" data-nav="gpu:led" type="button">
-                <span class="chan-main"><span class="dot" id="st-dot-vga-led"></span><strong>LED</strong></span>
-                <span class="chan-sub" id="st-sub-vga-led">Đồng bộ</span>
-                <span class="chan-state" id="st-txt-vga-led">Hoạt động</span>
-                <span class="chan-chev">&rsaquo;</span>
-              </button>
-              <button class="chan-row" data-nav="gpu:lcd" type="button">
-                <span class="chan-main"><span class="dot" id="st-dot-vga-sensor"></span><strong>Cảm biến</strong></span>
+              <button class="chan-row" data-nav="gpu:turzx" type="button">
+                <span class="chan-main"><span class="dot" id="st-dot-vga-sensor"></span><strong>Cảm biến GPU</strong></span>
                 <span class="chan-sub" id="st-sub-vga-sensor">--°C · -- MHz · -- W</span>
                 <span class="chan-state" id="st-txt-vga-sensor">Trực tiếp</span>
                 <span class="chan-chev">&rsaquo;</span>
@@ -384,10 +378,16 @@
               <!-- Selected Port / Sync Editor -->
               <div id="mb-led-editor"></div>
             </div>
+
+            <!-- LED RAM (ENE SMBus, an khi backend chua ho tro) -->
+            <div class="glass-panel panel-card hidden" id="mb-ram-led-card"></div>
           </div>
 
           <!-- SUB-VIEW: MB FAN -->
           <div class="subpanel hidden" id="mb-sub-fan">
+            <!-- Nước làm mát (T_Sensor + LEAKSHIELD, ẩn khi backend chưa hỗ trợ) -->
+            <div class="glass-panel panel-card hidden" id="mb-water-card"></div>
+
             <div class="glass-panel panel-card">
               <div class="panel-head-row">
                 <div>
@@ -504,144 +504,221 @@
         </div>
       </section>
 
-      <!-- ================= VIEW 3: VGA ROG ASTRAL RTX 5080 ================= -->
+      <!-- ================= VIEW 3: VGA ROG ASTRAL RTX 5080 & MÀN 5.2" TURZX ================= -->
       <section class="view view-device hidden" id="view-gpu">
-        <!-- Left Monolithic Vitrine -->
+        <!-- Left Monolithic Vitrine: ROG Astral RTX 5080 Telemetry -->
         <aside class="vitrine glass-panel vitrine-gpu">
           <div class="vitrine-head">
-            <span class="micro-label">NO. 02 &nbsp;&middot;&nbsp; ROG ASTRAL RTX 5080</span>
+            <span class="micro-label">NO. 02 &nbsp;&middot;&nbsp; RTX 5080</span>
             <span class="dot dot-champagne"></span>
           </div>
 
-          <div class="seg-trough seg-3 seg-compact" id="gpu-angle-seg">
-            <button type="button" data-angle="side">Mặt cạnh</button>
-            <button type="button" data-angle="front">Mặt quạt</button>
-            <button type="button" data-angle="back">Backplate</button>
-          </div>
-
           <div class="gpu-hero-stage" id="gpu-hero-stage">
-            <img class="gpu-hero-img" id="gpu-hero-img" src="/api/preview/vga_hero?view=side&sel=lcd&w=820" alt="ROG Astral RTX 5080" draggable="false" />
+            <img class="gpu-hero-img" id="gpu-hero-img" src="/api/preview/vga_hero?view=side&sel=none&w=640" alt="ROG Astral RTX 5080" draggable="false" />
           </div>
 
-          <div class="hairline"></div>
-          <div class="micro-label">LIVE GPU TELEMETRY</div>
-          <div class="editorial-stats editorial-compact">
-            <div class="ed-stat">
-              <div class="ed-val" id="gpu-t-temp">--&deg;</div>
-              <div class="ed-lbl"><span class="dot dot-champagne"></span>TEMP</div>
+          <div class="hairline hairline-tight"></div>
+          <div class="micro-label">THÔNG SỐ GPU TRỰC TIẾP</div>
+          <div class="gpu-tel-grid">
+            <div class="gpu-tel-card">
+              <div class="gpu-tel-val" id="gpu-t-temp">--&deg;</div>
+              <div class="gpu-tel-lbl"><span class="dot dot-champagne"></span>NHIỆT ĐỘ</div>
             </div>
-            <div class="ed-stat">
-              <div class="ed-val" id="gpu-t-pwr">-- W</div>
-              <div class="ed-lbl"><span class="dot dot-emerald"></span>POWER</div>
+            <div class="gpu-tel-card">
+              <div class="gpu-tel-val" id="gpu-t-usage">--%</div>
+              <div class="gpu-tel-lbl"><span class="dot dot-garnet"></span>TẢI GPU</div>
             </div>
-            <div class="ed-stat">
-              <div class="ed-val" id="gpu-t-clk">--</div>
-              <div class="ed-lbl"><span class="dot dot-ice"></span>MHZ</div>
+            <div class="gpu-tel-card">
+              <div class="gpu-tel-val" id="gpu-t-clk">--</div>
+              <div class="gpu-tel-lbl"><span class="dot dot-ice"></span>XUNG MHZ</div>
+            </div>
+            <div class="gpu-tel-card">
+              <div class="gpu-tel-val" id="gpu-t-vram">--%</div>
+              <div class="gpu-tel-lbl"><span class="dot dot-emerald"></span>VRAM</div>
+            </div>
+            <div class="gpu-tel-card">
+              <div class="gpu-tel-val" id="gpu-t-pwr">-- W</div>
+              <div class="gpu-tel-lbl"><span class="dot dot-muted"></span>CÔNG SUẤT</div>
+            </div>
+            <div class="gpu-tel-card">
+              <div class="gpu-tel-val" id="gpu-t-fan">--</div>
+              <div class="gpu-tel-lbl"><span class="dot dot-muted"></span>QUẠT RPM</div>
             </div>
           </div>
-          <div class="gpu-mini-metrics" id="gpu-mini-metrics">Usage --% &middot; VRAM --% &middot; Fan -- RPM</div>
 
-          <div class="hairline"></div>
-          <div class="micro-label">5 VÙNG ĐÈN RGB FUSION</div>
-          <div class="gpu-quick-zones" id="gpu-quick-zones"></div>
+          <div class="vitrine-foot">
+            <div class="hairline hairline-tight"></div>
+            <div class="vf-title"><span class="dot dot-muted" id="gpu-vf-turzx-dot"></span><span id="gpu-vf-turzx-title">Màn phụ 5.2" TURZX</span></div>
+            <div class="vf-sub" id="gpu-vf-turzx-sub">720 &times; 1280 &middot; Đang kiểm tra...</div>
+          </div>
         </aside>
 
-        <!-- Right Workspace -->
+        <!-- Right Workspace: Màn 5.2" TURZX -->
         <div class="workspace" id="gpu-workspace">
           <div class="editorial-subbar editorial-subbar-champagne">
             <nav class="editorial-subtabs" id="gpu-subnav" aria-label="Mục điều chỉnh ROG Astral RTX 5080"></nav>
-            <span class="editorial-submeta">2 MỤC ĐIỀU CHỈNH</span>
+            <span class="editorial-submeta" id="gpu-submeta">MÀN PHỤ 5.2&quot; &middot; 720&times;1280</span>
           </div>
-          <div class="workspace-scroll">
-          <!-- SUB-VIEW: GPU LCD -->
-          <div class="subpanel" id="gpu-sub-lcd">
-            <div class="glass-panel panel-card">
-              <div class="panel-head-row">
-                <div>
-                  <div class="micro-label">EDGE VIEW DISPLAY &nbsp;&middot;&nbsp; 320 &times; 170</div>
-                  <div class="panel-title-row">
-                    <h2>Màn hình Edge View</h2>
-                    <span class="title-hint">nền trắng · chữ đen nguyên bản trên chế độ thông số</span>
+          <div class="workspace-scroll turzx-ws-scroll">
+            <!-- SUB-VIEW: MÀN 5.2" TURZX -->
+            <div class="subpanel turzx-subpanel" id="gpu-sub-turzx">
+              <h2 class="sr-only">Màn hình phụ 5.2&quot; TURZX</h2>
+
+              <!-- Fallback khi backend cũ không có state.cfg.turzx -->
+              <div class="glass-panel turzx-unsupported hidden" id="turzx-unsupported">
+                <div class="micro-label">MÀN PHỤ 5.2&quot; TURZX</div>
+                <h3>Chưa hỗ trợ</h3>
+                <p>Phiên bản backend hiện tại chưa cấu hình màn hình phụ TURZX 5.2&quot;. Thông số GPU ở cột bên trái vẫn hoạt động bình thường.</p>
+              </div>
+
+              <!-- Giao diện chính trình dựng TURZX -->
+              <div class="turzx-shell" id="turzx-builder-shell">
+                <!-- 1. Thanh điều khiển trên cùng -->
+                <div class="glass-panel turzx-topbar" id="turzx-topbar">
+                  <div class="turzx-conn-pill" id="turzx-conn-pill" title="Trạng thái màn TURZX 5.2&quot;">
+                    <span class="dot dot-muted" id="turzx-conn-dot"></span>
+                    <span id="turzx-conn-txt">Đang kiểm tra...</span>
+                    <button class="turzx-icon-btn" id="btn-turzx-refresh-info" type="button" title="Kiểm tra lại kết nối">&#8635;</button>
+                  </div>
+
+                  <div class="turzx-tb-sep"></div>
+
+                  <div class="turzx-tb-group" title="Bật hoặc tắt màn 5.2&quot;">
+                    <span class="turzx-tb-lbl" id="turzx-enabled-txt">BẬT</span>
+                    <button class="watch-switch" id="sw-turzx-enabled" type="button" role="switch" aria-checked="true"><span class="knob"></span></button>
+                  </div>
+
+                  <div class="turzx-tb-sep"></div>
+
+                  <div class="turzx-tb-group turzx-tb-bright" title="Độ sáng màn 5.2&quot;">
+                    <span class="turzx-tb-lbl">SÁNG</span>
+                    <input type="range" class="turzx-range" id="rng-turzx-bright" min="0" max="100" value="80" />
+                    <span class="turzx-tb-val" id="val-turzx-bright">80%</span>
+                  </div>
+
+                  <div class="turzx-tb-sep"></div>
+
+                  <div class="turzx-tb-group" title="Xoay màn hình">
+                    <span class="turzx-tb-lbl">XOAY</span>
+                    <div class="seg-trough seg-compact turzx-rot-seg" id="turzx-rot-seg">
+                      <button type="button" data-rot="0">0&deg;</button>
+                      <button type="button" data-rot="90">90&deg;</button>
+                      <button type="button" data-rot="180">180&deg;</button>
+                      <button type="button" data-rot="270">270&deg;</button>
+                    </div>
+                  </div>
+
+                  <div class="turzx-tb-sep"></div>
+
+                  <div class="turzx-tb-group" title="Tần số cập nhật (khung hình/giây)">
+                    <span class="turzx-tb-lbl">FPS</span>
+                    <select class="glass-select turzx-tb-select" id="sel-turzx-fps"></select>
+                  </div>
+
+                  <div class="turzx-tb-sep"></div>
+
+                  <div class="turzx-tb-group turzx-tb-active" title="Chọn mẫu bố cục đang chạy trên màn">
+                    <span class="turzx-tb-lbl">CHẠY</span>
+                    <select class="glass-select turzx-tb-select" id="sel-turzx-active"></select>
                   </div>
                 </div>
-                <div class="inline-actions">
-                  <span class="gpu-pw-name"><b id="gpu-power-txt">BẬT</b></span>
-                  <button class="watch-switch sw-emerald" id="sw-gpu-lcd-power" type="button" role="switch" aria-checked="true"><span class="knob"></span></button>
+
+                <!-- 2. Thư viện mẫu bố cục của người dùng -->
+                <div class="glass-panel turzx-library" id="turzx-library">
+                  <div class="turzx-lib-head">
+                    <span class="micro-label">THƯ VIỆN MẪU</span>
+                    <div class="turzx-lib-actions">
+                      <button class="glass-pill pill-sm" id="btn-turzx-add-tpl" type="button">+ Từ mẫu có sẵn</button>
+                      <button class="glass-pill pill-sm" id="btn-turzx-add-empty" type="button">+ Trống</button>
+                    </div>
+                  </div>
+                  <div class="turzx-lib-strip" id="turzx-lib-strip"></div>
+                </div>
+
+                <!-- 3. Trình dựng kéo thả + Bảng thuộc tính -->
+                <div class="turzx-editor-grid">
+                  <!-- Cột giữa: Thanh thêm widget + Sân khấu canvas WYSIWYG -->
+                  <div class="glass-panel turzx-canvas-pane">
+                    <div class="turzx-toolbar" id="turzx-toolbar">
+                      <span class="turzx-tb-lbl">THÊM</span>
+                      <div class="turzx-add-btns" id="turzx-add-btns"></div>
+                      <div class="spacer"></div>
+                      <div class="turzx-hist-btns">
+                        <button class="glass-pill pill-sm turzx-mini-btn" id="btn-turzx-undo" type="button" title="Hoàn tác (Ctrl+Z)" disabled>&#8630; Hoàn tác</button>
+                        <button class="glass-pill pill-sm turzx-mini-btn" id="btn-turzx-redo" type="button" title="Làm lại (Ctrl+Y)" disabled>&#8631; Làm lại</button>
+                      </div>
+                    </div>
+
+                    <div class="turzx-stage-wrap" id="turzx-stage-wrap">
+                      <div class="turzx-canvas-box" id="turzx-canvas-box">
+                        <div class="turzx-video-backdrop hidden" id="turzx-video-backdrop">
+                          <span class="turzx-video-badge">Video nền phát trên màn</span>
+                          <small id="turzx-video-fname"></small>
+                        </div>
+                        <img class="turzx-preview-img" id="turzx-preview-img" alt="Xem trước màn TURZX 5.2&quot;" draggable="false" />
+                        <div class="turzx-overlay" id="turzx-overlay"></div>
+                        <div class="turzx-guides" id="turzx-guides" aria-hidden="true"></div>
+                        <div class="turzx-drag-hud hidden" id="turzx-drag-hud"></div>
+                      </div>
+                      <div class="turzx-empty-stage hidden" id="turzx-empty-stage">
+                        <p>Chưa có bố cục nào.</p>
+                        <button class="glass-pill pill-sm" id="btn-turzx-empty-create" type="button">Tạo bố cục mới</button>
+                      </div>
+                    </div>
+
+                    <div class="turzx-stage-foot">
+                      <span id="turzx-canvas-meta">1280 &times; 720 &middot; Ngang</span>
+                      <span class="turzx-shortcuts-hint">Bám lưới 8 px (giữ Shift để tự do) &middot; Mũi tên: 1 px / Shift: 10 px &middot; Ctrl+D: nhân bản &middot; Del: xoá</span>
+                    </div>
+                  </div>
+
+                  <!-- Cột phải: Bảng thuộc tính cuộn riêng -->
+                  <aside class="glass-panel turzx-inspector" id="turzx-inspector">
+                    <div class="turzx-insp-tabs">
+                      <div class="seg-trough seg-compact" id="turzx-insp-seg">
+                        <button type="button" data-it="widget" class="active">Thuộc tính</button>
+                        <button type="button" data-it="layout">Bố cục &amp; Nền</button>
+                      </div>
+                    </div>
+                    <div class="turzx-insp-scroll" id="turzx-insp-body"></div>
+                  </aside>
                 </div>
               </div>
 
-              <!-- 8 Mode Thumbnail Grid -->
-              <div class="vga-mode-grid" id="gpu-lcd-tiles"></div>
-
-              <div class="hairline"></div>
-
-              <!-- Dynamic Context Controls for Selected VGA Mode -->
-              <div id="gpu-lcd-context"></div>
-
-              <!-- Upload Progress Bar (when active) -->
-              <div class="progress-wrap hidden" id="gpu-upload-wrap">
-                <div class="progress-head">
-                  <span id="gpu-upload-msg">Đang nạp...</span>
-                  <span id="gpu-upload-pct">0%</span>
-                </div>
-                <div class="progress-bar"><div class="progress-fill" id="gpu-upload-fill"></div></div>
-              </div>
-
-              <div class="hairline"></div>
-
-              <!-- Live Feed Row -->
-              <div class="feed-row">
-                <div>
-                  <div class="feed-title">Đẩy thông số trực tiếp (~1 lần / giây)</div>
-                  <div class="feed-sub" id="gpu-feed-summary">Chờ dữ liệu từ card đồ họa...</div>
-                </div>
-                <button class="watch-switch" id="sw-gpu-feed" type="button" role="switch" aria-checked="true"><span class="knob"></span></button>
-              </div>
-
-              <div class="hairline"></div>
-
-              <!-- Bottom Action Row -->
-              <div class="action-footer">
-                <button class="glass-pill" id="btn-gpu-recover" type="button">Khôi phục màn</button>
-                <div class="inline-actions">
-                  <button class="glass-pill" id="btn-gpu-save" type="button">Lưu vào màn</button>
-                  <button class="btn-garnet" id="btn-gpu-lcd-apply" type="button">Áp dụng</button>
-                </div>
-              </div>
+              <!-- Nút Áp dụng (được setupApplyDocks di chuyển vào thanh apply-dock) -->
+              <button class="btn-garnet" id="btn-turzx-apply" type="button">Áp dụng</button>
             </div>
-          </div>
-
-          <!-- SUB-VIEW: GPU LED -->
-          <div class="subpanel hidden" id="gpu-sub-led">
-            <div class="glass-panel panel-card">
-              <div class="panel-head-row">
-                <div>
-                  <div class="micro-label">RGB FUSION ATELIER</div>
-                  <div class="panel-title-row">
-                    <h2>Đèn LED Card đồ họa</h2>
-                    <span class="title-hint">5 vùng độc lập · tự lưu vào bộ nhớ card</span>
-                  </div>
-                </div>
-                <div class="inline-actions">
-                  <div class="seg-trough seg-compact" id="gpu-led-sync-seg">
-                    <button type="button" data-sync="1">Đồng bộ tất cả</button>
-                    <button type="button" data-sync="0">Từng vùng</button>
-                  </div>
-                  <button class="glass-pill pill-sm" id="btn-gpu-led-off" type="button">Tắt LED</button>
-                  <button class="btn-garnet" id="btn-gpu-led-apply" type="button">Áp dụng</button>
-                </div>
-              </div>
-
-              <div class="gpu-led-layout">
-                <div class="gpu-zone-list" id="gpu-led-zones"></div>
-                <div class="gpu-led-editor" id="gpu-led-editor"></div>
-              </div>
-            </div>
-          </div>
           </div>
         </div>
       </section>
     </main>
+  </div>
+
+  <!-- Templates Picker Modal for TURZX 5.2" -->
+  <div class="modal-backdrop hidden" id="turzx-tpl-modal" role="dialog" aria-label="Chọn mẫu bố cục TURZX">
+    <div class="modal-card glass-panel turzx-tpl-modal-card">
+      <div class="panel-head-row">
+        <div>
+          <div class="micro-label">THƯ VIỆN MẪU CÓ SẴN</div>
+          <h3>Chọn mẫu màn 5.2&quot;</h3>
+        </div>
+        <button class="glass-pill pill-sm" id="btn-close-turzx-tpl" type="button">Đóng</button>
+      </div>
+      <div class="turzx-tpl-grid" id="turzx-tpl-grid"></div>
+    </div>
+  </div>
+
+  <!-- Confirm Modal (Reusable App Confirmation Dialog) -->
+  <div class="modal-backdrop hidden" id="confirm-modal" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
+    <div class="modal-card glass-panel confirm-modal-card">
+      <div class="micro-label" id="confirm-eyebrow">XÁC NHẬN</div>
+      <h3 class="confirm-title" id="confirm-title">Xác nhận</h3>
+      <p class="confirm-msg" id="confirm-msg"></p>
+      <div class="confirm-actions">
+        <button class="glass-pill" id="btn-confirm-cancel" type="button">Huỷ</button>
+        <button class="btn-garnet" id="btn-confirm-ok" type="button">Đồng ý</button>
+      </div>
+    </div>
   </div>
 
   <!-- Logs Modal (Hidden by default, opened from Settings -> Nhật ký hoạt động) -->

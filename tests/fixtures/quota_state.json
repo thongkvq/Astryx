@@ -1,0 +1,99 @@
+{
+  "saved_at": "2026-12-13T12:19:59+00:00",
+  "claude": {
+    "fetched_at": "2026-12-13T12:19:58+00:00",
+    "error": null,
+    "data": {
+      "logged_in": true,
+      "buckets": [
+        {
+          "label": "5h",
+          "utilization": 46.0,
+          "left": 54.0,
+          "reset": "2026-12-13T14:20:00+00:00"
+        },
+        {
+          "label": "tuần",
+          "utilization": 36.0,
+          "left": 64.0,
+          "reset": "2026-12-18T21:00:00+00:00"
+        }
+      ],
+      "verdict": null
+    }
+  },
+  "quota": {
+    "fetched_at": "2026-12-13T12:19:59+00:00",
+    "error": null,
+    "data": {
+      "pools": [
+        {
+          "id": "gemini",
+          "buckets": [
+            {
+              "window": "5h",
+              "remaining": 0.937,
+              "reset": "2026-12-13T13:31:47+00:00",
+              "verdict": "ổn"
+            },
+            {
+              "window": "weekly",
+              "remaining": 0.982,
+              "reset": "2026-12-20T03:50:54+00:00",
+              "verdict": "ổn"
+            }
+          ]
+        },
+        {
+          "id": "ag-claude-gpt",
+          "buckets": [
+            {
+              "window": "5h",
+              "remaining": 0.71,
+              "reset": "2026-12-13T15:00:00+00:00",
+              "verdict": "ổn"
+            },
+            {
+              "window": "weekly",
+              "remaining": 0.44,
+              "reset": "2026-12-18T00:00:00+00:00",
+              "verdict": "THẤP"
+            }
+          ]
+        },
+        {
+          "id": "deepseek",
+          "balance": {
+            "currency": "USD",
+            "balance": 0.51
+          },
+          "verdict": "THẤP",
+          "buckets": []
+        },
+        {
+          "id": "opencode-go",
+          "buckets": [
+            {
+              "window": "rolling",
+              "remaining": 0.99,
+              "reset": "2026-12-13T13:17:02+00:00",
+              "verdict": "ổn"
+            },
+            {
+              "window": "weekly",
+              "remaining": 0.99,
+              "reset": "2026-12-14T00:00:00+00:00",
+              "verdict": "DƯ"
+            },
+            {
+              "window": "monthly",
+              "remaining": 1.0,
+              "reset": "2027-01-12T16:59:39+00:00",
+              "verdict": "ổn"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

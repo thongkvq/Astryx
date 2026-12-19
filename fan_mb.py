@@ -31,6 +31,7 @@ SOURCES = [
     ("ram", "RAM"),
     ("max", "Max CPU / GPU"),
     ("ssd", "SSD"),
+    ("water", "Nước làm mát (T_Sensor)"),
 ]
 
 
@@ -103,7 +104,7 @@ def fill_cfg(cfg, count=7):
             c["spot"] = d["spot"]
         if c["mode"] not in ("bios", "fixed", "curve"):
             c["mode"] = "bios"
-        if c["source"] not in ("cpu", "gpu", "ram", "max", "ssd"):
+        if c["source"] not in ("cpu", "gpu", "ram", "max", "ssd", "water"):
             c["source"] = "cpu"
         c["pump"] = bool(c.get("pump", False))
         c["min_pct"] = max(10, min(60, int(c.get("min_pct", PUMP_MIN_DEFAULT))))
@@ -147,7 +148,7 @@ def eval_curve(points, temp, pump_floor=0):
 
 
 def pick_temp(source, temps):
-    """Lay gia tri nhiet do theo source ('cpu'|'gpu'|'ram'|'max') tu dict temps."""
+    """Lay gia tri nhiet do theo source ('cpu'|'gpu'|'ram'|'max'|'ssd'|'water') tu dict temps."""
     if not temps:
         return None
     if source == "max":
@@ -293,12 +294,13 @@ class FanController:
 class FanRunner:
     """Vong lap nen: doc RPM/PWM + ap dung che do Fixed / Curve theo nhiet do."""
 
-    def __init__(self, ctrl, cfg_get, read_temps, log=print, on_sample=None):
+    def __init__(self, ctrl, cfg_get, read_temps, log=print, on_sample=None, water_alarm=None):
         self.ctrl = ctrl
         self.cfg_get = cfg_get
         self.read_temps = read_temps
         self.log = log
         self.on_sample = on_sample
+        self.water_alarm = water_alarm    # callable -> True khi co canh bao nhiet nuoc
         self._stop = threading.Event()
         self._wake = threading.Event()
         self._thread = None
@@ -309,6 +311,7 @@ class FanRunner:
         self._last_sent = {}          # idx -> last PWM sent
         self._last_write = 0.0
         self._last_snap = []
+        self._water_seen = None       # None chua ro | True co nhiet nuoc | False mat
 
     @property
     def running(self):
@@ -454,6 +457,29 @@ class FanRunner:
                     if need_temps:
                         temps = {}
 
+                water_alarm = False
+                if self.water_alarm is not None:
+                    try:
+                        water_alarm = bool(self.water_alarm())
+                    except Exception:
+                        water_alarm = False
+                water_used = any(c.get("mode") == "curve" and c.get("source") == "water"
+                                 for c in fc.get("channels", {}).values())
+                if water_used:
+                    water_present = temps.get("water") is not None
+                    if self._water_seen is None:
+                        self._water_seen = water_present
+                        if not water_present:
+                            self.log("Fan main: chưa có nhiệt độ nước – dùng mức an toàn cho quạt theo nước.")
+                    elif water_present != self._water_seen:
+                        self._water_seen = water_present
+                        if water_present:
+                            self.log("Fan main: đã có lại nhiệt độ nước.")
+                        else:
+                            self.log("Fan main: mất nhiệt độ nước – giữ mức cũ / 50%.")
+                else:
+                    self._water_seen = None
+
                 force = self._force
                 self._force = False
                 periodic = (t0 - self._last_write) > 30.0
@@ -485,13 +511,19 @@ class FanRunner:
                         target = max(floor, min(100, int(round(float(c.get("fixed", 50))))))
                         targets[cid] = (target, None)
                     else:
-                        raw_t = pick_temp(c.get("source", "cpu"), temps)
+                        src = c.get("source", "cpu")
+                        raw_t = pick_temp(src, temps)
                         pts = c.get("points", DEFAULT_POINTS)
                         hyst = max(0.5, float(c.get("hyst", 3.0)))
                         if raw_t is None:
                             # cam bien tam loi: giu toc do cu hoac muc an toan 50%
                             target = self._last_sent.get(idx, max(floor, 50))
                             targets[cid] = (target, None)
+                        elif src == "water" and water_alarm:
+                            # canh bao nhiet nuoc: day quat len 100% (pump cung vay)
+                            self._eff_temp[idx] = raw_t
+                            target = 100
+                            targets[cid] = (target, raw_t)
                         else:
                             prev_t = self._eff_temp.get(idx)
                             max_t = pts[-1][0] if pts else 85

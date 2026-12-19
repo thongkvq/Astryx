@@ -1,11 +1,11 @@
 {
   "title": "BATTLESTATION",
-  "subtitle": "Custom water loop  |  5K2K",
+  "subtitle": "Custom water loop  |  QHD 280 Hz",
   "items": [
     [
       "CPU",
       "AMD Ryzen 9 9950X3D",
-      "16C / 32T  |  5.814 GHz @ 1.30V  |  CO -30"
+      "16C / 32T"
     ],
     [
       "MAINBOARD",
@@ -15,33 +15,33 @@
     [
       "GPU",
       "ROG Astral RTX 5080",
-      "16 GB GDDR7 | Tản nước"
+      "16 GB GDDR7  |  Block nước"
     ],
     [
       "MEMORY",
-      "Corsair Dominator Titanium 48 GB",
-      "SK Hynix DDR5-6200 CL28  |  Nitro 1:2:1"
+      "Colorful 32 GB (2 x 16 GB)",
+      "DDR5-6000  |  CV16G6600D5VP34S"
     ],
     [
       "COOLING",
       "Custom loop",
-      "Aqua Computer  |  Watercool  |  Optimus  |  Corsair"
+      "Bơm DDC  |  Aqua Computer LEAKSHIELD  |  T_Sensor"
     ],
     [
       "DISPLAY",
-      "40\" 5120 x 2160",
-      "Ultrawide 21:9"
+      "27\" QHD 280 Hz",
+      "Q27G4ZD  |  2560 x 1440"
     ],
     [
-      "CASE",
-      "HAVN HS420",
-      ""
+      "SCREEN",
+      "TURZX 5.2\"",
+      "1280 x 720  |  USB"
     ]
   ],
   "badges": [
-    "5.81 GHz",
-    "CO -30",
-    "6200 CL28",
-    "RTX 5080"
+    "9950X3D",
+    "32 GB DDR5-6000",
+    "RTX 5080",
+    "Custom loop"
   ]
 }

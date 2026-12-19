@@ -13,6 +13,16 @@
   ];
 
   const FPS_KEY = "[Tổng hợp] FPS (game đang chạy)";
+  const RAM_LED_NO_COLOR = new Set(["spectrum", "rainbow", "off"]);
+  const RAM_LED_SPEED_LABELS = ["Rất nhanh", "Nhanh", "Trung bình", "Chậm", "Rất chậm"];
+  const RAM_LED_EFFECTS_FALLBACK = [
+    { key: "static", label: "Tĩnh" },
+    { key: "breathing", label: "Thở" },
+    { key: "flash", label: "Nhấp nháy" },
+    { key: "spectrum", label: "Quang phổ" },
+    { key: "rainbow", label: "Cầu vồng" },
+    { key: "off", label: "Tắt" },
+  ];
 
   // Ô chọn cảm biến cho 1 dòng LIVE FEED (withFps=false: bỏ FPS, dùng cho ô "ngoài game")
   function buildSensorSelect(current, withFps) {
@@ -42,20 +52,18 @@
     ready: false,
     hidden: false,
     view: "home",          // 'home' | 'mb' | 'gpu'
-    mbSub: "lcd",          // 'lcd' | 'led' | 'fan'
-    gpuSub: "lcd",         // 'lcd' | 'led'
-    gpuAngle: "side",      // 'side' | 'front' | 'back'
-    gpuLedZone: 0,         // 0..4
+    mbSub: "lcd",          // 'lcd' | 'led' | 'fan' | 'ram' | 'ssd'
+    gpuSub: "turzx",       // 'turzx'
     cfg: null,
     meta: null,
     tel: null,
     sensors: [],           // cached scanned sensors list
+    ramLedInfo: null,      // { loading, ok, sticks, error }
     mbDraft: null,         // preview draft for Main 5" LCD
     mbDirty: false,
     pollTimer: null,
     previewTick: 0,
     lastMbLcdKey: "",
-    lastGpuHeroKey: "",
     activeDrag: false,
   };
 
@@ -76,6 +84,48 @@
       el.style.transition = "all 0.2s ease";
       setTimeout(() => el.remove(), 220);
     }, isErr ? 4000 : 2400);
+  }
+
+  let _confirmClose = null;
+  function askConfirm(opts = {}) {
+    if (_confirmClose) _confirmClose(false);
+    const modal = $("confirm-modal");
+    const okBtn = $("btn-confirm-ok");
+    const cancelBtn = $("btn-confirm-cancel");
+    if (!modal || !okBtn || !cancelBtn) {
+      return Promise.resolve(false);
+    }
+    const eyebrow = $("confirm-eyebrow");
+    const title = $("confirm-title");
+    const msg = $("confirm-msg");
+    if (eyebrow) eyebrow.textContent = opts.eyebrow || "XÁC NHẬN";
+    if (title) title.textContent = opts.title || "Xác nhận";
+    if (msg) msg.textContent = opts.message || "";
+    okBtn.textContent = opts.okText || "Đồng ý";
+    cancelBtn.textContent = opts.cancelText || "Huỷ";
+    modal.classList.remove("hidden");
+
+    return new Promise((resolve) => {
+      const done = (val) => {
+        if (_confirmClose !== done) return;
+        _confirmClose = null;
+        modal.classList.add("hidden");
+        okBtn.removeEventListener("click", onOk);
+        cancelBtn.removeEventListener("click", onCancel);
+        modal.removeEventListener("click", onBackdrop);
+        document.removeEventListener("keydown", onKey);
+        resolve(!!val);
+      };
+      const onOk = () => done(true);
+      const onCancel = () => done(false);
+      const onBackdrop = (e) => { if (e.target === modal) done(false); };
+      const onKey = (e) => { if (e.key === "Escape") { e.preventDefault(); done(false); } };
+      _confirmClose = done;
+      okBtn.addEventListener("click", onOk);
+      cancelBtn.addEventListener("click", onCancel);
+      modal.addEventListener("click", onBackdrop);
+      document.addEventListener("keydown", onKey);
+    });
   }
 
   function esc(s) {
@@ -156,8 +206,10 @@
   function navigate(view, sub) {
     state.view = view;
     if (view === "mb" && sub) state.mbSub = sub;
-    if (view === "gpu" && sub) state.gpuSub = sub;
+    if (view === "gpu") state.gpuSub = "turzx";
 
+    if (view !== "gpu") turzxLeave();
+    if (!(view === "mb" && state.mbSub === "fan")) waterLeave();
     ssdWatch(view === "mb" && state.mbSub === "ssd");
     try { api().ui_state(view, view === "mb" ? state.mbSub : view === "gpu" ? state.gpuSub : ""); } catch (_) {}
     $("view-home").classList.toggle("hidden", view !== "home");
@@ -190,6 +242,8 @@
       $("mb-sub-ram").classList.toggle("hidden", state.mbSub !== "ram");
 
       renderMbWorkspace();
+      if (state.mbSub === "led") loadRamLedInfo();
+      if (state.mbSub === "fan") waterEnter();
       renderBoardPins();
       refreshMbLcdPreview(true);
     } else if (view === "gpu") {
@@ -198,21 +252,12 @@
       $("swap-dot").className = "dot dot-garnet";
       $("swap-label").textContent = "X870E Glacial";
       renderSubnav("gpu-subnav", [
-        { id: "lcd", label: "Màn Edge View", dot: "dot-champagne" },
-        { id: "led", label: "LED", dot: "dot-champagne" },
+        { id: "turzx", label: 'Màn 5.2"', dot: "dot-champagne" },
       ], state.gpuSub, (id) => navigate("gpu", id));
 
-      $("gpu-sub-lcd").classList.toggle("hidden", state.gpuSub !== "lcd");
-      $("gpu-sub-led").classList.toggle("hidden", state.gpuSub !== "led");
-
-      if (state.gpuSub === "lcd") {
-        state.gpuAngle = "side";
-      } else {
-        autoAngleForGpuZone(state.gpuLedZone);
-      }
-      renderGpuAngleButtons();
-      renderGpuWorkspace();
+      $("gpu-sub-turzx").classList.remove("hidden");
       refreshGpuHero(true);
+      turzxEnter();
     } else {
       refreshMbLcdPreview(true);
       refreshGpuHero(true);
@@ -256,21 +301,21 @@
     $("h-gpu").textContent = fmtDeg(tel.gpu_temp);
     $("h-pwr").textContent = tel.gpu_power != null ? `${tel.gpu_power} W` : "-- W";
 
-    // Home 6-channel console
+    // Home console rows
     const mapRow = (key, dotId, subId, txtId, okWord = "Hoạt động") => {
+      const dotEl = $(dotId), subEl = $(subId), tEl = $(txtId);
+      if (!dotEl || !subEl || !tEl) return;
       const info = st[key] || { ok: false, sub: "--" };
-      $(dotId).className = "dot " + (info.ok ? "dot-emerald" : "dot-muted");
-      $(subId).textContent = info.sub || "--";
-      const tEl = $(txtId);
+      dotEl.className = "dot " + (info.ok ? "dot-emerald" : "dot-muted");
+      subEl.textContent = info.sub || "--";
       tEl.textContent = info.ok ? okWord : "Chưa kết nối";
       tEl.classList.toggle("offline", !info.ok);
     };
     mapRow("mb_lcd", "st-dot-mb-lcd", "st-sub-mb-lcd", "st-txt-mb-lcd");
     mapRow("mb_led", "st-dot-mb-led", "st-sub-mb-led", "st-txt-mb-led");
     mapRow("mb_fan", "st-dot-mb-fan", "st-sub-mb-fan", "st-txt-mb-fan");
-    mapRow("vga_lcd", "st-dot-vga-lcd", "st-sub-vga-lcd", "st-txt-vga-lcd");
-    mapRow("vga_led", "st-dot-vga-led", "st-sub-vga-led", "st-txt-vga-led");
     mapRow("vga_sensor", "st-dot-vga-sensor", "st-sub-vga-sensor", "st-txt-vga-sensor", "Trực tiếp");
+    turzxSyncHomeStatus(st.turzx);
 
     // Main Vitrine Telemetry
     $("mb-t-cpu").textContent = fmtDeg(tel.cpu_temp);
@@ -301,41 +346,17 @@
       }
     }
 
-    // GPU Vitrine Telemetry
-    $("gpu-t-temp").textContent = fmtDeg(tel.gpu_temp);
-    $("gpu-t-pwr").textContent = tel.gpu_power != null ? `${tel.gpu_power} W` : "-- W";
-    $("gpu-t-clk").textContent = tel.gpu_clock != null ? `${tel.gpu_clock}` : "--";
-    $("gpu-mini-metrics").textContent =
-      `Usage ${tel.gpu_usage != null ? tel.gpu_usage + "%" : "--%"} · ` +
-      `VRAM ${tel.gpu_vram != null ? tel.gpu_vram + "%" : "--%"} · ` +
-      `Fan ${tel.gpu_fan != null ? tel.gpu_fan + " RPM" : "-- RPM"}`;
+    // GPU Vitrine Telemetry (ROG Astral RTX 5080)
+    const setTxt = (id, v) => { const el = $(id); if (el) el.textContent = v; };
+    setTxt("gpu-t-temp", fmtDeg(tel.gpu_temp));
+    setTxt("gpu-t-usage", tel.gpu_usage != null ? `${tel.gpu_usage}%` : "--%");
+    setTxt("gpu-t-clk", tel.gpu_clock != null ? `${tel.gpu_clock}` : "--");
+    setTxt("gpu-t-vram", tel.gpu_vram != null ? `${tel.gpu_vram}%` : "--%");
+    setTxt("gpu-t-pwr", tel.gpu_power != null ? `${tel.gpu_power} W` : "-- W");
+    setTxt("gpu-t-fan", tel.gpu_fan != null ? `${tel.gpu_fan}` : "--");
 
-    $("gpu-feed-summary").textContent =
-      `${tel.gpu_temp != null ? tel.gpu_temp + "°C" : "--°C"} · ` +
-      `${tel.gpu_usage != null ? tel.gpu_usage + "%" : "--%"} · ` +
-      `${tel.gpu_clock != null ? tel.gpu_clock + " MHz" : "-- MHz"} · ` +
-      `${tel.gpu_power != null ? tel.gpu_power + " W" : "-- W"} · ` +
-      `VRAM ${tel.gpu_vram != null ? tel.gpu_vram + "%" : "--%"}`;
-
-    const gd = state.gpuDraft || {};
-    setSwitch($("sw-gpu-feed"), gd.feed !== undefined ? gd.feed : !!tel.vga_feed_running);
-    const gpuOn = gd.power !== undefined ? gd.power : !!tel.vga_lcd_on;
-    setSwitch($("sw-gpu-lcd-power"), gpuOn);
-    $("gpu-power-txt").textContent = gpuOn ? "BẬT" : "TẮT";
-
-    // Upload progress bars
+    // Upload progress bar (Main 5" LCD)
     const up = tel.upload || {};
-    const gpuUpWrap = $("gpu-upload-wrap");
-    if (up.target === "vga" && (up.active || up.pct > 0)) {
-      gpuUpWrap.classList.remove("hidden");
-      $("gpu-upload-msg").textContent = up.msg || "Đang nạp...";
-      const pct = Math.round((up.pct || 0) * 100);
-      $("gpu-upload-pct").textContent = `${pct}%`;
-      $("gpu-upload-fill").style.width = `${pct}%`;
-    } else {
-      gpuUpWrap.classList.add("hidden");
-    }
-
     const mbUpWrap = document.getElementById("mb-upload-wrap");
     if (mbUpWrap) {
       if (up.target === "mb" && (up.active || up.pct > 0)) {
@@ -357,16 +378,11 @@
     if (state.view === "home") {
       if (state.previewTick % 2 === 0) {
         refreshMbLcdPreview(false);
-        refreshGpuHero(false);
       }
     } else if (state.view === "mb") {
       const dm = state.mbDraft ? state.mbDraft.mode : 4;
       if (dm === 4 || dm === 3) {
         refreshMbLcdPreview(false);
-      }
-    } else if (state.view === "gpu" && state.gpuAngle === "side") {
-      if (state.previewTick % 2 === 0) {
-        refreshGpuHero(false);
       }
     }
   }
@@ -383,28 +399,14 @@
   }
 
   function refreshGpuHero(force) {
+    if (!force && state.gpuHeroLoaded) return;
+    state.gpuHeroLoaded = true;
+    const dpr = window.devicePixelRatio || 1;
     const ts = Date.now();
     if (state.view === "home") {
-      swapImg($("home-gpu-img"), `/api/preview/vga_hero?view=side&sel=none&w=${Math.min(1400, Math.round(820 * (window.devicePixelRatio || 1)))}&t=${ts}`);
-      return;
-    }
-    if (state.view === "gpu") {
-      let sel = "none";
-      if (state.gpuSub === "lcd") {
-        sel = "lcd";
-      } else {
-        const gc = state.cfg.gpu;
-        sel = gc.rgb_sync ? "none" : `led${state.gpuLedZone}`;
-      }
-      // v2.3.2: hình card tô màu theo LED -> đổi màu thì vẽ lại
-      const gcl = state.cfg.gpu || {};
-      const ledSig = JSON.stringify([gcl.rgb_sync, gcl.rgb_mode, (gcl.rgb_colors || [])[0],
-        (gcl.rgb_zones || []).map((z) => [z.off, z.mode, (z.colors || [])[0]])]);
-      const key = `${state.gpuAngle}:${sel}:${ledSig}`;
-      if (!force && state.gpuAngle !== "side" && key === state.lastGpuHeroKey) return;
-      const changed = key !== state.lastGpuHeroKey;
-      state.lastGpuHeroKey = key;
-      (changed ? swapImgFade : swapImg)($("gpu-hero-img"), `/api/preview/vga_hero?view=${state.gpuAngle}&sel=${sel}&w=${Math.min(1400, Math.round(820 * (window.devicePixelRatio || 1)))}&t=${ts}`);
+      swapImg($("home-gpu-img"), `/api/preview/vga_hero?view=side&sel=none&w=${Math.min(1400, Math.round(820 * dpr))}&t=${ts}`);
+    } else if (state.view === "gpu") {
+      swapImg($("gpu-hero-img"), `/api/preview/vga_hero?view=side&sel=none&w=${Math.min(1200, Math.round(640 * dpr))}&t=${ts}`);
     }
   }
 
@@ -632,8 +634,7 @@
     "mb-sub-led": "btn-mb-led-apply",
     "mb-sub-fan": "btn-fan-apply",
     "mb-sub-ssd": "btn-ssd-apply",
-    "gpu-sub-lcd": "btn-gpu-lcd-apply",
-    "gpu-sub-led": "btn-gpu-led-apply",
+    "gpu-sub-turzx": "btn-turzx-apply",
   };
   const dockDirty = {};
   function dockSetDirty(subId, dirty) {
@@ -645,17 +646,26 @@
       const ws = dock.parentElement;
       const sub = [...ws.querySelectorAll(".subpanel")].find((p) => !p.classList.contains("hidden"));
       const sid = sub ? sub.id : "";
+      const turzxUnsupported = sid === "gpu-sub-turzx" && !(state.cfg && state.cfg.turzx);
       Object.entries(DOCK_APPLY).forEach(([k, bid]) => {
         const b = $(bid);
-        if (b && b.parentElement === dock.querySelector(".ad-btns")) b.classList.toggle("hidden", k !== sid);
+        if (b && b.parentElement === dock.querySelector(".ad-btns")) {
+          b.classList.toggle("hidden", k !== sid || turzxUnsupported);
+        }
       });
       const h2 = sub && sub.querySelector("h2");
       dock.querySelector(".ad-title").textContent = h2 ? h2.textContent.trim() : "";
       const dirty = !!dockDirty[sid];
-      const readOnly = sid && !DOCK_APPLY[sid];
+      const readOnly = (sid && !DOCK_APPLY[sid]) || turzxUnsupported;
       dock.classList.toggle("is-dirty", dirty && !readOnly);
       dock.classList.toggle("is-readonly", !!readOnly);
-      dock.querySelector(".ad-state").textContent = readOnly ? "Tab chỉ xem, không có gì cần áp dụng" : dirty ? "Có thay đổi chưa áp dụng" : "Chưa có thay đổi";
+      dock.querySelector(".ad-state").textContent = turzxUnsupported
+        ? "Chưa hỗ trợ"
+        : readOnly
+          ? "Tab chỉ xem, không có gì cần áp dụng"
+          : dirty
+            ? "Có thay đổi chưa áp dụng"
+            : "Chưa có thay đổi";
     });
   }
   function setupApplyDocks() {
@@ -671,9 +681,9 @@
         if (!b) return;
         dock.querySelector(".ad-btns").appendChild(b);
         new MutationObserver(refreshDocks).observe(sub, { attributes: true, attributeFilter: ["class"] });
-        b.addEventListener("click", () => { if (sub.id !== "mb-sub-lcd") dockSetDirty(sub.id, false); });
-        if (sub.id === "mb-sub-lcd") return; // LCD main đã có theo dõi nháp riêng
-        const mark = (e) => { if (!(e && e.target && e.target.closest && e.target.closest("[data-nodirty], #sw-gpu-lcd-power, #sw-gpu-feed"))) dockSetDirty(sub.id, true); };
+        b.addEventListener("click", () => { if (sub.id !== "mb-sub-lcd" && sub.id !== "gpu-sub-turzx") dockSetDirty(sub.id, false); });
+        if (sub.id === "mb-sub-lcd" || sub.id === "gpu-sub-turzx") return; // LCD main và TURZX tự quản lý trạng thái nháp
+        const mark = (e) => { if (!(e && e.target && e.target.closest && e.target.closest("[data-nodirty]"))) dockSetDirty(sub.id, true); };
         sub.addEventListener("input", mark);
         sub.addEventListener("change", mark);
         sub.addEventListener("click", (e) => {
@@ -1230,11 +1240,866 @@
         persistLed();
       });
     }
+
+    renderRamLedPanel();
+  }
+
+  // ------------------------- MB LED: RAM (ENE) -------------------------
+  let ramLedInfoBusy = false;
+  let ramLedSaveSeq = 0;
+
+  async function loadRamLedInfo() {
+    if (!state.cfg || !state.cfg.ram_led) return;
+    if (!api() || typeof api().ram_led_info !== "function") return;
+    if (ramLedInfoBusy) return;
+    ramLedInfoBusy = true;
+    if (!state.ramLedInfo) {
+      state.ramLedInfo = { loading: true };
+      if (state.view === "mb" && state.mbSub === "led") renderRamLedPanel();
+    }
+    try {
+      const res = await api().ram_led_info();
+      state.ramLedInfo = Object.assign(
+        { loading: false },
+        res || { ok: false, sticks: [], error: "Không nhận được phản hồi LED RAM." }
+      );
+    } catch (e) {
+      state.ramLedInfo = {
+        loading: false,
+        ok: false,
+        sticks: [],
+        error: (e && e.message) || "Không kiểm tra được LED RAM.",
+      };
+    } finally {
+      ramLedInfoBusy = false;
+      if (state.view === "mb" && state.mbSub === "led") renderRamLedPanel();
+    }
+  }
+
+  function formatRamLedStatus(info) {
+    if (!info || info.loading) {
+      return { dot: "dot-muted", text: "Đang kiểm tra RAM...", title: "", isErr: false };
+    }
+    if (info.ok) {
+      const sticks = Array.isArray(info.sticks) ? info.sticks : [];
+      if (sticks.length > 0) {
+        const ledCounts = sticks.map((s) => Number(s.leds)).filter((n) => Number.isFinite(n) && n > 0);
+        let text = `${sticks.length} thanh`;
+        if (ledCounts.length === sticks.length && new Set(ledCounts).size === 1) {
+          text = `${sticks.length} thanh · ${ledCounts[0]} LED/thanh`;
+        } else if (ledCounts.length > 0) {
+          text = `${sticks.length} thanh · ${ledCounts.reduce((a, b) => a + b, 0)} LED`;
+        }
+        const title = sticks
+          .map((s) => [s.name, s.addr != null ? String(s.addr) : ""].filter(Boolean).join(" "))
+          .filter(Boolean)
+          .join(" · ");
+        return { dot: "dot-emerald", text, title, isErr: false };
+      }
+      return {
+        dot: "dot-muted",
+        text: info.error || "Chưa phát hiện thanh RAM hỗ trợ LED",
+        title: "",
+        isErr: !!info.error,
+      };
+    }
+    return {
+      dot: "dot-champagne",
+      text: info.error || "Không đọc được thông tin LED RAM",
+      title: "",
+      isErr: true,
+    };
+  }
+
+  async function saveRamLed(patch) {
+    if (!state.cfg || !state.cfg.ram_led) return;
+    Object.assign(state.cfg.ram_led, patch);
+    dockSetDirty("mb-sub-led", true);
+    if (api() && typeof api().ram_led_save === "function") {
+      const seq = ++ramLedSaveSeq;
+      try {
+        const res = await api().ram_led_save(patch);
+        if (seq === ramLedSaveSeq && res && res.ok && res.ram_led && typeof res.ram_led === "object") {
+          Object.assign(state.cfg.ram_led, res.ram_led);
+        }
+      } catch (_) {}
+    }
+  }
+
+  function renderRamLedPanel() {
+    const card = $("mb-ram-led-card");
+    if (!card) return;
+    const rl = state.cfg && state.cfg.ram_led;
+    if (!rl || typeof rl !== "object") {
+      card.classList.add("hidden");
+      card.innerHTML = "";
+      return;
+    }
+    card.classList.remove("hidden");
+
+    const enabled = rl.enabled !== false;
+    const syncMb = rl.sync_mb !== false;
+    const effect = String(rl.effect || "static");
+    const color = /^#[0-9a-fA-F]{6}$/.test(rl.color || "") ? rl.color : "#ff0050";
+    const brightness = Math.max(0, Math.min(100, Math.round(Number(rl.brightness ?? 100))));
+    const speed = Math.max(0, Math.min(4, Math.round(Number(rl.speed ?? 2))));
+    const effects = (state.meta && Array.isArray(state.meta.ram_led_effects) && state.meta.ram_led_effects.length)
+      ? state.meta.ram_led_effects
+      : RAM_LED_EFFECTS_FALLBACK;
+    const showColor = !RAM_LED_NO_COLOR.has(effect);
+    const st = formatRamLedStatus(state.ramLedInfo);
+
+    // Mau cham tron xem truoc o tieu de
+    const m = state.cfg.mb_led;
+    const mbColor = m ? (m.sync ? m.all.color : ((m.ports && m.ports[m.sel] && m.ports[m.sel].color) || m.all.color)) : color;
+    let beadStyle = "background:transparent";
+    if (enabled) {
+      if (syncMb) beadStyle = `background:${esc(mbColor || "#ff0050")}`;
+      else if (effect === "spectrum" || effect === "rainbow") beadStyle = "background:conic-gradient(#FF0050,#FF9900,#1FD18B,#00A8FF,#9D4EDD,#FF0050)";
+      else if (effect !== "off") beadStyle = `background:${esc(color)}`;
+    }
+
+    card.innerHTML = `
+      <div class="panel-head-row ram-led-head">
+        <div>
+          <div class="micro-label">MEMORY RGB &nbsp;&middot;&nbsp; DDR5</div>
+          <div class="panel-title-row">
+            <span class="color-bead" id="ram-led-bead" style="${beadStyle}"></span>
+            <h3>LED RAM</h3>
+            <span class="ram-led-status${st.isErr ? " is-err" : ""}"${st.title ? ` title="${esc(st.title)}"` : ""}>
+              <span class="dot ${st.dot}"></span>
+              <span>${esc(st.text)}</span>
+            </span>
+          </div>
+        </div>
+        <div class="lcd-power-pill${enabled ? "" : " is-off"}" id="ram-led-power-pill">
+          <b id="ram-led-power-txt">${enabled ? "BẬT" : "TẮT"}</b>
+          <button class="watch-switch sw-emerald" id="sw-ram-led-enabled" type="button" role="switch" aria-checked="${enabled}" title="Bật / tắt LED RAM"><span class="knob"></span></button>
+        </div>
+      </div>
+
+      <div class="ram-led-body${enabled ? "" : " is-disabled"}">
+        <div class="ram-led-sync-row">
+          <div class="ram-led-sync-copy">
+            <strong>Đồng bộ theo LED main</strong>
+            <span>${syncMb ? "RAM theo hiệu ứng LED main" : "Tuỳ chỉnh hiệu ứng, màu sắc và tốc độ riêng cho thanh RAM"}</span>
+          </div>
+          <button class="watch-switch sw-emerald" id="sw-ram-led-sync" type="button" role="switch" aria-checked="${syncMb}" title="Đồng bộ theo LED main"><span class="knob"></span></button>
+        </div>
+
+        ${syncMb ? "" : `
+          <div class="hairline hairline-tight"></div>
+          <div class="editor-grid ram-led-controls">
+            <div class="field-block span-2">
+              <span class="field-label">Hiệu ứng ánh sáng</span>
+              <div class="seg-trough seg-compact ram-led-effects" id="ram-led-effect-seg">
+                ${effects.map((ef) => `<button type="button" data-ef="${esc(ef.key)}" class="${ef.key === effect ? "active" : ""}">${esc(ef.label)}</button>`).join("")}
+              </div>
+            </div>
+
+            ${showColor ? `
+              <div class="field-block span-2">
+                <span class="field-label">Màu sắc</span>
+                <div class="swatch-row">
+                  <input class="color-input" id="col-ram-led" type="color" value="${esc(color)}" />
+                  <span class="ram-led-hex" id="ram-led-hex">${esc(color.toUpperCase())}</span>
+                  ${SWATCHES.map((sw) => `<button type="button" class="swatch-btn" data-sw="${sw}" style="background:${sw}" title="${sw}"></button>`).join("")}
+                </div>
+              </div>
+            ` : ""}
+
+            <div class="field-block">
+              <span class="field-label">Độ sáng (<span id="ram-led-br-val">${brightness}%</span>)</span>
+              <div class="leica-track">
+                <input type="range" id="rng-ram-led-br" min="0" max="100" step="1" value="${brightness}" />
+                <div class="leica-ticks" aria-hidden="true"></div>
+              </div>
+              <div class="ram-led-scale"><span>0%</span><span>100%</span></div>
+            </div>
+
+            <div class="field-block">
+              <span class="field-label">Tốc độ (<span id="ram-led-spd-val">${esc(RAM_LED_SPEED_LABELS[speed] || String(speed))}</span>)</span>
+              <div class="leica-track">
+                <input type="range" id="rng-ram-led-spd" min="0" max="4" step="1" value="${speed}" />
+                <div class="leica-ticks" aria-hidden="true"></div>
+              </div>
+              <div class="ram-led-scale"><span>Nhanh</span><span>Chậm</span></div>
+            </div>
+          </div>
+        `}
+      </div>
+    `;
+
+    card.querySelector("#sw-ram-led-enabled").addEventListener("click", () => {
+      saveRamLed({ enabled: !enabled });
+      renderRamLedPanel();
+    });
+
+    card.querySelector("#sw-ram-led-sync").addEventListener("click", () => {
+      if (!enabled) return;
+      saveRamLed({ sync_mb: !syncMb });
+      renderRamLedPanel();
+    });
+
+    if (!syncMb) {
+      card.querySelectorAll("#ram-led-effect-seg button").forEach((b) => {
+        b.addEventListener("click", () => {
+          if (!enabled) return;
+          saveRamLed({ effect: b.dataset.ef });
+          renderRamLedPanel();
+        });
+      });
+
+      const colInp = card.querySelector("#col-ram-led");
+      if (colInp) {
+        const updateColUi = (val) => {
+          const hex = card.querySelector("#ram-led-hex");
+          if (hex) hex.textContent = val.toUpperCase();
+          const bead = card.querySelector("#ram-led-bead");
+          if (bead && enabled) bead.style.background = val;
+        };
+        colInp.addEventListener("input", () => {
+          updateColUi(colInp.value);
+          saveRamLed({ color: colInp.value });
+        });
+        card.querySelectorAll(".swatch-btn").forEach((b) => {
+          b.addEventListener("click", () => {
+            if (!enabled) return;
+            colInp.value = b.dataset.sw;
+            updateColUi(b.dataset.sw);
+            saveRamLed({ color: b.dataset.sw });
+          });
+        });
+      }
+
+      const brRng = card.querySelector("#rng-ram-led-br");
+      if (brRng) {
+        brRng.addEventListener("input", () => {
+          const v = Number(brRng.value);
+          rl.brightness = v;
+          const lbl = card.querySelector("#ram-led-br-val");
+          if (lbl) lbl.textContent = `${v}%`;
+          dockSetDirty("mb-sub-led", true);
+        });
+        brRng.addEventListener("change", () => {
+          saveRamLed({ brightness: Number(brRng.value) });
+        });
+      }
+
+      const spdRng = card.querySelector("#rng-ram-led-spd");
+      if (spdRng) {
+        spdRng.addEventListener("input", () => {
+          const v = Number(spdRng.value);
+          rl.speed = v;
+          const lbl = card.querySelector("#ram-led-spd-val");
+          if (lbl) lbl.textContent = RAM_LED_SPEED_LABELS[v] || String(v);
+          dockSetDirty("mb-sub-led", true);
+        });
+        spdRng.addEventListener("change", () => {
+          saveRamLed({ speed: Number(spdRng.value) });
+        });
+      }
+    }
+  }
+
+  // ------------------------- MB FAN: Nước làm mát (T_Sensor + LEAKSHIELD) -------------------------
+  const WATER_DEFAULT_CURVE_FALLBACK = {
+    points: [[28, 30], [31, 40], [34, 55], [37, 75], [40, 100]],
+    hyst: 1.0,
+  };
+  const LEAKSHIELD_EXTRA_FIELDS = [
+    { key: "pressure_min", label: "Áp suất thấp nhất", unit: "mbar", dec: 1 },
+    { key: "pressure_target", label: "Áp suất mục tiêu", unit: "mbar", dec: 1 },
+    { key: "pressure_max", label: "Áp suất cao nhất", unit: "mbar", dec: 1 },
+    { key: "temp1", label: "Nhiệt độ 1", unit: "°C", dec: 1 },
+    { key: "temp2", label: "Nhiệt độ 2", unit: "°C", dec: 1 },
+    { key: "pump_rpm", label: "Tốc độ bơm", unit: "RPM", dec: 0 },
+    { key: "flow_lh", label: "Lưu lượng", unit: "L/h", dec: 1 },
+    { key: "reservoir_ml", label: "Dung tích bình", unit: "ml", dec: 0 },
+    { key: "filled_ml", label: "Mức nước", unit: "ml", dec: 0 },
+  ];
+
+  const water = {
+    info: null,
+    pollTimer: null,
+    inFlight: false,
+    saveSeq: 0,
+    lastPressureThr: -50,
+    curveAsked: new Set(),
+    domBuilt: false,
+    srcSig: "",
+  };
+
+  function waterHasCfg() {
+    return !!(state.cfg && state.cfg.water && typeof state.cfg.water === "object");
+  }
+
+  function waterTempLevel(temp) {
+    if (temp == null || !Number.isFinite(Number(temp))) return "none";
+    const t = Number(temp);
+    if (t < 33) return "cool";
+    if (t <= 38) return "warm";
+    return "hot";
+  }
+
+  function waterTempColor(level) {
+    if (level === "cool") return "#1FD18B";
+    if (level === "warm") return "#F2B84B";
+    if (level === "hot") return "#EE2456";
+    return "#8CB6E8";
+  }
+
+  function formatWaterAlarm(alarm) {
+    if (alarm == null || alarm === false || alarm === "") return null;
+    let kind = "";
+    let msg = "";
+    if (Array.isArray(alarm)) {
+      kind = String(alarm[0] || "");
+      msg = String(alarm[1] || "");
+    } else if (typeof alarm === "object") {
+      kind = String(alarm.type || alarm.kind || alarm.code || "");
+      msg = String(alarm.message || alarm.msg || alarm.text || alarm.desc || alarm.detail || "");
+    } else {
+      const s = String(alarm).trim();
+      const m = s.match(/^(temp|pressure)\s*[:\-–—]\s*(.+)$/i);
+      if (m) {
+        kind = m[1].toLowerCase();
+        msg = m[2].trim();
+      } else if (/^(temp|pressure)$/i.test(s)) {
+        kind = s.toLowerCase();
+      } else {
+        msg = s;
+      }
+    }
+    const title = kind === "temp"
+      ? "Cảnh báo nhiệt độ nước"
+      : kind === "pressure"
+        ? "Cảnh báo áp suất LEAKSHIELD"
+        : "Cảnh báo nước làm mát";
+    if (!msg) {
+      msg = kind === "temp"
+        ? "Nhiệt độ nước đang vượt ngưỡng cảnh báo."
+        : kind === "pressure"
+          ? "Áp suất vòng nước vượt ngưỡng cảnh báo."
+          : "Kiểm tra hệ thống tản nhiệt nước.";
+    }
+    return { kind, title, msg };
+  }
+
+  async function saveWater(patch) {
+    if (!waterHasCfg()) return;
+    Object.assign(state.cfg.water, patch);
+    dockSetDirty("mb-sub-fan", true);
+    if (api() && typeof api().water_save === "function") {
+      const seq = ++water.saveSeq;
+      try {
+        const res = await api().water_save(patch);
+        if (seq === water.saveSeq && res && res.ok && res.water && typeof res.water === "object") {
+          Object.assign(state.cfg.water, res.water);
+        }
+      } catch (_) {}
+    }
+  }
+
+  async function waterFetchInfo() {
+    if (!waterHasCfg()) return;
+    if (!api() || typeof api().water_info !== "function") return;
+    if (water.inFlight) return;
+    water.inFlight = true;
+    try {
+      const res = await api().water_info();
+      if (res && typeof res === "object") {
+        water.info = res;
+      }
+    } catch (e) {
+      water.info = Object.assign({}, water.info || {}, {
+        ok: false,
+        error: (e && e.message) || "Không đọc được dữ liệu nước làm mát.",
+      });
+    } finally {
+      water.inFlight = false;
+      if (state.view === "mb" && state.mbSub === "fan") {
+        renderWaterPanel();
+        if (!state.activeDrag && state.cfg && state.cfg.mb_fan) {
+          const fc = state.cfg.mb_fan;
+          const c = fc.channels && fc.channels[String(fc.sel || "0")];
+          if (c && c.mode === "curve" && c.source === "water") {
+            const fullBox = $("mb-full-curve");
+            if (fullBox) {
+              renderFanCurveSvg(fullBox, c, getLiveTempForSource("water"), true, (pts) => {
+                c.points = pts;
+                fc.preset = "";
+                api().mb_fan_save({ preset: "", channels: { [String(fc.sel)]: { points: pts } } });
+                dockSetDirty("mb-sub-fan", true);
+              });
+            }
+          }
+        }
+      }
+    }
+  }
+
+  function waterStartPoll() {
+    waterStopPoll();
+    if (!waterHasCfg()) return;
+    water.pollTimer = setInterval(() => {
+      if (state.view !== "mb" || state.mbSub !== "fan" || !waterHasCfg()) {
+        waterStopPoll();
+        return;
+      }
+      if (state.hidden || document.hidden) return;
+      waterFetchInfo();
+    }, 2000);
+  }
+
+  function waterStopPoll() {
+    if (water.pollTimer) {
+      clearInterval(water.pollTimer);
+      water.pollTimer = null;
+    }
+  }
+
+  function waterEnter() {
+    if (!waterHasCfg()) {
+      waterStopPoll();
+      renderWaterPanel();
+      return;
+    }
+    renderWaterPanel();
+    waterFetchInfo();
+    waterStartPoll();
+  }
+
+  function waterLeave() {
+    waterStopPoll();
+  }
+
+  function ensureWaterDom(card) {
+    if (water.domBuilt && card.querySelector("#water-temp-val")) return;
+    water.domBuilt = true;
+    water.srcSig = "";
+    card.innerHTML = `
+      <div class="panel-head-row water-head">
+        <div>
+          <div class="micro-label">LIQUID COOLING &nbsp;&middot;&nbsp; T_SENSOR &amp; LEAKSHIELD</div>
+          <div class="panel-title-row">
+            <h3>Nước làm mát</h3>
+            <span class="water-status-pill" id="water-status-pill">
+              <span class="dot dot-muted" id="water-status-dot"></span>
+              <span id="water-status-txt">Đang đọc...</span>
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <div class="water-alarm-banner hidden" id="water-alarm-banner" role="alert">
+        <span class="dot dot-garnet"></span>
+        <div class="water-alarm-copy">
+          <strong id="water-alarm-title">Cảnh báo nước làm mát</strong>
+          <span id="water-alarm-msg"></span>
+        </div>
+      </div>
+
+      <div class="water-hwinfo-note hidden" id="water-hwinfo-note">
+        <strong>Chưa phát hiện HWiNFO:</strong>
+        <span>Hãy mở HWiNFO64 (chế độ Sensors-only), vào <b>Settings</b> → bật <b>Shared Memory Support</b>, hoặc bật <b>HWiNFO Gadget / registry</b> cho cảm biến T_Sensor.</span>
+      </div>
+
+      <div class="water-top-grid">
+        <div class="water-temp-box">
+          <div class="micro-label">NHIỆT ĐỘ NƯỚC</div>
+          <div class="water-temp-val" id="water-temp-val">--<small>°C</small></div>
+          <div class="water-temp-sub" id="water-temp-sub">Tự động (T_Sensor)</div>
+          <div class="water-temp-range" id="water-temp-range">Thấp nhất --° &middot; Cao nhất --°</div>
+        </div>
+        <div class="water-chart-box">
+          <div class="water-chart-head">
+            <span class="micro-label">BIỂU ĐỒ NHIỆT NƯỚC (10 PHÚT)</span>
+            <span class="water-chart-thr" id="water-chart-thr"></span>
+          </div>
+          <div id="water-chart-svg"></div>
+        </div>
+      </div>
+
+      <div class="water-bottom-grid">
+        <div class="water-cfg-box">
+          <div class="micro-label">NGUỒN &amp; NGƯỠNG CẢNH BÁO</div>
+          <div class="water-cfg-rows">
+            <div class="water-cfg-row">
+              <label class="field-label" for="sel-water-source">Nguồn nhiệt độ</label>
+              <select class="glass-select water-src-select" id="sel-water-source">
+                <option value="auto">Tự động (T_Sensor)</option>
+              </select>
+            </div>
+            <div class="water-cfg-row">
+              <label class="field-label" for="inp-water-alarm-temp">Cảnh báo nhiệt</label>
+              <div class="water-num-group">
+                <input class="glass-input water-num-inp" id="inp-water-alarm-temp" type="number" min="25" max="70" step="0.5" value="40" />
+                <span class="muted-label">°C</span>
+              </div>
+            </div>
+            <div class="water-cfg-row">
+              <label class="field-label" for="inp-water-alarm-pressure">Cảnh báo áp suất</label>
+              <div class="water-num-group">
+                <button class="watch-switch" id="sw-water-alarm-pressure" type="button" role="switch" aria-checked="false" title="Bật / tắt cảnh báo áp suất"><span class="knob"></span></button>
+                <input class="glass-input water-num-inp" id="inp-water-alarm-pressure" type="number" min="-600" max="600" step="1" value="-50" disabled />
+                <span class="muted-label">mbar</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="water-ls-box" id="water-ls-box">
+          <div class="water-ls-head">
+            <span class="micro-label">LEAKSHIELD</span>
+            <span class="water-ls-conn" id="water-ls-conn">
+              <span class="dot dot-muted" id="water-ls-dot"></span>
+              <span id="water-ls-conn-txt">Chưa kết nối</span>
+            </span>
+          </div>
+          <div class="water-ls-main">
+            <span class="water-ls-lbl">Áp suất vòng nước</span>
+            <span class="water-ls-pressure" id="water-ls-pressure">-- <small>mbar</small></span>
+          </div>
+          <div class="water-ls-extras" id="water-ls-extras"></div>
+        </div>
+      </div>
+    `;
+
+    const srcSel = card.querySelector("#sel-water-source");
+    srcSel.addEventListener("change", async () => {
+      if (!waterHasCfg()) return;
+      await saveWater({ source: srcSel.value });
+      renderWaterPanel();
+      waterFetchInfo();
+    });
+
+    const tempInp = card.querySelector("#inp-water-alarm-temp");
+    tempInp.addEventListener("change", () => {
+      if (!waterHasCfg()) return;
+      const raw = parseFloat(tempInp.value);
+      const val = Number.isFinite(raw) ? Math.max(25, Math.min(70, Math.round(raw * 10) / 10)) : Number(state.cfg.water.alarm_temp ?? 40);
+      tempInp.value = String(val);
+      saveWater({ alarm_temp: val });
+      renderWaterPanel();
+    });
+
+    const pSw = card.querySelector("#sw-water-alarm-pressure");
+    const pInp = card.querySelector("#inp-water-alarm-pressure");
+    pSw.addEventListener("click", () => {
+      if (!waterHasCfg()) return;
+      const curOn = state.cfg.water.alarm_pressure_mbar != null;
+      if (curOn) {
+        saveWater({ alarm_pressure_mbar: null });
+      } else {
+        const raw = parseFloat(pInp.value);
+        const val = Number.isFinite(raw) ? Math.max(-600, Math.min(600, raw)) : water.lastPressureThr;
+        water.lastPressureThr = val;
+        saveWater({ alarm_pressure_mbar: val });
+      }
+      renderWaterPanel();
+    });
+    pInp.addEventListener("change", () => {
+      if (!waterHasCfg()) return;
+      const raw = parseFloat(pInp.value);
+      if (!Number.isFinite(raw)) {
+        pInp.value = String(state.cfg.water.alarm_pressure_mbar ?? water.lastPressureThr);
+        return;
+      }
+      const val = Math.max(-600, Math.min(600, Math.round(raw * 10) / 10));
+      pInp.value = String(val);
+      water.lastPressureThr = val;
+      if (state.cfg.water.alarm_pressure_mbar != null) {
+        saveWater({ alarm_pressure_mbar: val });
+      }
+    });
+
+    const chartBox = card.querySelector("#water-chart-svg");
+    if (chartBox && typeof ResizeObserver !== "undefined") {
+      new ResizeObserver(() => {
+        if (state.view === "mb" && state.mbSub === "fan" && waterHasCfg()) {
+          const info = water.info || {};
+          renderWaterChart(info.history, state.cfg.water.alarm_temp, waterTempLevel(info.temp));
+        }
+      }).observe(chartBox);
+    }
+  }
+
+  function renderWaterChart(history, alarmTemp, level) {
+    const box = $("water-chart-svg");
+    if (!box) return;
+    const raw = Array.isArray(history) ? history : [];
+    const pts = [];
+    for (let i = 0; i < raw.length; i++) {
+      const it = raw[i];
+      if (Array.isArray(it) && it.length >= 2) {
+        const ts = Number(it[0]);
+        const tp = Number(it[1]);
+        if (Number.isFinite(ts) && Number.isFinite(tp)) {
+          pts.push([ts > 1e11 ? ts / 1000 : ts, tp]);
+        }
+      } else if (typeof it === "number" && Number.isFinite(it)) {
+        pts.push([i, it]);
+      }
+    }
+    if (pts.length < 2) {
+      box.innerHTML = `<div class="water-chart-wait">Đang gom dữ liệu nhiệt độ nước...</div>`;
+      return;
+    }
+
+    const W = Math.max(240, Math.round(box.clientWidth || 440));
+    const H = 104;
+    const temps = pts.map((p) => p[1]);
+    const thr = alarmTemp != null && Number.isFinite(Number(alarmTemp)) ? Number(alarmTemp) : null;
+    const lo = Math.min(24, ...temps) - 2;
+    const hi = Math.max(40, thr != null ? thr + 2 : 40, ...temps) + 2;
+    const spanY = Math.max(1, hi - lo);
+    const tEnd = pts[pts.length - 1][0];
+    const tFirst = pts[0][0];
+    const spanT = tEnd - tFirst;
+    const useTime = spanT > 0;
+    const winStart = useTime ? (spanT > 600 ? tFirst : tEnd - 600) : 0;
+    const winSpan = useTime ? Math.max(1, tEnd - winStart) : Math.max(1, pts.length - 1);
+
+    const xOf = (p, i) => useTime ? ((p[0] - winStart) / winSpan) * W : (i / winSpan) * W;
+    const yOf = (t) => H - ((t - lo) / spanY) * H;
+
+    const coords = pts.map((p, i) => [Math.max(0, Math.min(W, xOf(p, i))), Math.max(2, Math.min(H - 2, yOf(p[1])))]);
+    const lineD = coords.map((c, i) => `${i === 0 ? "M" : "L"}${c[0].toFixed(1)} ${c[1].toFixed(1)}`).join(" ");
+    const x0 = coords[0][0].toFixed(1);
+    const xLast = coords[coords.length - 1][0].toFixed(1);
+    const yLast = coords[coords.length - 1][1].toFixed(1);
+    const strokeCol = waterTempColor(level);
+
+    let thrHtml = "";
+    if (thr != null && thr >= lo && thr <= hi) {
+      const ty = yOf(thr).toFixed(1);
+      thrHtml = `
+        <line x1="0" x2="${W}" y1="${ty}" y2="${ty}" stroke="#D49B5E" stroke-dasharray="4 4" opacity="0.85"/>
+        <text x="${W - 4}" y="${Math.max(11, Number(ty) - 4).toFixed(1)}" text-anchor="end" font-size="10" fill="#D49B5E">Cảnh báo ${thr.toFixed(0)}°C</text>
+      `;
+    }
+
+    box.innerHTML = `<svg width="${W}" height="${H + 18}" viewBox="0 0 ${W} ${H + 18}" style="display:block;width:100%">
+      <defs>
+        <linearGradient id="waterg" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="${strokeCol}" stop-opacity="0.30"/>
+          <stop offset="100%" stop-color="${strokeCol}" stop-opacity="0"/>
+        </linearGradient>
+      </defs>
+      ${thrHtml}
+      <path d="${lineD} L ${xLast} ${H} L ${x0} ${H} Z" fill="url(#waterg)"/>
+      <path d="${lineD}" fill="none" stroke="${strokeCol}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+      <circle cx="${xLast}" cy="${yLast}" r="3.5" fill="${strokeCol}"/>
+      <text x="0" y="${H + 14}" font-size="10" fill="currentColor" opacity="0.5">10 phút trước</text>
+      <text x="${W}" y="${H + 14}" font-size="10" text-anchor="end" fill="currentColor" opacity="0.5">bây giờ</text>
+    </svg>`;
+  }
+
+  function renderWaterPanel() {
+    const card = $("mb-water-card");
+    if (!card) return;
+    if (!waterHasCfg()) {
+      card.classList.add("hidden");
+      card.innerHTML = "";
+      water.domBuilt = false;
+      return;
+    }
+    card.classList.remove("hidden");
+    ensureWaterDom(card);
+
+    const wc = state.cfg.water;
+    const info = water.info;
+    const hasTemp = info && info.temp != null && Number.isFinite(Number(info.temp));
+    const level = hasTemp ? waterTempLevel(info.temp) : "none";
+
+    // Status pill
+    const stDot = $("water-status-dot");
+    const stTxt = $("water-status-txt");
+    if (stDot && stTxt) {
+      if (!info) {
+        stDot.className = "dot dot-muted";
+        stTxt.textContent = "Đang đọc cảm biến...";
+      } else if (info.hwinfo === false && !hasTemp) {
+        stDot.className = "dot dot-champagne";
+        stTxt.textContent = "Chưa mở HWiNFO";
+      } else if (hasTemp) {
+        stDot.className = "dot " + (level === "hot" ? "dot-garnet" : level === "warm" ? "dot-champagne" : "dot-emerald");
+        stTxt.textContent = (wc.source && wc.source !== "auto") ? "Cảm biến tuỳ chọn" : "T_Sensor · HWiNFO";
+      } else {
+        stDot.className = "dot dot-muted";
+        stTxt.textContent = info.error || "Chưa có dữ liệu nhiệt";
+      }
+    }
+
+    // Alarm banner
+    const alarmObj = formatWaterAlarm(info && info.alarm);
+    const alarmEl = $("water-alarm-banner");
+    if (alarmEl) {
+      alarmEl.classList.toggle("hidden", !alarmObj);
+      if (alarmObj) {
+        $("water-alarm-title").textContent = alarmObj.title;
+        $("water-alarm-msg").textContent = alarmObj.msg;
+      }
+    }
+
+    // HWiNFO notice
+    const hwEl = $("water-hwinfo-note");
+    if (hwEl) {
+      hwEl.classList.toggle("hidden", !(info && info.hwinfo === false));
+    }
+
+    // Big water temp readout
+    const tempValEl = $("water-temp-val");
+    if (tempValEl) {
+      tempValEl.className = "water-temp-val" + (level !== "none" ? ` temp-${level}` : "");
+      tempValEl.innerHTML = hasTemp
+        ? `${Number(info.temp).toFixed(1)}<small>°C</small>`
+        : `--<small>°C</small>`;
+    }
+    const tempSubEl = $("water-temp-sub");
+    if (tempSubEl) {
+      const keyTxt = (info && info.temp_key) || (wc.source && wc.source !== "auto" ? wc.source : "Tự động (T_Sensor)");
+      tempSubEl.textContent = keyTxt;
+      tempSubEl.title = keyTxt;
+    }
+
+    // 10-min history min/max & SVG chart
+    const hist = (info && Array.isArray(info.history)) ? info.history : [];
+    const histTemps = hist
+      .map((it) => (Array.isArray(it) ? Number(it[1]) : Number(it)))
+      .filter((v) => Number.isFinite(v));
+    const rangeEl = $("water-temp-range");
+    if (rangeEl) {
+      if (histTemps.length) {
+        const mn = Math.min(...histTemps).toFixed(1);
+        const mx = Math.max(...histTemps).toFixed(1);
+        rangeEl.textContent = `Thấp nhất ${mn}° · Cao nhất ${mx}°`;
+      } else {
+        rangeEl.textContent = "Thấp nhất --° · Cao nhất --°";
+      }
+    }
+    const thrLabel = $("water-chart-thr");
+    if (thrLabel) {
+      thrLabel.textContent = wc.alarm_temp != null ? `Ngưỡng ${Number(wc.alarm_temp).toFixed(1)}°C` : "";
+    }
+    renderWaterChart(hist, wc.alarm_temp, level);
+
+    // Config: source select (do not rebuild while focused)
+    const srcSel = $("sel-water-source");
+    if (srcSel && document.activeElement !== srcSel) {
+      const curSrc = String(wc.source || "auto");
+      const list = (info && Array.isArray(info.temp_sources)) ? info.temp_sources : [];
+      const sig = curSrc + "|" + list.map((s) => `${s.key}=${s.label || ""}:${s.value ?? ""}`).join(";");
+      if (water.srcSig !== sig) {
+        water.srcSig = sig;
+        srcSel.innerHTML = "";
+        const optAuto = document.createElement("option");
+        optAuto.value = "auto";
+        optAuto.textContent = "Tự động (T_Sensor)";
+        srcSel.appendChild(optAuto);
+
+        let foundCur = curSrc === "auto";
+        list.forEach((s) => {
+          if (!s || !s.key) return;
+          const o = document.createElement("option");
+          o.value = String(s.key);
+          const vTxt = s.value != null && Number.isFinite(Number(s.value)) ? ` (${Number(s.value).toFixed(1)}°C)` : "";
+          o.textContent = `${s.label || s.key}${vTxt}`;
+          if (String(s.key) === curSrc) foundCur = true;
+          srcSel.appendChild(o);
+        });
+        if (!foundCur && curSrc) {
+          const o = document.createElement("option");
+          o.value = curSrc;
+          o.textContent = curSrc;
+          srcSel.appendChild(o);
+        }
+      }
+      srcSel.value = curSrc;
+    }
+
+    // Config: alarm temp
+    const tempInp = $("inp-water-alarm-temp");
+    if (tempInp && document.activeElement !== tempInp) {
+      tempInp.value = wc.alarm_temp != null ? String(wc.alarm_temp) : "40";
+    }
+
+    // Config: alarm pressure
+    const pOn = wc.alarm_pressure_mbar != null;
+    if (pOn && Number.isFinite(Number(wc.alarm_pressure_mbar))) {
+      water.lastPressureThr = Number(wc.alarm_pressure_mbar);
+    }
+    const pSw = $("sw-water-alarm-pressure");
+    const pInp = $("inp-water-alarm-pressure");
+    setSwitch(pSw, pOn);
+    if (pInp) {
+      pInp.disabled = !pOn;
+      if (document.activeElement !== pInp) {
+        pInp.value = String(pOn ? wc.alarm_pressure_mbar : water.lastPressureThr);
+      }
+    }
+
+    // LEAKSHIELD sub-card
+    const ls = (info && info.leakshield && typeof info.leakshield === "object") ? info.leakshield : null;
+    const lsConnected = !!(ls && ls.connected);
+    const lsDot = $("water-ls-dot");
+    const lsTxt = $("water-ls-conn-txt");
+    if (lsDot) lsDot.className = "dot " + (lsConnected ? "dot-emerald" : "dot-muted");
+    if (lsTxt) lsTxt.textContent = lsConnected ? "Đã kết nối" : "Chưa kết nối";
+
+    const lsPress = $("water-ls-pressure");
+    if (lsPress) {
+      const pm = ls && ls.pressure_mbar != null && Number.isFinite(Number(ls.pressure_mbar))
+        ? Number(ls.pressure_mbar).toFixed(1)
+        : "--";
+      lsPress.innerHTML = `${pm} <small>mbar</small>`;
+    }
+
+    const extrasEl = $("water-ls-extras");
+    if (extrasEl) {
+      if (!ls) {
+        extrasEl.innerHTML = "";
+      } else {
+        const cells = [];
+        LEAKSHIELD_EXTRA_FIELDS.forEach((f) => {
+          const v = ls[f.key];
+          if (v === null || v === undefined || v === "") return;
+          const formatted = Number.isFinite(Number(v)) ? Number(v).toFixed(f.dec) : String(v);
+          cells.push(`<div class="water-ls-cell"><span class="l">${esc(f.label)}</span><span class="v">${esc(formatted)}<small>${esc(f.unit)}</small></span></div>`);
+        });
+        extrasEl.innerHTML = cells.join("");
+      }
+    }
   }
 
   // ------------------------- MB FAN -------------------------
+  function getFanSources() {
+    const base = (state.meta && Array.isArray(state.meta.fan_sources))
+      ? state.meta.fan_sources.map((s) => ({ key: s.key, label: s.label }))
+      : [];
+    if (!waterHasCfg()) {
+      return base.filter((s) => s.key !== "water");
+    }
+    const existing = base.find((s) => s.key === "water");
+    if (existing) {
+      if (!existing.label) existing.label = "Nước làm mát (T_Sensor)";
+      return base;
+    }
+    return [...base, { key: "water", label: "Nước làm mát (T_Sensor)" }];
+  }
+
   function getLiveTempForSource(source) {
     const t = state.tel || {};
+    if (source === "water") {
+      if (water.info && water.info.temp != null) return Number(water.info.temp);
+      if (t.water_temp != null) return Number(t.water_temp);
+      if (t.fan_temps && t.fan_temps.water != null) return Number(t.fan_temps.water);
+      return null;
+    }
+    if (source === "ssd") {
+      return (t.fan_temps && t.fan_temps.ssd != null) ? Number(t.fan_temps.ssd) : null;
+    }
     if (source === "gpu") return t.gpu_temp;
     if (source === "ram") return t.ram_temp;
     if (source === "max") {
@@ -1261,6 +2126,7 @@
   }
 
   function renderMbFanPanel() {
+    renderWaterPanel();
     const fc = state.cfg.mb_fan;
     $("chk-fan-hide-zero").checked = !!fc.hide_zero;
     $("chk-fan-restore-exit").checked = !!fc.restore_on_exit;
@@ -1422,18 +2288,20 @@
       });
     } else {
       // Interactive Curve Editor
+      const fanSources = getFanSources();
+      const hystOpts = (c.source === "water" || Math.round(Number(c.hyst || 3)) === 1) ? [1, 2, 3, 5] : [2, 3, 5];
       mbody.innerHTML = `
         <div class="inline-actions" style="justify-content:space-between;margin-bottom:10px">
           <div class="inline-actions">
             <span class="muted-label">Theo nhiệt độ:</span>
-            <div class="seg-trough seg-compact" id="fan-src-seg">
-              ${(state.meta.fan_sources || []).map((s) => `<button type="button" data-src="${s.key}">${esc(s.label)}</button>`).join("")}
+            <div class="seg-trough seg-compact fan-src-trough" id="fan-src-seg">
+              ${fanSources.map((s) => `<button type="button" data-src="${esc(s.key)}">${esc(s.label)}</button>`).join("")}
             </div>
           </div>
           <div class="inline-actions">
             <span class="muted-label">Trễ giảm:</span>
             <div class="seg-trough seg-compact" id="fan-hyst-seg">
-              ${[2, 3, 5].map((h) => `<button type="button" data-hyst="${h}">${h}°C</button>`).join("")}
+              ${hystOpts.map((h) => `<button type="button" data-hyst="${h}">${h}°C</button>`).join("")}
             </div>
           </div>
         </div>
@@ -1441,10 +2309,49 @@
       `;
       mbody.querySelectorAll("#fan-src-seg button").forEach((b) => {
         b.classList.toggle("active", b.dataset.src === c.source);
-        b.addEventListener("click", () => {
-          c.source = b.dataset.src;
-          api().mb_fan_save({ channels: { [cid]: { source: c.source } } }); dockSetDirty("mb-sub-fan", true);
+        b.addEventListener("click", async () => {
+          const nextSrc = b.dataset.src;
+          if (nextSrc === c.source) return;
+          c.source = nextSrc;
+          api().mb_fan_save({ channels: { [cid]: { source: c.source } } });
+          dockSetDirty("mb-sub-fan", true);
           renderMbFanPanel();
+
+          if (nextSrc === "water" && waterHasCfg() && !water.curveAsked.has(cid)) {
+            water.curveAsked.add(cid);
+            const ok = await askConfirm({
+              eyebrow: "NƯỚC LÀM MÁT",
+              title: "Nạp đường cong mặc định cho nước?",
+              message: "Bạn vừa chọn nguồn nhiệt Nước làm mát (T_Sensor). Bạn có muốn nạp đường cong quạt mặc định tối ưu cho nhiệt độ nước (28–40 °C) không?",
+              okText: "Nạp đường cong mặc định",
+              cancelText: "Giữ đường cong hiện tại",
+            });
+            if (!ok) return;
+            let def = WATER_DEFAULT_CURVE_FALLBACK;
+            if (api() && typeof api().water_default_curve === "function") {
+              try {
+                const res = await api().water_default_curve();
+                if (res && res.ok && Array.isArray(res.points) && res.points.length >= 2) {
+                  def = res;
+                }
+              } catch (_) {}
+            }
+            const curCh = state.cfg && state.cfg.mb_fan && state.cfg.mb_fan.channels && state.cfg.mb_fan.channels[cid];
+            if (!curCh) return;
+            const chFloor = curCh.pump ? Number(curCh.min_pct || 30) : 0;
+            curCh.points = def.points.map((p) => [Number(p[0]), Math.max(chFloor, Math.min(100, Math.round(Number(p[1]))))]);
+            if (def.hyst != null && Number.isFinite(Number(def.hyst))) {
+              curCh.hyst = Number(def.hyst);
+            }
+            state.cfg.mb_fan.preset = "";
+            api().mb_fan_save({
+              preset: "",
+              channels: { [cid]: { source: "water", points: curCh.points, hyst: curCh.hyst } },
+            });
+            dockSetDirty("mb-sub-fan", true);
+            renderMbFanPanel();
+            toast("Đã nạp đường cong mặc định cho nước làm mát.");
+          }
         });
       });
       mbody.querySelectorAll("#fan-hyst-seg button").forEach((b) => {
@@ -1494,18 +2401,21 @@
     const padL = 44, padR = 24, padT = 34, padB = 30;
     const cw = W - padL - padR;
     const ch = H - padT - padB;
-    const tMin = 20, tMax = 100;
+    const isWater = chCfg.source === "water";
+    const tMin = 20, tMax = isWater ? 50 : 100;
+    const tTicks = isWater ? [20, 25, 30, 35, 40, 45, 50] : [20, 40, 60, 80, 100];
     const floor = chCfg.pump ? Number(chCfg.min_pct || 30) : 0;
     const pts = (chCfg.points || [[35, 30], [50, 45], [70, 72], [85, 100]]).map((p) => [Number(p[0]), Number(p[1])]);
 
-    const xOf = (t) => padL + ((t - tMin) / (tMax - tMin)) * cw;
+    const clampT = (t) => Math.max(tMin, Math.min(tMax, t));
+    const xOf = (t) => padL + ((clampT(t) - tMin) / (tMax - tMin)) * cw;
     const yOf = (p) => padT + (1 - p / 100) * ch;
     const tOf = (x) => Math.round(tMin + ((x - padL) / cw) * (tMax - tMin));
     const pOf = (y) => Math.round((1 - (y - padT) / ch) * 100);
 
     const build = () => {
       // Build smooth path extending flat to left & right edges
-      const ext = [[tMin, pts[0][1]], ...pts, [tMax, pts[pts.length - 1][1]]];
+      const ext = [[tMin, pts[0][1]], ...pts.map(([t, p]) => [clampT(t), p]), [tMax, pts[pts.length - 1][1]]];
       const coords = ext.map(([t, p]) => [xOf(t), yOf(p)]);
       const lineD = coords.map((pt, i) => `${i === 0 ? "M" : "L"} ${pt[0].toFixed(1)} ${pt[1].toFixed(1)}`).join(" ");
       const areaD = `${lineD} L ${xOf(tMax).toFixed(1)} ${(padT + ch).toFixed(1)} L ${xOf(tMin).toFixed(1)} ${(padT + ch).toFixed(1)} Z`;
@@ -1519,7 +2429,7 @@
           gridHtml += `<text x="${padL - 8}" y="${y + 4}" text-anchor="end" fill="var(--text-muted)" font-size="11">${p}%</text>`;
         }
       });
-      [20, 40, 60, 80, 100].forEach((t) => {
+      tTicks.forEach((t) => {
         const x = xOf(t);
         gridHtml += `<line x1="${x}" y1="${padT}" x2="${x}" y2="${padT + ch}" stroke="var(--curve-grid)" stroke-width="1"/>`;
         gridHtml += `<text x="${x}" y="${H - 9}" text-anchor="middle" fill="var(--text-muted)" font-size="11">${t}°C</text>`;
@@ -1531,18 +2441,20 @@
         const ct = Math.max(tMin, Math.min(tMax, liveTemp));
         const cp = evalFanCurve(pts, ct, floor);
         const lx = xOf(ct), ly = yOf(cp);
-        const pillX = Math.max(padL + 52, Math.min(W - padR - 52, lx));
-        const tail = Math.max(-38, Math.min(38, lx - pillX));
+        const pillHalf = isWater ? 55 : 50;
+        const pillX = Math.max(padL + pillHalf + 2, Math.min(W - padR - pillHalf - 2, lx));
+        const tail = Math.max(-(pillHalf - 12), Math.min(pillHalf - 12, lx - pillX));
+        const tempTxt = isWater ? `${Number(liveTemp).toFixed(1)}°C` : `${Math.round(ct)}°C`;
         liveHtml = `
           <line x1="${lx.toFixed(1)}" y1="${padT - 4}" x2="${lx.toFixed(1)}" y2="${padT + ch}" stroke="#1FD18B" stroke-width="1.4" stroke-dasharray="3 3" opacity="0.8"/>
           <circle cx="${lx.toFixed(1)}" cy="${ly.toFixed(1)}" r="5" fill="#1FD18B" stroke="var(--bg-base)" stroke-width="2"/>
           <g class="live-chip" transform="translate(${pillX.toFixed(1)}, 15)">
-            <rect x="-50" y="-11" width="100" height="22" rx="11"/>
+            <rect x="${-pillHalf}" y="-11" width="${pillHalf * 2}" height="22" rx="11"/>
             <path class="lc-tail" d="M ${(tail - 4).toFixed(1)} 10.5 L ${tail.toFixed(1)} 15 L ${(tail + 4).toFixed(1)} 10.5 Z"/>
-            <circle cx="-38" cy="0" r="3" fill="#1FD18B"/>
-            <text class="lc-temp" x="-30" y="4">${Math.round(ct)}°C</text>
-            <path class="lc-arrow" d="M 4 -3 L 7.5 0 L 4 3"/>
-            <text class="lc-pct" x="42" y="4.2" text-anchor="end">${cp}%</text>
+            <circle cx="${-(pillHalf - 12)}" cy="0" r="3" fill="#1FD18B"/>
+            <text class="lc-temp" x="${-(pillHalf - 20)}" y="4">${tempTxt}</text>
+            <path class="lc-arrow" d="M 6 -3 L 9.5 0 L 6 3"/>
+            <text class="lc-pct" x="${pillHalf - 8}" y="4.2" text-anchor="end">${cp}%</text>
           </g>
         `;
       }
@@ -1591,8 +2503,8 @@
           const rect = svg.getBoundingClientRect();
           const sx = ((e.clientX - rect.left) / rect.width) * W;
           const sy = ((e.clientY - rect.top) / rect.height) * H;
-          const minT = idx === 0 ? 20 : pts[idx - 1][0] + 2;
-          const maxT = idx === pts.length - 1 ? 98 : pts[idx + 1][0] - 2;
+          const minT = idx === 0 ? tMin : pts[idx - 1][0] + 2;
+          const maxT = idx === pts.length - 1 ? (isWater ? 50 : 98) : pts[idx + 1][0] - 2;
           const nt = Math.max(minT, Math.min(maxT, tOf(sx)));
           const np = Math.max(floor, Math.min(100, pOf(sy)));
           pts[idx] = [nt, np];
@@ -1793,446 +2705,1942 @@
   }
 
   // =========================================================================
-  //  GPU AORUS WORKSPACE: LCD & LED
+  //  TURZX 5.2" SCREEN & WYSIWYG DRAG-DROP BUILDER (GPU DEVICE VIEW)
   // =========================================================================
-  function autoAngleForGpuZone(zi) {
-    if (zi === 3) state.gpuAngle = "side";
-    else if (zi === 4) state.gpuAngle = "back";
-    else state.gpuAngle = "front";
+  const TURZX_DEFAULT_FONTS = ["Segoe UI", "Cascadia Mono", "Consolas", "Arial", "Impact"];
+  const TURZX_SNAP_GRID = 8;
+  const TURZX_ALIGN_TOL = 6;
+  const TURZX_MIN_SIZE = 24;
+  const TURZX_UNDO_LIMIT = 50;
+
+  const turzx = {
+    info: null,             // { ok, connected, native, fps_max, video, video_convert, error }
+    types: [],              // [{ type, label, default_size, props }]
+    fonts: [],              // string[]
+    sources: [],            // [{ key, label, unit, group, value }]
+    templates: null,        // [{ id, name, orient, png }]
+    editId: null,           // layout id dang chinh
+    selectedId: null,       // widget id dang chon
+    inspTab: "widget",      // 'widget' | 'layout'
+    renamingId: null,       // layout id dang doi ten
+    thumbs: {},             // { [layoutId]: dataUrl }
+    undoStack: [],          // [{ layoutId, layout, selectedId }]
+    redoStack: [],
+    pendingPatch: null,
+    pendingPreview: false,
+    saveTimer: null,
+    saveSeq: 0,
+    previewTimer: null,
+    previewInFlight: false,
+    previewSeq: 0,
+    dragging: false,
+    scale: 0.5,
+    openSourceKey: null,
+    sourceQuery: "",
+    stageObserverBound: false,
+  };
+
+  function turzxClone(v) {
+    return JSON.parse(JSON.stringify(v));
   }
 
-  function renderGpuAngleButtons() {
-    document.querySelectorAll("#gpu-angle-seg button").forEach((b) => {
-      b.classList.toggle("active", b.dataset.angle === state.gpuAngle);
-    });
+  function turzxHasCfg() {
+    return !!(state.cfg && state.cfg.turzx && typeof state.cfg.turzx === "object");
   }
 
-  function renderGpuQuickZones() {
-    const gc = state.cfg.gpu;
-    const box = $("gpu-quick-zones");
-    const zs = gc.rgb_zones || [];
-    const fansOn = zs.slice(0, 3).some((z) => !z.off);
-    const edgeOn = zs[3] ? !zs[3].off : true;
-    const backOn = zs[4] ? !zs[4].off : true;
-
-    const groups = [
-      { label: "Quạt trái · giữa · phải", idxs: [0, 1, 2], on: gc.rgb_sync ? true : fansOn },
-      { label: "Logo & viền cạnh AORUS", idxs: [3], on: gc.rgb_sync ? true : edgeOn },
-      { label: "Backplate", idxs: [4], on: gc.rgb_sync ? true : backOn },
-    ];
-    box.innerHTML = "";
-    groups.forEach((gr) => {
-      const row = document.createElement("div");
-      row.className = "qz-row";
-      row.innerHTML = `
-        <span>${esc(gr.label)}</span>
-        <button class="watch-switch sw-emerald" type="button" role="switch" aria-checked="${gr.on}"><span class="knob"></span></button>
-      `;
-      row.querySelector("button").addEventListener("click", async () => {
-        gc.rgb_sync = false;
-        const nextOn = !gr.on;
-        gr.idxs.forEach((i) => {
-          if (gc.rgb_zones[i]) gc.rgb_zones[i].off = !nextOn;
-        });
-        await api().vga_led_save({ rgb_sync: false, rgb_zones: gc.rgb_zones });
-        dockSetDirty("gpu-sub-led", true);
-        renderGpuQuickZones();
-        if (state.gpuSub === "led") renderGpuLedPanel();
-      });
-      box.appendChild(row);
-    });
+  function turzxApiFn(name) {
+    return api() && typeof api()[name] === "function" ? api()[name] : null;
   }
 
-  function renderGpuWorkspace() {
-    renderGpuQuickZones();
-    if (state.gpuSub === "lcd") renderGpuLcdPanel();
-    else renderGpuLedPanel();
+  function turzxCanvasDims(layout) {
+    return layout && layout.orient === "portrait"
+      ? { cw: 720, ch: 1280 }
+      : { cw: 1280, ch: 720 };
   }
 
-  // ------------------------- GPU LCD -------------------------
-  function renderGpuLcdPanel() {
-    const gc = state.cfg.gpu;
-    const curMode = Number(gc.lcd_mode || 0);
+  function turzxSnap8(v) {
+    return Math.round(v / TURZX_SNAP_GRID) * TURZX_SNAP_GRID;
+  }
 
-    const grid = $("gpu-lcd-tiles");
-    grid.innerHTML = "";
-    (state.meta.vga_lcd_modes || []).forEach((m) => {
-      const b = document.createElement("button");
-      b.type = "button";
-      b.className = "vga-tile" + (m.id === curMode ? " active" : "");
-      b.innerHTML = `
-        <div class="vga-tile-frame"><img src="/api/thumb/vga/${m.id}" alt="${esc(m.short)}" /></div>
-        <span class="vga-tile-name">${esc(m.short)}</span>
-      `;
-      b.addEventListener("click", async () => {
-        gc.lcd_mode = m.id;
-        await api().vga_lcd_save({ lcd_mode: m.id, override: null });
-        dockSetDirty("gpu-sub-lcd", true);
-        renderGpuLcdPanel();
-        refreshGpuHero(true);
-      });
-      grid.appendChild(b);
-    });
+  function turzxNormText(s) {
+    return String(s || "")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/đ/g, "d")
+      .replace(/Đ/g, "D")
+      .toLowerCase();
+  }
 
-    const ctx = $("gpu-lcd-context");
-    ctx.innerHTML = "";
+  function turzxBaseName(p) {
+    const s = String(p || "").trim();
+    if (!s) return "";
+    const parts = s.split(/[\\/]/);
+    return parts[parts.length - 1] || s;
+  }
 
-    if (curMode <= 2) {
-      // Faith 1-3: Overlay toggles + interval
-      const mask = Number(gc.dash_mask || 0);
-      ctx.innerHTML = `
-        <div class="panel-head-row" style="margin-bottom:6px">
-          <span class="micro-label">TUỲ CHỈNH FAITH ${curMode + 1} &nbsp;&middot;&nbsp; OVERLAY THÔNG SỐ</span>
-          <div class="inline-actions">
-            <span class="muted-label">Đổi mục mỗi</span>
-            <input class="glass-input" id="inp-gpu-dash-iv" type="number" min="1" max="30" style="width:56px" value="${gc.dash_interval || 3}" />
-            <span class="muted-label">giây</span>
-          </div>
-        </div>
-        <div class="overlay-grid" id="gpu-ov-grid"></div>
-      `;
-      const og = ctx.querySelector("#gpu-ov-grid");
-      (state.meta.vga_dash_elements || []).forEach((el) => {
-        const active = !!(mask & (1 << el.bit));
-        const p = document.createElement("button");
-        p.type = "button";
-        p.className = "ov-pill" + (active ? " active" : "");
-        p.textContent = el.label;
-        p.addEventListener("click", () => {
-          gc.dash_mask = active ? (gc.dash_mask & ~(1 << el.bit)) : (gc.dash_mask | (1 << el.bit));
-          api().vga_lcd_save({ dash_mask: gc.dash_mask }); dockSetDirty("gpu-sub-lcd", true);
-          renderGpuLcdPanel();
-          refreshGpuHero(true);
-        });
-        og.appendChild(p);
-      });
-      ctx.querySelector("#inp-gpu-dash-iv").addEventListener("change", (e) => {
-        gc.dash_interval = Math.max(1, Math.min(30, Number(e.target.value) || 3));
-        api().vga_lcd_save({ dash_interval: gc.dash_interval }); dockSetDirty("gpu-sub-lcd", true);
-      });
-    } else if (curMode === 3) {
-      // Static Image upload
-      ctx.innerHTML = `
-        <div class="upload-box" style="margin-top:0">
-          <div class="micro-label">NẠP ẢNH TĨNH LÊN MÀN EDGE VIEW (320 &times; 170)</div>
-          <div class="upload-row">
-            <button class="glass-pill pill-sm" id="btn-gpu-pick-img" type="button">Chọn ảnh...</button>
-            <span class="file-chip" id="gpu-img-name">${esc(gc.image ? gc.image.split(/[\\/]/).pop() : "Chưa chọn ảnh")}</span>
-            <select class="glass-select" id="sel-gpu-fit">
-              <option value="cover">Cắt vừa màn</option>
-              <option value="fit">Giữ toàn ảnh</option>
-              <option value="stretch">Kéo giãn</option>
-            </select>
-            <button class="btn-garnet" id="btn-gpu-up-img" type="button" style="padding:7px 18px">Nạp lên card</button>
-          </div>
-        </div>
-      `;
-      ctx.querySelector("#sel-gpu-fit").value = gc.fit || "cover";
-      ctx.querySelector("#btn-gpu-pick-img").addEventListener("click", async () => {
-        const res = await api().vga_lcd_pick_file("image");
-        if (res && res.ok) {
-          gc.image = res.path;
-          ctx.querySelector("#gpu-img-name").textContent = res.name;
-          refreshGpuHero(true);
-        }
-      });
-      ctx.querySelector("#btn-gpu-up-img").addEventListener("click", async () => {
-        gc.fit = ctx.querySelector("#sel-gpu-fit").value;
-        const res = await api().vga_lcd_upload("image", { path: gc.image, fit: gc.fit });
-        if (res && res.ok) toast("Đang nạp ảnh tĩnh lên card...");
-        else toast(res?.error || "Lỗi nạp ảnh.", true);
-      });
-    } else if (curMode === 4) {
-      // Text upload
-      ctx.innerHTML = `
-        <div class="upload-box" style="margin-top:0">
-          <div class="micro-label">HIỂN THỊ CHỮ TRÊN MÀN EDGE VIEW</div>
-          <div class="upload-row">
-            <input class="glass-input" id="inp-gpu-txt" type="text" style="flex:1" value="${esc(gc.text || "GLACIS")}" />
-            <span class="muted-label">Cỡ chữ:</span>
-            <input class="glass-input" id="inp-gpu-ts" type="number" min="16" max="72" style="width:62px" value="${gc.text_size || 40}" />
-            <label class="check-pill"><input type="checkbox" id="chk-gpu-rb" ${gc.rainbow ? "checked" : ""} /><span>Cầu vồng</span></label>
-            <button class="btn-garnet" id="btn-gpu-up-txt" type="button" style="padding:7px 18px">Nạp chữ</button>
-          </div>
-        </div>
-      `;
-      const syncTxt = () => {
-        gc.text = ctx.querySelector("#inp-gpu-txt").value;
-        gc.text_size = Number(ctx.querySelector("#inp-gpu-ts").value) || 40;
-        gc.rainbow = ctx.querySelector("#chk-gpu-rb").checked;
-        api().vga_lcd_save({ text: gc.text, text_size: gc.text_size, rainbow: gc.rainbow, override: "text" }); dockSetDirty("gpu-sub-lcd", true);
-        refreshGpuHero(true);
-      };
-      ctx.querySelector("#inp-gpu-txt").addEventListener("change", syncTxt);
-      ctx.querySelector("#inp-gpu-ts").addEventListener("change", syncTxt);
-      ctx.querySelector("#chk-gpu-rb").addEventListener("change", syncTxt);
-      ctx.querySelector("#btn-gpu-up-txt").addEventListener("click", async () => {
-        syncTxt();
-        const res = await api().vga_lcd_upload("text", { text: gc.text, text_size: gc.text_size, rainbow: gc.rainbow });
-        if (res && res.ok) toast("Đang nạp chữ lên card...");
-      });
-    } else if (curMode === 5) {
-      // GIF upload
-      ctx.innerHTML = `
-        <div class="upload-box" style="margin-top:0">
-          <div class="micro-label">NẠP ẢNH ĐỘNG GIF LÊN MÀN EDGE VIEW</div>
-          <div class="upload-row">
-            <button class="glass-pill pill-sm" id="btn-gpu-pick-gif" type="button">Chọn GIF...</button>
-            <span class="file-chip" id="gpu-gif-name">${esc(gc.gif ? gc.gif.split(/[\\/]/).pop() : "Chưa chọn GIF")}</span>
-            <span class="muted-label">Khung tối đa:</span>
-            <input class="glass-input" id="inp-gpu-gmax" type="number" min="20" max="256" style="width:68px" value="${gc.gif_max_frames || 120}" />
-            <button class="btn-garnet" id="btn-gpu-up-gif" type="button" style="padding:7px 18px">Nạp GIF</button>
-          </div>
-        </div>
-      `;
-      ctx.querySelector("#btn-gpu-pick-gif").addEventListener("click", async () => {
-        const res = await api().vga_lcd_pick_file("gif");
-        if (res && res.ok) {
-          gc.gif = res.path;
-          ctx.querySelector("#gpu-gif-name").textContent = res.name;
-          refreshGpuHero(true);
-        }
-      });
-      ctx.querySelector("#btn-gpu-up-gif").addEventListener("click", async () => {
-        gc.gif_max_frames = Number(ctx.querySelector("#inp-gpu-gmax").value) || 120;
-        const res = await api().vga_lcd_upload("gif", { path: gc.gif, fit: gc.fit || "cover", gif_max_frames: gc.gif_max_frames });
-        if (res && res.ok) toast("Đang nạp GIF lên card...");
-        else toast(res?.error || "Lỗi nạp GIF.", true);
-      });
-    } else if (curMode === 6) {
-      ctx.innerHTML = `<div class="title-hint" style="padding:8px 0">Chế độ hoạt hình Chibi nguyên bản của AORUS ICE.</div>`;
-    } else if (curMode === 7) {
-      // Carousel
-      const activeSet = new Set(gc.carousel || [0, 3, 5]);
-      ctx.innerHTML = `
-        <div class="panel-head-row" style="margin-bottom:6px">
-          <span class="micro-label">CHỌN CÁC CHẾ ĐỘ LUÂN PHIÊN</span>
-          <div class="inline-actions">
-            <span class="muted-label">Mỗi</span>
-            <input class="glass-input" id="inp-gpu-car-iv" type="number" min="1" max="30" style="width:56px" value="${gc.carousel_interval || 5}" />
-            <span class="muted-label">giây</span>
-          </div>
-        </div>
-        <div class="overlay-grid" id="gpu-car-grid"></div>
-      `;
-      const cg = ctx.querySelector("#gpu-car-grid");
-      (state.meta.vga_lcd_modes || []).slice(0, 7).forEach((m) => {
-        const p = document.createElement("button");
-        p.type = "button";
-        p.className = "ov-pill" + (activeSet.has(m.id) ? " active" : "");
-        p.textContent = m.short;
-        p.addEventListener("click", () => {
-          if (activeSet.has(m.id)) activeSet.delete(m.id);
-          else activeSet.add(m.id);
-          gc.carousel = Array.from(activeSet).sort((a, b) => a - b);
-          api().vga_lcd_save({ carousel: gc.carousel }); dockSetDirty("gpu-sub-lcd", true);
-          renderGpuLcdPanel();
-        });
-        cg.appendChild(p);
-      });
-      ctx.querySelector("#inp-gpu-car-iv").addEventListener("change", (e) => {
-        gc.carousel_interval = Math.max(1, Math.min(30, Number(e.target.value) || 5));
-        api().vga_lcd_save({ carousel_interval: gc.carousel_interval }); dockSetDirty("gpu-sub-lcd", true);
-      });
+  function turzxEnsureLayoutShape(l, fallbackName) {
+    if (!l || typeof l !== "object") return null;
+    if (!l.name) l.name = fallbackName || "Bố cục";
+    if (l.orient !== "portrait" && l.orient !== "landscape") l.orient = "landscape";
+    if (!l.background || typeof l.background !== "object") {
+      l.background = { type: "color", value: "#05070c", fit: "cover" };
+    }
+    if (!l.background.type) l.background.type = "color";
+    if (l.background.value == null) l.background.value = "#05070c";
+    if (!l.background.fit) l.background.fit = "cover";
+    if (!Array.isArray(l.widgets)) l.widgets = [];
+    return l;
+  }
+
+  function turzxEnsureEditId() {
+    if (!turzxHasCfg()) { turzx.editId = null; return null; }
+    const tz = state.cfg.turzx;
+    if (!tz.layouts || typeof tz.layouts !== "object") tz.layouts = {};
+    const ids = Object.keys(tz.layouts);
+    if (!ids.length) {
+      turzx.editId = null;
+      return null;
+    }
+    if (!turzx.editId || !tz.layouts[turzx.editId]) {
+      turzx.editId = tz.active && tz.layouts[tz.active] ? tz.active : ids[0];
+    }
+    turzxEnsureLayoutShape(tz.layouts[turzx.editId], turzx.editId);
+    return turzx.editId;
+  }
+
+  function turzxCurrentLayout() {
+    const id = turzxEnsureEditId();
+    if (!id) return null;
+    return state.cfg.turzx.layouts[id] || null;
+  }
+
+  function turzxClampWidget(w, cw, ch) {
+    w.w = Math.max(TURZX_MIN_SIZE, Math.min(cw, Math.round(Number(w.w) || 120)));
+    w.h = Math.max(TURZX_MIN_SIZE, Math.min(ch, Math.round(Number(w.h) || 60)));
+    w.x = Math.max(0, Math.min(cw - w.w, Math.round(Number(w.x) || 0)));
+    w.y = Math.max(0, Math.min(ch - w.h, Math.round(Number(w.y) || 0)));
+    return w;
+  }
+
+  function turzxTypeDef(typeName) {
+    return turzx.types.find((t) => t.type === typeName) || null;
+  }
+
+  function turzxSyncHomeStatus(telTurzx) {
+    const dot = $("st-dot-turzx"), sub = $("st-sub-turzx"), txt = $("st-txt-turzx");
+    const vfDot = $("gpu-vf-turzx-dot"), vfTitle = $("gpu-vf-turzx-title"), vfSub = $("gpu-vf-turzx-sub");
+
+    if (!turzxHasCfg()) {
+      if (dot) dot.className = "dot dot-muted";
+      if (sub) sub.textContent = "Backend cũ chưa hỗ trợ";
+      if (txt) { txt.textContent = "Chưa hỗ trợ"; txt.classList.add("offline"); }
+      if (vfDot) vfDot.className = "dot dot-muted";
+      if (vfTitle) vfTitle.textContent = 'Màn phụ 5.2" TURZX';
+      if (vfSub) vfSub.textContent = "Chưa hỗ trợ";
+      return;
+    }
+
+    const tz = state.cfg.turzx;
+    const info = turzx.info;
+    const ok = telTurzx ? !!telTurzx.ok : !!(info && info.connected);
+    const activeLay = tz.active && tz.layouts && tz.layouts[tz.active];
+    const activeName = activeLay ? activeLay.name : "Chưa chọn mẫu";
+    const subText = (telTurzx && telTurzx.sub)
+      ? telTurzx.sub
+      : `${activeName} · ${tz.enabled === false ? "Đang tắt" : `${tz.brightness ?? 80}%`}`;
+
+    if (dot) dot.className = "dot " + (ok ? "dot-emerald" : "dot-muted");
+    if (sub) sub.textContent = subText;
+    if (txt) {
+      txt.textContent = ok ? "Hoạt động" : (info ? "Chưa kết nối" : "Chờ kết nối");
+      txt.classList.toggle("offline", !ok);
+    }
+
+    if (vfDot) vfDot.className = "dot " + (ok ? "dot-emerald" : "dot-muted");
+    if (vfTitle) vfTitle.textContent = ok ? 'Màn 5.2" đã kết nối' : 'Màn phụ 5.2" TURZX';
+    if (vfSub) {
+      const nat = (info && Array.isArray(info.native) && info.native.length === 2)
+        ? `${info.native[0]} × ${info.native[1]}`
+        : "720 × 1280";
+      vfSub.textContent = `${nat} · ${activeName}`;
     }
   }
 
-  // ------------------------- GPU LED -------------------------
-  function renderGpuLedPanel() {
-    const gc = state.cfg.gpu;
-    const sync = !!gc.rgb_sync;
-    document.querySelectorAll("#gpu-led-sync-seg button").forEach((b) => {
-      b.classList.toggle("active", (b.dataset.sync === "1") === sync);
+  function turzxUpdateHistButtons() {
+    const u = $("btn-turzx-undo"), r = $("btn-turzx-redo");
+    if (u) u.disabled = turzx.undoStack.length === 0;
+    if (r) r.disabled = turzx.redoStack.length === 0;
+  }
+
+  function turzxPushUndo(layoutId, layoutSnapshot, selectedId) {
+    if (!layoutId || !layoutSnapshot) return;
+    turzx.undoStack.push({
+      layoutId,
+      layout: turzxClone(layoutSnapshot),
+      selectedId: selectedId || null,
+    });
+    if (turzx.undoStack.length > TURZX_UNDO_LIMIT) turzx.undoStack.shift();
+    turzx.redoStack = [];
+    turzxUpdateHistButtons();
+  }
+
+  function turzxUndo() {
+    if (!turzxHasCfg() || !turzx.undoStack.length) return false;
+    const entry = turzx.undoStack.pop();
+    const cur = state.cfg.turzx.layouts && state.cfg.turzx.layouts[entry.layoutId];
+    if (cur) {
+      turzx.redoStack.push({
+        layoutId: entry.layoutId,
+        layout: turzxClone(cur),
+        selectedId: turzx.selectedId,
+      });
+    }
+    state.cfg.turzx.layouts[entry.layoutId] = turzxClone(entry.layout);
+    turzx.editId = entry.layoutId;
+    turzx.selectedId = entry.selectedId;
+    turzx.inspTab = turzx.selectedId ? "widget" : "layout";
+    turzxUpdateHistButtons();
+    turzxRenderAll();
+    turzxQueueSave({ layouts: { [entry.layoutId]: state.cfg.turzx.layouts[entry.layoutId] } }, { previewAfter: true, immediate: true });
+    return true;
+  }
+
+  function turzxRedo() {
+    if (!turzxHasCfg() || !turzx.redoStack.length) return false;
+    const entry = turzx.redoStack.pop();
+    const cur = state.cfg.turzx.layouts && state.cfg.turzx.layouts[entry.layoutId];
+    if (cur) {
+      turzx.undoStack.push({
+        layoutId: entry.layoutId,
+        layout: turzxClone(cur),
+        selectedId: turzx.selectedId,
+      });
+    }
+    state.cfg.turzx.layouts[entry.layoutId] = turzxClone(entry.layout);
+    turzx.editId = entry.layoutId;
+    turzx.selectedId = entry.selectedId;
+    turzx.inspTab = turzx.selectedId ? "widget" : "layout";
+    turzxUpdateHistButtons();
+    turzxRenderAll();
+    turzxQueueSave({ layouts: { [entry.layoutId]: state.cfg.turzx.layouts[entry.layoutId] } }, { previewAfter: true, immediate: true });
+    return true;
+  }
+
+  function turzxMergePatch(target, patch) {
+    const out = target ? turzxClone(target) : {};
+    Object.keys(patch || {}).forEach((k) => {
+      if (k === "layouts" && patch.layouts && typeof patch.layouts === "object") {
+        out.layouts = Object.assign({}, out.layouts || {});
+        Object.keys(patch.layouts).forEach((lid) => {
+          out.layouts[lid] = turzxClone(patch.layouts[lid]);
+        });
+      } else {
+        out[k] = turzxClone(patch[k]);
+      }
+    });
+    return out;
+  }
+
+  function turzxQueueSave(patch, opts = {}) {
+    if (!turzxHasCfg()) return;
+    dockSetDirty("gpu-sub-turzx", true);
+    turzx.pendingPatch = turzxMergePatch(turzx.pendingPatch, patch);
+    if (opts.previewAfter !== false) turzx.pendingPreview = true;
+    if (turzx.saveTimer) {
+      clearTimeout(turzx.saveTimer);
+      turzx.saveTimer = null;
+    }
+    if (opts.immediate) {
+      turzxFlushSave();
+    } else {
+      turzx.saveTimer = setTimeout(() => {
+        turzx.saveTimer = null;
+        turzxFlushSave();
+      }, 150);
+    }
+  }
+
+  async function turzxFlushSave() {
+    if (turzx.saveTimer) {
+      clearTimeout(turzx.saveTimer);
+      turzx.saveTimer = null;
+    }
+    const patch = turzx.pendingPatch;
+    const needPreview = turzx.pendingPreview;
+    turzx.pendingPatch = null;
+    turzx.pendingPreview = false;
+    if (!patch) return { ok: true };
+
+    const fn = turzxApiFn("turzx_save");
+    if (!fn) return { ok: false };
+    const seq = ++turzx.saveSeq;
+    try {
+      const res = await fn(patch);
+      if (seq === turzx.saveSeq && !turzx.pendingPatch && !turzx.dragging && res && res.ok && res.turzx) {
+        state.cfg.turzx = res.turzx;
+        turzxEnsureEditId();
+      }
+      if (needPreview && state.view === "gpu" && state.gpuSub === "turzx") {
+        turzxFetchPreview(true);
+      }
+      return res || { ok: true };
+    } catch (e) {
+      console.error("turzx_save error:", e);
+      return { ok: false, error: (e && e.message) || "Lỗi lưu nháp TURZX." };
+    }
+  }
+
+  async function turzxFetchPreview(force = false, targetId = null) {
+    if (!turzxHasCfg()) return;
+    const fn = turzxApiFn("turzx_preview");
+    if (!fn) return;
+    const id = targetId || turzxEnsureEditId();
+    if (!id) return;
+    if (!force && (turzx.previewInFlight || turzx.dragging)) return;
+
+    const isCurrent = id === turzx.editId;
+    if (isCurrent) turzx.previewInFlight = true;
+    const seq = isCurrent ? ++turzx.previewSeq : 0;
+    try {
+      const res = await fn(id);
+      if (res && res.ok && res.png) {
+        turzx.thumbs[id] = res.png;
+        const thumbImg = document.querySelector(`.turzx-lib-card[data-lid="${id.replace(/"/g, '\\"')}"] .turzx-lib-thumb img`);
+        if (thumbImg) {
+          thumbImg.src = res.png;
+        } else {
+          const thumbBox = document.querySelector(`.turzx-lib-card[data-lid="${id.replace(/"/g, '\\"')}"] .turzx-lib-thumb`);
+          if (thumbBox) thumbBox.innerHTML = `<img src="${res.png}" alt="" draggable="false" />`;
+        }
+        if (isCurrent && seq === turzx.previewSeq && id === turzx.editId) {
+          const img = $("turzx-preview-img");
+          if (img) img.src = res.png;
+        }
+      }
+    } catch (_) {
+    } finally {
+      if (isCurrent) turzx.previewInFlight = false;
+    }
+  }
+
+  function turzxStartAutoPreview() {
+    turzxStopAutoPreview();
+    if (!turzxHasCfg()) return;
+    turzx.previewTimer = setInterval(() => {
+      if (state.view !== "gpu" || state.gpuSub !== "turzx") {
+        turzxStopAutoPreview();
+        return;
+      }
+      if (state.hidden || document.hidden || turzx.dragging || turzx.previewInFlight || turzx.pendingPatch) return;
+      turzxFetchPreview(false);
+    }, 1500);
+  }
+
+  function turzxStopAutoPreview() {
+    if (turzx.previewTimer) {
+      clearInterval(turzx.previewTimer);
+      turzx.previewTimer = null;
+    }
+  }
+
+  async function turzxPrefetchThumbs() {
+    if (!turzxHasCfg()) return;
+    const ids = Object.keys(state.cfg.turzx.layouts || {});
+    for (const id of ids) {
+      if (state.view !== "gpu" || state.gpuSub !== "turzx") return;
+      if (turzx.thumbs[id]) continue;
+      await turzxFetchPreview(true, id);
+    }
+  }
+
+  async function turzxLoadInfo() {
+    const fn = turzxApiFn("turzx_info");
+    if (!fn) return;
+    try {
+      const res = await fn();
+      turzx.info = Object.assign(
+        { ok: false, connected: false, native: [720, 1280], fps_max: 10, video: false, video_convert: false, error: "" },
+        res || {}
+      );
+    } catch (e) {
+      turzx.info = { ok: false, connected: false, native: [720, 1280], fps_max: 10, video: false, video_convert: false, error: (e && e.message) || "Lỗi đọc trạng thái." };
+    }
+    turzxRenderTopbar();
+    turzxSyncHomeStatus(state.tel && state.tel.status && state.tel.status.turzx);
+    if (turzx.inspTab === "layout" && state.view === "gpu") turzxRenderInspector();
+  }
+
+  async function turzxLoadTypes() {
+    if (state.meta && Array.isArray(state.meta.turzx_widget_types) && state.meta.turzx_widget_types.length) {
+      turzx.types = state.meta.turzx_widget_types;
+    }
+    if (state.meta && Array.isArray(state.meta.turzx_fonts) && state.meta.turzx_fonts.length) {
+      turzx.fonts = state.meta.turzx_fonts;
+    }
+    const fn = turzxApiFn("turzx_widget_types");
+    if (fn) {
+      try {
+        const res = await fn();
+        if (Array.isArray(res) && res.length) turzx.types = res;
+      } catch (_) {}
+    }
+    turzxRenderAddToolbar();
+    if (state.view === "gpu" && state.gpuSub === "turzx") turzxRenderInspector();
+  }
+
+  async function turzxLoadSources() {
+    const fn = turzxApiFn("turzx_sources");
+    if (!fn) return;
+    try {
+      const res = await fn();
+      if (Array.isArray(res)) turzx.sources = res;
+    } catch (_) {}
+  }
+
+  async function turzxEnter() {
+    const unsup = $("turzx-unsupported");
+    const shell = $("turzx-builder-shell");
+    if (!turzxHasCfg()) {
+      if (unsup) unsup.classList.remove("hidden");
+      if (shell) shell.classList.add("hidden");
+      turzxStopAutoPreview();
+      turzxSyncHomeStatus(null);
+      refreshDocks();
+      return;
+    }
+    if (unsup) unsup.classList.add("hidden");
+    if (shell) shell.classList.remove("hidden");
+
+    turzxEnsureEditId();
+    turzxBindStageObserver();
+    turzxRenderAll();
+    refreshDocks();
+
+    await Promise.all([turzxLoadInfo(), turzxLoadTypes(), turzxLoadSources()]);
+    if (state.view !== "gpu" || state.gpuSub !== "turzx") return;
+    turzxRenderAll();
+    turzxFetchPreview(true);
+    turzxPrefetchThumbs();
+    turzxStartAutoPreview();
+  }
+
+  function turzxLeave() {
+    turzxStopAutoPreview();
+    turzx.openSourceKey = null;
+    if (turzx.pendingPatch) turzxFlushSave();
+  }
+
+  function turzxBindStageObserver() {
+    if (turzx.stageObserverBound) return;
+    turzx.stageObserverBound = true;
+    const wrap = $("turzx-stage-wrap");
+    if (wrap && typeof ResizeObserver !== "undefined") {
+      new ResizeObserver(() => {
+        if (state.view === "gpu" && state.gpuSub === "turzx") turzxFitCanvas();
+      }).observe(wrap);
+    }
+  }
+
+  // ------------------------- Renderers -------------------------
+  function turzxRenderAll() {
+    if (!turzxHasCfg()) return;
+    turzxRenderTopbar();
+    turzxRenderLibrary();
+    turzxRenderAddToolbar();
+    turzxFitCanvas();
+    turzxRenderOverlay();
+    turzxRenderInspector();
+    turzxUpdateHistButtons();
+    turzxSyncHomeStatus(state.tel && state.tel.status && state.tel.status.turzx);
+  }
+
+  function turzxRenderTopbar() {
+    if (!turzxHasCfg()) return;
+    const tz = state.cfg.turzx;
+    const info = turzx.info;
+
+    // Connection pill
+    const dot = $("turzx-conn-dot"), txt = $("turzx-conn-txt"), pill = $("turzx-conn-pill");
+    if (dot && txt) {
+      if (!info) {
+        dot.className = "dot dot-muted";
+        txt.textContent = "Đang kiểm tra...";
+      } else if (info.connected) {
+        dot.className = "dot dot-emerald";
+        txt.textContent = "Đã kết nối";
+        if (pill) pill.title = `TURZX 5.2" (${(info.native || [720, 1280]).join("×")})${info.video ? " · Hỗ trợ video nền" : ""}`;
+      } else {
+        dot.className = "dot dot-champagne";
+        txt.textContent = "Chưa kết nối";
+        if (pill) pill.title = info.error || "Không tìm thấy màn hình TURZX 5.2\"";
+      }
+    }
+
+    // Enabled switch
+    const enabled = tz.enabled !== false;
+    setSwitch($("sw-turzx-enabled"), enabled);
+    const enTxt = $("turzx-enabled-txt");
+    if (enTxt) enTxt.textContent = enabled ? "BẬT" : "TẮT";
+
+    // Brightness
+    const br = Math.max(0, Math.min(100, Math.round(Number(tz.brightness ?? 80))));
+    const brRng = $("rng-turzx-bright");
+    if (brRng && document.activeElement !== brRng) brRng.value = String(br);
+    const brVal = $("val-turzx-bright");
+    if (brVal) brVal.textContent = `${br}%`;
+
+    // Rotate 0/90/180/270
+    const rot = [0, 90, 180, 270].includes(Number(tz.rotate)) ? Number(tz.rotate) : 0;
+    document.querySelectorAll("#turzx-rot-seg button").forEach((b) => {
+      b.classList.toggle("active", Number(b.dataset.rot) === rot);
     });
 
-    const zList = $("gpu-led-zones");
-    zList.innerHTML = "";
-    (state.meta.vga_rgb_zones || []).forEach((zm) => {
-      const z = gc.rgb_zones[zm.id] || { mode: gc.rgb_mode, colors: gc.rgb_colors, off: false };
-      const isOn = sync ? true : !z.off;
-      const row = document.createElement("div");
-      row.className = "gpu-zone-row" + (!sync && state.gpuLedZone === zm.id ? " selected" : "") + (sync ? " disabled" : "");
-      row.innerHTML = `
-        <div style="display:flex;align-items:center;gap:9px;min-width:0">
-          <span class="color-bead" style="background:${isOn ? ((sync ? gc.rgb_colors[0] : z.colors[0]) || "#fff") : "transparent"}"></span>
-          <span style="font-weight:600;font-size:12.5px">${zm.id + 1}. ${esc(zm.name)}</span>
+    // FPS 1..10 (or info.fps_max)
+    const fpsMax = Math.max(1, Math.min(10, Number((info && info.fps_max) || 10)));
+    const fps = Math.max(1, Math.min(fpsMax, Math.round(Number(tz.fps ?? 2))));
+    const fpsSel = $("sel-turzx-fps");
+    if (fpsSel) {
+      if (fpsSel.options.length !== fpsMax) {
+        fpsSel.innerHTML = "";
+        for (let i = 1; i <= fpsMax; i++) {
+          const o = document.createElement("option");
+          o.value = String(i);
+          o.textContent = `${i} FPS`;
+          fpsSel.appendChild(o);
+        }
+      }
+      fpsSel.value = String(fps);
+    }
+
+    // Active layout select
+    const actSel = $("sel-turzx-active");
+    if (actSel) {
+      const layouts = tz.layouts || {};
+      const ids = Object.keys(layouts);
+      actSel.innerHTML = "";
+      if (!ids.length) {
+        const o = document.createElement("option");
+        o.value = "";
+        o.textContent = "(Chưa có mẫu)";
+        actSel.appendChild(o);
+      } else {
+        ids.forEach((id) => {
+          const o = document.createElement("option");
+          o.value = id;
+          o.textContent = (layouts[id] && layouts[id].name) || id;
+          if (id === tz.active) o.selected = true;
+          actSel.appendChild(o);
+        });
+      }
+    }
+  }
+
+  function turzxRenderLibrary() {
+    const strip = $("turzx-lib-strip");
+    if (!strip || !turzxHasCfg()) return;
+    const tz = state.cfg.turzx;
+    const layouts = tz.layouts || {};
+    const ids = Object.keys(layouts);
+    strip.innerHTML = "";
+
+    if (!ids.length) {
+      strip.innerHTML = `<span class="title-hint" style="padding:6px 2px">Chưa có bố cục nào. Bấm "+ Từ mẫu có sẵn" hoặc "+ Trống" để bắt đầu.</span>`;
+      return;
+    }
+
+    ids.forEach((id) => {
+      const l = turzxEnsureLayoutShape(layouts[id], id);
+      const isEditing = id === turzx.editId;
+      const isActive = id === tz.active;
+      const isPortrait = l.orient === "portrait";
+      const thumb = turzx.thumbs[id];
+
+      const card = document.createElement("div");
+      card.className = "turzx-lib-card" + (isEditing ? " editing" : "");
+      card.dataset.lid = id;
+      card.innerHTML = `
+        <div class="turzx-lib-thumb${isPortrait ? " portrait" : ""}">
+          ${thumb ? `<img src="${thumb}" alt="" draggable="false" />` : `<span class="turzx-lib-thumb-ph">${isPortrait ? "9:16" : "16:9"}</span>`}
         </div>
-        <div style="display:flex;align-items:center;gap:8px">
-          <span class="gz-state-txt ${isOn ? "on" : "off"}">${isOn ? "Đang bật" : "Đang tắt"}</span>
-          <button class="watch-switch sw-emerald btn-gz-sw" type="button" role="switch" aria-checked="${isOn}"><span class="knob"></span></button>
+        <div class="turzx-lib-meta">
+          ${turzx.renamingId === id
+            ? `<input class="glass-input turzx-lib-rename-inp" type="text" value="${esc(l.name)}" />`
+            : `<div class="turzx-lib-name" title="${esc(l.name)}">${esc(l.name)}</div>`}
+          <div class="turzx-lib-sub">
+            <span>${isPortrait ? "Dọc" : "Ngang"}</span>
+            ${isActive ? `<span class="turzx-run-pill">Đang chạy</span>` : ""}
+          </div>
+        </div>
+        <div class="turzx-lib-btns">
+          <button class="turzx-card-btn btn-tz-ren" type="button" title="Đổi tên">&#9998;</button>
+          <button class="turzx-card-btn btn-tz-dup" type="button" title="Nhân bản">&#10697;</button>
+          <button class="turzx-card-btn danger btn-tz-del" type="button" title="Xoá bố cục" ${ids.length <= 1 ? "disabled" : ""}>&#10005;</button>
         </div>
       `;
-      row.addEventListener("click", (e) => {
-        if (e.target.closest("button")) return;
-        if (gc.rgb_sync) gc.rgb_sync = false;
-        state.gpuLedZone = zm.id;
-        autoAngleForGpuZone(zm.id);
-        renderGpuAngleButtons();
-        api().vga_led_save({ rgb_sync: false }); dockSetDirty("gpu-sub-led", true);
-        renderGpuLedPanel();
-        refreshGpuHero(true);
+
+      card.addEventListener("click", (e) => {
+        if (e.target.closest("button, input")) return;
+        if (turzx.editId === id) return;
+        turzx.editId = id;
+        turzx.selectedId = null;
+        turzx.openSourceKey = null;
+        turzx.inspTab = "layout";
+        turzxRenderAll();
+        turzxFetchPreview(true);
       });
-      row.querySelector(".btn-gz-sw").addEventListener("click", async () => {
-        gc.rgb_sync = false;
-        z.off = !z.off;
-        await api().vga_led_save({ rgb_sync: false, rgb_zones: gc.rgb_zones }); dockSetDirty("gpu-sub-led", true);
-        renderGpuQuickZones();
-        renderGpuLedPanel();
+
+      const renInp = card.querySelector(".turzx-lib-rename-inp");
+      if (renInp) {
+        setTimeout(() => { renInp.focus(); renInp.select(); }, 0);
+        const commitRename = () => {
+          const nextName = renInp.value.trim();
+          turzx.renamingId = null;
+          const liveLay = turzxHasCfg() && state.cfg.turzx.layouts && state.cfg.turzx.layouts[id];
+          if (liveLay && nextName && nextName !== liveLay.name) {
+            turzxPushUndo(id, liveLay, turzx.selectedId);
+            liveLay.name = nextName;
+            turzxQueueSave({ layouts: { [id]: liveLay } }, { previewAfter: false });
+          }
+          turzxRenderTopbar();
+          turzxRenderLibrary();
+          if (turzx.editId === id && turzx.inspTab === "layout") turzxRenderInspector();
+        };
+        renInp.addEventListener("keydown", (ev) => {
+          if (ev.key === "Enter") { ev.preventDefault(); commitRename(); }
+          else if (ev.key === "Escape") { ev.preventDefault(); turzx.renamingId = null; turzxRenderLibrary(); }
+        });
+        renInp.addEventListener("blur", commitRename);
+      }
+
+      card.querySelector(".btn-tz-ren").addEventListener("click", (e) => {
+        e.stopPropagation();
+        turzx.renamingId = id;
+        turzxRenderLibrary();
       });
-      zList.appendChild(row);
+
+      card.querySelector(".btn-tz-dup").addEventListener("click", async (e) => {
+        e.stopPropagation();
+        await turzxFlushSave();
+        const fn = turzxApiFn("turzx_duplicate_layout");
+        if (!fn) return;
+        const oldKeys = new Set(Object.keys(state.cfg.turzx.layouts || {}));
+        const res = await fn(id);
+        if (res && res.ok && res.turzx) {
+          state.cfg.turzx = res.turzx;
+          const newId = res.id || Object.keys(res.turzx.layouts || {}).find((k) => !oldKeys.has(k));
+          if (newId) turzx.editId = newId;
+          turzx.selectedId = null;
+          dockSetDirty("gpu-sub-turzx", true);
+          turzxRenderAll();
+          turzxFetchPreview(true);
+          toast("Đã nhân bản bố cục.");
+        } else {
+          toast((res && res.error) || "Không nhân bản được bố cục.", true);
+        }
+      });
+
+      card.querySelector(".btn-tz-del").addEventListener("click", async (e) => {
+        e.stopPropagation();
+        if (ids.length <= 1) return;
+        await turzxFlushSave();
+        const fn = turzxApiFn("turzx_delete_layout");
+        if (!fn) return;
+        const res = await fn(id);
+        if (res && res.ok && res.turzx) {
+          delete turzx.thumbs[id];
+          state.cfg.turzx = res.turzx;
+          if (turzx.editId === id) turzx.editId = null;
+          turzx.selectedId = null;
+          turzxEnsureEditId();
+          dockSetDirty("gpu-sub-turzx", true);
+          turzxRenderAll();
+          turzxFetchPreview(true);
+          toast("Đã xoá bố cục.");
+        } else {
+          toast((res && res.error) || "Không xoá được bố cục.", true);
+        }
+      });
+
+      strip.appendChild(card);
+    });
+  }
+
+  function turzxRenderAddToolbar() {
+    const box = $("turzx-add-btns");
+    if (!box) return;
+    box.innerHTML = "";
+    if (!turzx.types.length) {
+      box.innerHTML = `<span class="title-hint">Đang tải danh sách widget...</span>`;
+      return;
+    }
+    turzx.types.forEach((wt) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "turzx-add-btn";
+      btn.dataset.wtype = wt.type;
+      btn.textContent = `+ ${wt.label || wt.type}`;
+      btn.addEventListener("click", () => turzxAddWidget(wt));
+      box.appendChild(btn);
+    });
+  }
+
+  function turzxNextWidgetId(layout) {
+    const used = new Set((layout.widgets || []).map((w) => w.id));
+    let n = (layout.widgets || []).length + 1;
+    while (used.has(`w${n}`)) n++;
+    return `w${n}`;
+  }
+
+  function turzxAddWidget(wt) {
+    const layout = turzxCurrentLayout();
+    if (!layout || !wt) return;
+    turzxPushUndo(turzx.editId, layout, turzx.selectedId);
+
+    const { cw, ch } = turzxCanvasDims(layout);
+    const defSize = Array.isArray(wt.default_size) && wt.default_size.length === 2
+      ? wt.default_size
+      : [240, 120];
+    const ww = Math.max(TURZX_MIN_SIZE, Math.min(cw, Number(defSize[0]) || 240));
+    const wh = Math.max(TURZX_MIN_SIZE, Math.min(ch, Number(defSize[1]) || 120));
+    const offset = ((layout.widgets.length % 6) * 24);
+    const wx = turzxSnap8(Math.max(0, Math.min(cw - ww, Math.round((cw - ww) / 2) + offset)));
+    const wy = turzxSnap8(Math.max(0, Math.min(ch - wh, Math.round((ch - wh) / 2) + offset)));
+    const maxZ = layout.widgets.reduce((m, w) => Math.max(m, Number(w.z || 0)), -1);
+
+    const props = {};
+    (wt.props || []).forEach((p) => {
+      if (p.default !== undefined) props[p.key] = turzxClone(p.default);
+      else if (p.kind === "bool") props[p.key] = false;
+      else if (p.kind === "color") props[p.key] = "#00e5ff";
+      else if (p.kind === "select" && Array.isArray(p.options) && p.options.length) {
+        const first = p.options[0];
+        props[p.key] = typeof first === "object" ? first.value : first;
+      } else if (p.kind === "font") {
+        const fList = (Array.isArray(p.options) && p.options.length) ? p.options : (turzx.fonts.length ? turzx.fonts : TURZX_DEFAULT_FONTS);
+        props[p.key] = typeof fList[0] === "object" ? fList[0].value : fList[0];
+      } else {
+        props[p.key] = "";
+      }
     });
 
-    // Right: Selected Zone or Sync Editor
-    const ed = $("gpu-led-editor");
-    const cur = sync
-      ? { mode: gc.rgb_mode, colors: gc.rgb_colors, speed: gc.rgb_speed, brightness: gc.rgb_brightness }
-      : gc.rgb_zones[state.gpuLedZone];
-    const isMulti = (state.meta.vga_rgb_multi || []).includes(cur.mode);
-    const isTemp = cur.mode === "Theo nhiệt độ";
-    const zoneTitle = sync ? "Đồng bộ toàn bộ 5 vùng" : (state.meta.vga_rgb_zones[state.gpuLedZone]?.name || "");
+    const w = turzxClampWidget({
+      id: turzxNextWidgetId(layout),
+      type: wt.type,
+      x: wx,
+      y: wy,
+      w: ww,
+      h: wh,
+      z: maxZ + 1,
+      props,
+    }, cw, ch);
 
-    const persistGpuLed = () => {
-      if (sync) {
-        gc.rgb_mode = cur.mode;
-        gc.rgb_colors = cur.colors;
-        gc.rgb_speed = cur.speed;
-        gc.rgb_brightness = cur.brightness;
+    layout.widgets.push(w);
+    turzx.selectedId = w.id;
+    turzx.inspTab = "widget";
+    turzxRenderOverlay();
+    turzxRenderInspector();
+    turzxQueueSave({ layouts: { [turzx.editId]: layout } }, { previewAfter: true, immediate: true });
+  }
+
+  function turzxDeleteSelectedWidget() {
+    const layout = turzxCurrentLayout();
+    if (!layout || !turzx.selectedId) return;
+    const idx = layout.widgets.findIndex((w) => w.id === turzx.selectedId);
+    if (idx < 0) return;
+    turzxPushUndo(turzx.editId, layout, turzx.selectedId);
+    layout.widgets.splice(idx, 1);
+    turzx.selectedId = null;
+    turzx.openSourceKey = null;
+    turzxRenderOverlay();
+    turzxRenderInspector();
+    turzxQueueSave({ layouts: { [turzx.editId]: layout } }, { previewAfter: true, immediate: true });
+  }
+
+  function turzxDuplicateSelectedWidget() {
+    const layout = turzxCurrentLayout();
+    if (!layout || !turzx.selectedId) return;
+    const orig = layout.widgets.find((w) => w.id === turzx.selectedId);
+    if (!orig) return;
+    turzxPushUndo(turzx.editId, layout, turzx.selectedId);
+    const { cw, ch } = turzxCanvasDims(layout);
+    const maxZ = layout.widgets.reduce((m, w) => Math.max(m, Number(w.z || 0)), -1);
+    const copy = turzxClampWidget(Object.assign(turzxClone(orig), {
+      id: turzxNextWidgetId(layout),
+      x: Number(orig.x || 0) + 16,
+      y: Number(orig.y || 0) + 16,
+      z: maxZ + 1,
+    }), cw, ch);
+    layout.widgets.push(copy);
+    turzx.selectedId = copy.id;
+    turzx.inspTab = "widget";
+    turzxRenderOverlay();
+    turzxRenderInspector();
+    turzxQueueSave({ layouts: { [turzx.editId]: layout } }, { previewAfter: true, immediate: true });
+  }
+
+  function turzxMoveZOrder(delta) {
+    const layout = turzxCurrentLayout();
+    if (!layout || !turzx.selectedId) return;
+    const ordered = layout.widgets
+      .map((w, i) => ({ w, i }))
+      .sort((a, b) => (Number(a.w.z || 0) - Number(b.w.z || 0)) || (a.i - b.i))
+      .map((x) => x.w);
+    const pos = ordered.findIndex((w) => w.id === turzx.selectedId);
+    const nextPos = pos + delta;
+    if (pos < 0 || nextPos < 0 || nextPos >= ordered.length) return;
+    turzxPushUndo(turzx.editId, layout, turzx.selectedId);
+    const tmp = ordered[pos];
+    ordered[pos] = ordered[nextPos];
+    ordered[nextPos] = tmp;
+    ordered.forEach((w, idx) => { w.z = idx; });
+    turzxRenderOverlay();
+    turzxRenderInspector();
+    turzxQueueSave({ layouts: { [turzx.editId]: layout } }, { previewAfter: true, immediate: true });
+  }
+
+  // ------------------------- Canvas Fit & WYSIWYG Overlay -------------------------
+  function turzxFitCanvas() {
+    const wrap = $("turzx-stage-wrap");
+    const box = $("turzx-canvas-box");
+    const empty = $("turzx-empty-stage");
+    const meta = $("turzx-canvas-meta");
+    if (!wrap || !box) return;
+
+    const layout = turzxCurrentLayout();
+    if (!layout) {
+      box.classList.add("hidden");
+      if (empty) empty.classList.remove("hidden");
+      if (meta) meta.textContent = "Chưa có bố cục";
+      return;
+    }
+    box.classList.remove("hidden");
+    if (empty) empty.classList.add("hidden");
+
+    const { cw, ch } = turzxCanvasDims(layout);
+    const pad = 20;
+    const availW = Math.max(0, (wrap.clientWidth || 0) - pad);
+    const availH = Math.max(0, (wrap.clientHeight || 0) - pad);
+    const scale = (availW > 20 && availH > 20)
+      ? Math.min(availW / cw, availH / ch)
+      : (layout.orient === "portrait" ? 0.35 : 0.5);
+    turzx.scale = scale;
+    box.style.width = `${Math.max(120, Math.floor(cw * scale))}px`;
+    box.style.height = `${Math.max(120, Math.floor(ch * scale))}px`;
+
+    const isVideo = layout.background && layout.background.type === "video";
+    box.classList.toggle("is-video-bg", !!isVideo);
+    const vbd = $("turzx-video-backdrop");
+    if (vbd) {
+      vbd.classList.toggle("hidden", !isVideo);
+      const vfn = $("turzx-video-fname");
+      if (vfn) vfn.textContent = isVideo ? (turzxBaseName(layout.background.value) || "bg_rog.h264") : "";
+    }
+
+    if (meta) {
+      meta.textContent = `${cw} × ${ch} · ${layout.orient === "portrait" ? "Dọc (9:16)" : "Ngang (16:9)"}${isVideo ? " · Nền video (lớp phủ RGBA)" : ""}`;
+    }
+  }
+
+  function turzxRenderGuides(vGuides, hGuides, cw, ch) {
+    const g = $("turzx-guides");
+    if (!g) return;
+    if (!vGuides.length && !hGuides.length) {
+      g.innerHTML = "";
+      return;
+    }
+    g.innerHTML =
+      vGuides.map((x) => `<div class="turzx-guide-v" style="left:${((x / cw) * 100).toFixed(3)}%"></div>`).join("") +
+      hGuides.map((y) => `<div class="turzx-guide-h" style="top:${((y / ch) * 100).toFixed(3)}%"></div>`).join("");
+  }
+
+  function turzxCollectSnapTargets(layout, excludeId, cw, ch) {
+    const vx = [cw / 2];
+    const hy = [ch / 2];
+    (layout.widgets || []).forEach((o) => {
+      if (o.id === excludeId) return;
+      const ox = Number(o.x || 0), oy = Number(o.y || 0), ow = Number(o.w || 0), oh = Number(o.h || 0);
+      vx.push(ox, ox + ow / 2, ox + ow);
+      hy.push(oy, oy + oh / 2, oy + oh);
+    });
+    return { vx, hy };
+  }
+
+  function turzxApplyMoveSnap(nx, ny, w, h, targets, cw, ch, freeMode) {
+    const vGuides = [], hGuides = [];
+    if (freeMode) {
+      return {
+        x: Math.max(0, Math.min(cw - w, Math.round(nx))),
+        y: Math.max(0, Math.min(ch - h, Math.round(ny))),
+        vGuides,
+        hGuides,
+      };
+    }
+
+    let snappedX = null, bestDx = TURZX_ALIGN_TOL + 1, vLine = null;
+    for (const tx of targets.vx) {
+      const checks = [
+        { d: Math.abs(nx - tx), val: tx },
+        { d: Math.abs((nx + w / 2) - tx), val: tx - w / 2 },
+        { d: Math.abs((nx + w) - tx), val: tx - w },
+      ];
+      for (const c of checks) {
+        if (c.d <= TURZX_ALIGN_TOL && c.d < bestDx) {
+          bestDx = c.d;
+          snappedX = Math.round(c.val);
+          vLine = tx;
+        }
       }
-      api().vga_led_save({
-        rgb_sync: gc.rgb_sync,
-        rgb_mode: gc.rgb_mode,
-        rgb_colors: gc.rgb_colors,
-        rgb_speed: gc.rgb_speed,
-        rgb_brightness: gc.rgb_brightness,
-        rgb_zones: gc.rgb_zones,
-        temp_led: gc.temp_led,
-      }); dockSetDirty("gpu-sub-led", true);
+    }
+    if (vLine != null) vGuides.push(vLine);
+    const fx = snappedX != null ? snappedX : turzxSnap8(nx);
+
+    let snappedY = null, bestDy = TURZX_ALIGN_TOL + 1, hLine = null;
+    for (const ty of targets.hy) {
+      const checks = [
+        { d: Math.abs(ny - ty), val: ty },
+        { d: Math.abs((ny + h / 2) - ty), val: ty - h / 2 },
+        { d: Math.abs((ny + h) - ty), val: ty - h },
+      ];
+      for (const c of checks) {
+        if (c.d <= TURZX_ALIGN_TOL && c.d < bestDy) {
+          bestDy = c.d;
+          snappedY = Math.round(c.val);
+          hLine = ty;
+        }
+      }
+    }
+    if (hLine != null) hGuides.push(hLine);
+    const fy = snappedY != null ? snappedY : turzxSnap8(ny);
+
+    return {
+      x: Math.max(0, Math.min(cw - w, fx)),
+      y: Math.max(0, Math.min(ch - h, fy)),
+      vGuides,
+      hGuides,
+    };
+  }
+
+  function turzxSnapEdge(val, targetList, freeMode) {
+    if (freeMode) return { val: Math.round(val), guide: null };
+    let bestD = TURZX_ALIGN_TOL + 1, snapped = null;
+    for (const t of targetList) {
+      const d = Math.abs(val - t);
+      if (d <= TURZX_ALIGN_TOL && d < bestD) {
+        bestD = d;
+        snapped = Math.round(t);
+      }
+    }
+    if (snapped != null) return { val: snapped, guide: snapped };
+    return { val: turzxSnap8(val), guide: null };
+  }
+
+  function turzxStartDrag(ev, wid, mode, boxEl) {
+    const layout = turzxCurrentLayout();
+    const widget = layout && (layout.widgets || []).find((x) => x.id === wid);
+    const canvasBox = $("turzx-canvas-box");
+    if (!layout || !widget || !canvasBox) return;
+
+    const { cw, ch } = turzxCanvasDims(layout);
+    const rect = canvasBox.getBoundingClientRect ? canvasBox.getBoundingClientRect() : { width: 0, height: 0 };
+    const scaleX = rect.width > 0 ? (cw / rect.width) : (turzx.scale > 0 ? 1 / turzx.scale : 1);
+    const scaleY = rect.height > 0 ? (ch / rect.height) : (turzx.scale > 0 ? 1 / turzx.scale : 1);
+
+    const startClientX = ev.clientX;
+    const startClientY = ev.clientY;
+    const orig = { x: Number(widget.x || 0), y: Number(widget.y || 0), w: Number(widget.w || 100), h: Number(widget.h || 60) };
+    let cur = Object.assign({}, orig);
+    const snapshotBefore = turzxClone(layout);
+    const targets = turzxCollectSnapTargets(layout, wid, cw, ch);
+    const hud = $("turzx-drag-hud");
+    let moved = false;
+
+    turzx.dragging = true;
+    state.activeDrag = true;
+    if (boxEl && boxEl.setPointerCapture && ev.pointerId != null) {
+      try { boxEl.setPointerCapture(ev.pointerId); } catch (_) {}
+    }
+
+    const updateVisual = () => {
+      boxEl.style.left = `${(cur.x / cw) * 100}%`;
+      boxEl.style.top = `${(cur.y / ch) * 100}%`;
+      boxEl.style.width = `${(cur.w / cw) * 100}%`;
+      boxEl.style.height = `${(cur.h / ch) * 100}%`;
+      if (hud) {
+        hud.classList.remove("hidden");
+        hud.textContent = `X:${cur.x}  Y:${cur.y}  W:${cur.w}  H:${cur.h}`;
+      }
+      // Cap nhat o nhap X/Y/W/H truc tiep neu dang mo bang thuoc tinh
+      [["tz-geom-x", cur.x], ["tz-geom-y", cur.y], ["tz-geom-w", cur.w], ["tz-geom-h", cur.h]].forEach(([id, v]) => {
+        const inp = $(id);
+        if (inp && document.activeElement !== inp) inp.value = String(v);
+      });
     };
 
-    ed.innerHTML = `
-      <div class="panel-head-row" style="margin-bottom:10px">
-        <span class="micro-label">${esc(zoneTitle)}</span>
-        ${!sync ? `<button class="glass-pill pill-sm" id="btn-gpu-flash-zone" type="button">Nháy thử vùng này</button>` : ""}
-      </div>
-      <div class="editor-grid">
-        <div class="field-block span-2">
-          <span class="field-label">Hiệu ứng</span>
-          <select class="glass-select" id="sel-gpu-led-mode"></select>
-        </div>
+    const onMove = (me) => {
+      const dx = (me.clientX - startClientX) * scaleX;
+      const dy = (me.clientY - startClientY) * scaleY;
+      if (!moved && Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) return;
+      moved = true;
+      const free = !!me.shiftKey;
 
-        <div class="field-block">
-          <span class="field-label">Tốc độ (${cur.speed}/6)</span>
-          <div class="leica-track" style="padding-bottom:4px">
-            <input type="range" id="rng-gpu-spd" min="1" max="6" value="${cur.speed}" />
-          </div>
-        </div>
+      if (mode === "move") {
+        const r = turzxApplyMoveSnap(orig.x + dx, orig.y + dy, orig.w, orig.h, targets, cw, ch, free);
+        cur.x = r.x;
+        cur.y = r.y;
+        turzxRenderGuides(r.vGuides, r.hGuides, cw, ch);
+      } else {
+        let x1 = orig.x, y1 = orig.y, x2 = orig.x + orig.w, y2 = orig.y + orig.h;
+        const vGuides = [], hGuides = [];
+        if (mode.includes("w")) {
+          const s = turzxSnapEdge(Math.max(0, Math.min(x2 - TURZX_MIN_SIZE, orig.x + dx)), targets.vx, free);
+          x1 = Math.max(0, Math.min(x2 - TURZX_MIN_SIZE, s.val));
+          if (s.guide != null) vGuides.push(s.guide);
+        }
+        if (mode.includes("e")) {
+          const s = turzxSnapEdge(Math.min(cw, Math.max(x1 + TURZX_MIN_SIZE, orig.x + orig.w + dx)), targets.vx, free);
+          x2 = Math.min(cw, Math.max(x1 + TURZX_MIN_SIZE, s.val));
+          if (s.guide != null) vGuides.push(s.guide);
+        }
+        if (mode.includes("n")) {
+          const s = turzxSnapEdge(Math.max(0, Math.min(y2 - TURZX_MIN_SIZE, orig.y + dy)), targets.hy, free);
+          y1 = Math.max(0, Math.min(y2 - TURZX_MIN_SIZE, s.val));
+          if (s.guide != null) hGuides.push(s.guide);
+        }
+        if (mode.includes("s")) {
+          const s = turzxSnapEdge(Math.min(ch, Math.max(y1 + TURZX_MIN_SIZE, orig.y + orig.h + dy)), targets.hy, free);
+          y2 = Math.min(ch, Math.max(y1 + TURZX_MIN_SIZE, s.val));
+          if (s.guide != null) hGuides.push(s.guide);
+        }
+        cur = { x: Math.round(x1), y: Math.round(y1), w: Math.round(x2 - x1), h: Math.round(y2 - y1) };
+        turzxRenderGuides(vGuides, hGuides, cw, ch);
+      }
+      updateVisual();
+    };
 
-        <div class="field-block">
-          <span class="field-label">Độ sáng (${cur.brightness}/10)</span>
-          <div class="leica-track" style="padding-bottom:4px">
-            <input type="range" id="rng-gpu-br" min="1" max="10" value="${cur.brightness}" />
-          </div>
-        </div>
+    const onUp = () => {
+      turzx.dragging = false;
+      state.activeDrag = false;
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
+      turzxRenderGuides([], [], cw, ch);
+      if (hud) hud.classList.add("hidden");
 
-        <div class="field-block span-2">
-          <span class="field-label">${isTemp ? "Dải màu theo nhiệt độ (Mát → Ấm → Nóng)" : (isMulti ? "3 màu chuyển tiếp" : "Màu sắc")}</span>
-          <div class="swatch-row">
-            <input class="color-input" id="col-gpu-0" type="color" value="${esc(cur.colors[0] || "#ff4000")}" />
-            ${isMulti ? `
-              <input class="color-input" id="col-gpu-1" type="color" value="${esc(cur.colors[1] || "#00a0ff")}" />
-              <input class="color-input" id="col-gpu-2" type="color" value="${esc(cur.colors[2] || "#ff0030")}" />
-            ` : SWATCHES.map((sw) => `<button type="button" class="swatch-btn" data-sw="${sw}" style="background:${sw}"></button>`).join("")}
-          </div>
-        </div>
+      const changed = cur.x !== orig.x || cur.y !== orig.y || cur.w !== orig.w || cur.h !== orig.h;
+      const liveLay = turzxCurrentLayout();
+      const liveW = liveLay && (liveLay.widgets || []).find((x) => x.id === wid);
+      if (changed && liveLay && liveW) {
+        turzxPushUndo(turzx.editId, snapshotBefore, wid);
+        liveW.x = cur.x;
+        liveW.y = cur.y;
+        liveW.w = cur.w;
+        liveW.h = cur.h;
+        turzxRenderOverlay();
+        turzxRenderInspector();
+        turzxQueueSave({ layouts: { [turzx.editId]: liveLay } }, { previewAfter: true, immediate: true });
+      }
+    };
 
-        ${isTemp ? `
-          <div class="field-block span-2">
-            <span class="field-label">Cảm biến &amp; ngưỡng nhiệt độ</span>
-            <div class="inline-actions">
-              <select class="glass-select" id="sel-gpu-tsrc" style="flex:1">
-                <option value="gpu">GPU (nhiệt độ nhân)</option>
-                <option value="[Tổng hợp] CPU Package (Tctl/Tdie)">CPU Package</option>
-                <option value="[Tổng hợp] RAM nóng nhất (SPD Hub)">RAM nóng nhất</option>
-              </select>
-              <span class="muted-label">Từ</span>
-              <input class="glass-input" id="inp-gpu-tlo" type="number" style="width:60px" value="${gc.temp_led.t_low}" />
-              <span class="muted-label">đến</span>
-              <input class="glass-input" id="inp-gpu-thi" type="number" style="width:60px" value="${gc.temp_led.t_high}" />
-              <span class="muted-label">°C</span>
-            </div>
-          </div>
-        ` : ""}
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
+  }
+
+  function turzxRenderOverlay() {
+    const ov = $("turzx-overlay");
+    if (!ov) return;
+    ov.innerHTML = "";
+    const layout = turzxCurrentLayout();
+    if (!layout) return;
+
+    const { cw, ch } = turzxCanvasDims(layout);
+    const ordered = (layout.widgets || [])
+      .map((w, i) => ({ w, i }))
+      .sort((a, b) => (Number(a.w.z || 0) - Number(b.w.z || 0)) || (a.i - b.i))
+      .map((x) => x.w);
+
+    ordered.forEach((w, idx) => {
+      const sel = w.id === turzx.selectedId;
+      const def = turzxTypeDef(w.type);
+      const tagLabel = (def && def.label) || w.type;
+
+      const box = document.createElement("div");
+      box.className = "turzx-wbox" + (sel ? " selected" : "");
+      box.dataset.wid = w.id;
+      box.style.left = `${(Number(w.x || 0) / cw) * 100}%`;
+      box.style.top = `${(Number(w.y || 0) / ch) * 100}%`;
+      box.style.width = `${(Number(w.w || 100) / cw) * 100}%`;
+      box.style.height = `${(Number(w.h || 60) / ch) * 100}%`;
+      box.style.zIndex = String(10 + idx);
+
+      box.innerHTML = `
+        <span class="turzx-wbox-tag">${esc(tagLabel)}</span>
+        <span class="turzx-handle" data-h="nw"></span>
+        <span class="turzx-handle" data-h="ne"></span>
+        <span class="turzx-handle" data-h="sw"></span>
+        <span class="turzx-handle" data-h="se"></span>
+      `;
+
+      const wid = w.id;
+      box.addEventListener("pointerdown", (ev) => {
+        if (ev.button != null && ev.button !== 0) return;
+        ev.stopPropagation();
+        const hEl = ev.target && ev.target.closest ? ev.target.closest(".turzx-handle") : null;
+        const mode = hEl ? hEl.dataset.h : "move";
+        if (turzx.selectedId !== wid || turzx.inspTab !== "widget") {
+          turzx.selectedId = wid;
+          turzx.inspTab = "widget";
+          turzx.openSourceKey = null;
+          ov.querySelectorAll(".turzx-wbox").forEach((el) => el.classList.toggle("selected", el.dataset.wid === wid));
+          turzxRenderInspector();
+        }
+        turzxStartDrag(ev, wid, mode, box);
+      });
+
+      ov.appendChild(box);
+    });
+  }
+
+  // ------------------------- Dynamic Properties Inspector -------------------------
+  function turzxRenderInspector() {
+    document.querySelectorAll("#turzx-insp-seg button").forEach((b) => {
+      b.classList.toggle("active", b.dataset.it === turzx.inspTab);
+    });
+    const body = $("turzx-insp-body");
+    if (!body) return;
+    body.innerHTML = "";
+
+    const layout = turzxCurrentLayout();
+    if (!layout) {
+      body.innerHTML = `<div class="turzx-note">Chưa có bố cục để chỉnh sửa.</div>`;
+      return;
+    }
+
+    if (turzx.inspTab === "layout") {
+      turzxRenderLayoutInspector(body, layout);
+    } else {
+      turzxRenderWidgetInspector(body, layout);
+    }
+  }
+
+  function turzxRenderWidgetInspector(body, layout) {
+    const widget = (layout.widgets || []).find((w) => w.id === turzx.selectedId);
+    if (!widget) {
+      body.innerHTML = `
+        <div class="turzx-note">Bấm vào một widget trên màn hình để chỉnh thuộc tính, hoặc thêm widget mới từ thanh công cụ phía trên.</div>
+        <button class="glass-pill pill-sm" id="btn-tz-go-layout" type="button" style="align-self:flex-start">Chỉnh bố cục &amp; nền</button>
+      `;
+      const btn = body.querySelector("#btn-tz-go-layout");
+      if (btn) btn.addEventListener("click", () => { turzx.inspTab = "layout"; turzxRenderInspector(); });
+      return;
+    }
+
+    const { cw, ch } = turzxCanvasDims(layout);
+    const def = turzxTypeDef(widget.type);
+    const ordered = layout.widgets
+      .map((w, i) => ({ w, i }))
+      .sort((a, b) => (Number(a.w.z || 0) - Number(b.w.z || 0)) || (a.i - b.i))
+      .map((x) => x.w);
+    const layerIdx = ordered.findIndex((w) => w.id === widget.id);
+
+    // Header
+    const head = document.createElement("div");
+    head.className = "turzx-insp-head";
+    head.innerHTML = `
+      <div class="turzx-insp-title" title="${esc(widget.id)}">${esc((def && def.label) || widget.type)}</div>
+      <div class="inline-actions" style="gap:4px">
+        <button class="turzx-card-btn" id="btn-tz-w-dup" type="button" title="Nhân bản (Ctrl+D)">&#10697;</button>
+        <button class="turzx-card-btn danger" id="btn-tz-w-del" type="button" title="Xoá (Delete)">&#10005;</button>
       </div>
     `;
+    head.querySelector("#btn-tz-w-dup").addEventListener("click", turzxDuplicateSelectedWidget);
+    head.querySelector("#btn-tz-w-del").addEventListener("click", turzxDeleteSelectedWidget);
+    body.appendChild(head);
 
-    const ms = ed.querySelector("#sel-gpu-led-mode");
-    (state.meta.vga_rgb_modes || []).forEach((m) => {
-      const o = document.createElement("option");
-      o.value = m;
-      o.textContent = m;
-      if (m === cur.mode) o.selected = true;
-      ms.appendChild(o);
-    });
-    ms.addEventListener("change", () => {
-      cur.mode = ms.value;
-      persistGpuLed();
-      renderGpuLedPanel();
-    });
-
-    const flashBtn = ed.querySelector("#btn-gpu-flash-zone");
-    if (flashBtn) {
-      flashBtn.addEventListener("click", async () => {
-        toast(`Đang nháy thử ${zoneTitle}...`);
-        await api().vga_led_identify(state.gpuLedZone);
+    // Geometry: X, Y, W, H
+    const wid = widget.id;
+    const geomWrap = document.createElement("div");
+    geomWrap.className = "turzx-geom-grid";
+    [
+      { k: "x", lbl: "X", id: "tz-geom-x", val: widget.x },
+      { k: "y", lbl: "Y", id: "tz-geom-y", val: widget.y },
+      { k: "w", lbl: "W", id: "tz-geom-w", val: widget.w },
+      { k: "h", lbl: "H", id: "tz-geom-h", val: widget.h },
+    ].forEach((f) => {
+      const cell = document.createElement("label");
+      cell.className = "turzx-geom-field";
+      cell.innerHTML = `<span>${f.lbl}</span><input type="number" id="${f.id}" value="${Math.round(Number(f.val || 0))}" />`;
+      const inp = cell.querySelector("input");
+      inp.addEventListener("change", () => {
+        const liveLay = turzxCurrentLayout();
+        const liveW = liveLay && (liveLay.widgets || []).find((x) => x.id === wid);
+        if (!liveLay || !liveW) return;
+        const dims = turzxCanvasDims(liveLay);
+        turzxPushUndo(turzx.editId, liveLay, wid);
+        liveW[f.k] = Number(inp.value);
+        turzxClampWidget(liveW, dims.cw, dims.ch);
+        inp.value = String(liveW[f.k]);
+        turzxRenderOverlay();
+        turzxQueueSave({ layouts: { [turzx.editId]: liveLay } }, { previewAfter: true });
       });
+      geomWrap.appendChild(cell);
+    });
+    body.appendChild(geomWrap);
+
+    // Z-order row
+    const zRow = document.createElement("div");
+    zRow.className = "turzx-z-row";
+    zRow.innerHTML = `
+      <span class="turzx-z-lbl">Lớp ${layerIdx + 1} / ${ordered.length}</span>
+      <div class="inline-actions" style="gap:4px">
+        <button class="glass-pill pill-sm turzx-mini-btn" id="btn-tz-z-down" type="button" ${layerIdx <= 0 ? "disabled" : ""}>Xuống</button>
+        <button class="glass-pill pill-sm turzx-mini-btn" id="btn-tz-z-up" type="button" ${layerIdx >= ordered.length - 1 ? "disabled" : ""}>Lên</button>
+      </div>
+    `;
+    zRow.querySelector("#btn-tz-z-down").addEventListener("click", () => turzxMoveZOrder(-1));
+    zRow.querySelector("#btn-tz-z-up").addEventListener("click", () => turzxMoveZOrder(1));
+    body.appendChild(zRow);
+
+    const sep = document.createElement("div");
+    sep.className = "hairline hairline-tight";
+    body.appendChild(sep);
+
+    // Dynamic props from widget type schema
+    if (!widget.props || typeof widget.props !== "object") widget.props = {};
+    const propsSchema = (def && Array.isArray(def.props)) ? def.props : [];
+    if (!propsSchema.length) {
+      const note = document.createElement("div");
+      note.className = "turzx-note";
+      note.textContent = def ? "Widget này không có thuộc tính tuỳ chỉnh thêm." : `Không có định nghĩa thuộc tính cho kiểu "${widget.type}".`;
+      body.appendChild(note);
+      return;
     }
 
-    ed.querySelector("#rng-gpu-spd").addEventListener("input", (e) => {
-      cur.speed = Number(e.target.value);
-      e.target.closest(".field-block").querySelector(".field-label").textContent = `Tốc độ (${cur.speed}/6)`;
-    });
-    ed.querySelector("#rng-gpu-spd").addEventListener("change", persistGpuLed);
+    const commitProp = (key, val, opts = {}) => {
+      const liveLay = turzxCurrentLayout();
+      const liveW = liveLay && (liveLay.widgets || []).find((x) => x.id === wid);
+      if (!liveLay || !liveW) return;
+      if (!liveW.props || typeof liveW.props !== "object") liveW.props = {};
+      if (opts.undo !== false) turzxPushUndo(turzx.editId, liveLay, wid);
+      liveW.props[key] = val;
+      turzxQueueSave({ layouts: { [turzx.editId]: liveLay } }, { previewAfter: true, immediate: !!opts.immediate });
+    };
 
-    ed.querySelector("#rng-gpu-br").addEventListener("input", (e) => {
-      cur.brightness = Number(e.target.value);
-      e.target.closest(".field-block").querySelector(".field-label").textContent = `Độ sáng (${cur.brightness}/10)`;
-    });
-    ed.querySelector("#rng-gpu-br").addEventListener("change", persistGpuLed);
+    propsSchema.forEach((p) => {
+      const curVal = widget.props[p.key] !== undefined ? widget.props[p.key] : p.default;
+      const field = document.createElement("div");
+      field.className = "turzx-prop-field";
+      field.dataset.propKey = p.key;
+      field.dataset.propKind = p.kind;
 
-    [0, 1, 2].forEach((i) => {
-      const ci = ed.querySelector(`#col-gpu-${i}`);
-      if (ci) {
-        ci.addEventListener("input", () => {
-          cur.colors[i] = ci.value;
-          persistGpuLed();
+      if (p.kind === "bool") {
+        const checked = !!curVal;
+        field.innerHTML = `
+          <div class="turzx-prop-row">
+            <span class="field-label">${esc(p.label || p.key)}</span>
+            <button class="watch-switch" type="button" role="switch" aria-checked="${checked}"><span class="knob"></span></button>
+          </div>
+        `;
+        const sw = field.querySelector("button");
+        sw.addEventListener("click", () => {
+          const next = sw.getAttribute("aria-checked") !== "true";
+          setSwitch(sw, next);
+          commitProp(p.key, next);
         });
+      } else if (p.kind === "color") {
+        const strVal = String(curVal || "#00e5ff");
+        const hex6 = /^#[0-9a-fA-F]{6}$/.test(strVal) ? strVal : (/^#[0-9a-fA-F]{6}/.test(strVal) ? strVal.slice(0, 7) : "#00e5ff");
+        field.innerHTML = `
+          <span class="field-label">${esc(p.label || p.key)}</span>
+          <div class="turzx-color-row">
+            <input class="color-input" type="color" value="${esc(hex6)}" />
+            <input class="glass-input turzx-color-hex" type="text" value="${esc(strVal)}" />
+          </div>
+          <div class="turzx-swatches-mini">
+            ${SWATCHES.map((sw) => `<button type="button" class="swatch-btn" data-sw="${sw}" style="background:${sw}" title="${sw}"></button>`).join("")}
+          </div>
+        `;
+        const colInp = field.querySelector('input[type="color"]');
+        const hexInp = field.querySelector(".turzx-color-hex");
+        let colorUndoPushed = false;
+        colInp.addEventListener("input", () => {
+          hexInp.value = colInp.value;
+          commitProp(p.key, colInp.value, { undo: !colorUndoPushed });
+          colorUndoPushed = true;
+        });
+        colInp.addEventListener("change", () => { colorUndoPushed = false; });
+        hexInp.addEventListener("change", () => {
+          const v = hexInp.value.trim();
+          if (/^#[0-9a-fA-F]{6}$/.test(v)) colInp.value = v;
+          commitProp(p.key, v);
+        });
+        field.querySelectorAll(".swatch-btn").forEach((b) => {
+          b.addEventListener("click", () => {
+            colInp.value = b.dataset.sw;
+            hexInp.value = b.dataset.sw;
+            commitProp(p.key, b.dataset.sw);
+          });
+        });
+      } else if (p.kind === "number") {
+        field.innerHTML = `<span class="field-label">${esc(p.label || p.key)}</span>`;
+        const inp = document.createElement("input");
+        inp.type = "number";
+        inp.className = "glass-input";
+        if (p.min != null) inp.min = String(p.min);
+        if (p.max != null) inp.max = String(p.max);
+        if (p.step != null) inp.step = String(p.step);
+        inp.value = curVal != null ? String(curVal) : "";
+        let numUndoPushed = false;
+        inp.addEventListener("input", () => {
+          if (inp.value === "") return;
+          const n = Number(inp.value);
+          if (!Number.isFinite(n)) return;
+          commitProp(p.key, n, { undo: !numUndoPushed });
+          numUndoPushed = true;
+        });
+        inp.addEventListener("change", () => { numUndoPushed = false; });
+        field.appendChild(inp);
+      } else if (p.kind === "select" || p.kind === "font") {
+        field.innerHTML = `<span class="field-label">${esc(p.label || p.key)}</span>`;
+        const sel = document.createElement("select");
+        sel.className = "glass-select";
+        const rawOpts = (Array.isArray(p.options) && p.options.length)
+          ? p.options
+          : (p.kind === "font" ? (turzx.fonts.length ? turzx.fonts : TURZX_DEFAULT_FONTS) : []);
+        let hasCur = false;
+        rawOpts.forEach((opt) => {
+          const o = document.createElement("option");
+          const val = typeof opt === "object" && opt !== null ? opt.value : opt;
+          const lbl = typeof opt === "object" && opt !== null ? (opt.label || opt.value) : opt;
+          o.value = String(val);
+          o.textContent = String(lbl);
+          if (String(val) === String(curVal ?? "")) { o.selected = true; hasCur = true; }
+          sel.appendChild(o);
+        });
+        if (curVal != null && curVal !== "" && !hasCur) {
+          const o = document.createElement("option");
+          o.value = String(curVal);
+          o.textContent = String(curVal);
+          o.selected = true;
+          sel.prepend(o);
+        }
+        sel.addEventListener("change", () => commitProp(p.key, sel.value));
+        field.appendChild(sel);
+      } else if (p.kind === "file") {
+        const fname = turzxBaseName(curVal) || "Chưa chọn tệp";
+        field.innerHTML = `
+          <span class="field-label">${esc(p.label || p.key)}</span>
+          <div class="turzx-file-row">
+            <span class="turzx-file-name" title="${esc(curVal || "")}">${esc(fname)}</span>
+            <button class="glass-pill pill-sm turzx-mini-btn btn-tz-pick" type="button">Chọn...</button>
+            ${curVal ? `<button class="turzx-card-btn btn-tz-clr" type="button" title="Xoá đường dẫn">&#10005;</button>` : ""}
+          </div>
+        `;
+        field.querySelector(".btn-tz-pick").addEventListener("click", async () => {
+          const fn = turzxApiFn("turzx_pick_file");
+          if (!fn) return;
+          const pickKind = p.file_kind || p.accept || "image";
+          const res = await fn(pickKind);
+          if (res && res.ok && res.path) {
+            commitProp(p.key, res.path, { immediate: true });
+            turzxRenderInspector();
+          }
+        });
+        const clr = field.querySelector(".btn-tz-clr");
+        if (clr) {
+          clr.addEventListener("click", () => {
+            commitProp(p.key, "", { immediate: true });
+            turzxRenderInspector();
+          });
+        }
+      } else if (p.kind === "source") {
+        field.appendChild(turzxBuildSourcePicker(p, curVal, (nextKey) => {
+          commitProp(p.key, nextKey, { immediate: true });
+          turzx.openSourceKey = null;
+          turzxRenderInspector();
+        }));
+      } else {
+        // Default: text
+        field.innerHTML = `<span class="field-label">${esc(p.label || p.key)}</span>`;
+        const inp = document.createElement("input");
+        inp.type = "text";
+        inp.className = "glass-input";
+        inp.value = curVal != null ? String(curVal) : "";
+        let txtUndoPushed = false;
+        inp.addEventListener("input", () => {
+          commitProp(p.key, inp.value, { undo: !txtUndoPushed });
+          txtUndoPushed = true;
+        });
+        inp.addEventListener("change", () => { txtUndoPushed = false; });
+        field.appendChild(inp);
+      }
+
+      body.appendChild(field);
+    });
+  }
+
+  function turzxFormatSourceVal(s) {
+    if (!s || s.value == null || s.value === "") return "--";
+    const u = s.unit ? ` ${s.unit}` : "";
+    return `${s.value}${u}`;
+  }
+
+  function turzxBuildSourcePicker(prop, curKey, onSelect) {
+    const wrap = document.createElement("div");
+    wrap.className = "turzx-src-picker";
+    const curSrc = turzx.sources.find((s) => s.key === curKey);
+    const isOpen = turzx.openSourceKey === prop.key;
+
+    const lbl = document.createElement("span");
+    lbl.className = "field-label";
+    lbl.textContent = prop.label || prop.key;
+    wrap.appendChild(lbl);
+
+    const trig = document.createElement("button");
+    trig.type = "button";
+    trig.className = "turzx-src-trigger";
+    trig.innerHTML = `
+      <span class="turzx-src-trig-lbl">${esc(curSrc ? curSrc.label : (curKey || "(Chọn nguồn dữ liệu)"))}</span>
+      <span class="turzx-src-trig-val">${esc(curSrc ? turzxFormatSourceVal(curSrc) : "")}</span>
+      <span>&#9662;</span>
+    `;
+    trig.addEventListener("click", async () => {
+      if (turzx.openSourceKey === prop.key) {
+        turzx.openSourceKey = null;
+        turzxRenderInspector();
+      } else {
+        turzx.openSourceKey = prop.key;
+        turzx.sourceQuery = "";
+        await turzxLoadSources();
+        turzxRenderInspector();
       }
     });
-    ed.querySelectorAll(".swatch-btn").forEach((b) => {
+    wrap.appendChild(trig);
+
+    if (isOpen) {
+      const pop = document.createElement("div");
+      pop.className = "turzx-src-pop";
+      const search = document.createElement("input");
+      search.type = "text";
+      search.className = "glass-input turzx-src-search";
+      search.placeholder = "Tìm cảm biến theo tên hoặc nhóm...";
+      search.value = turzx.sourceQuery;
+
+      const list = document.createElement("div");
+      list.className = "turzx-src-list";
+
+      const renderList = (q) => {
+        list.innerHTML = "";
+        const nq = turzxNormText(q);
+        const groups = new Map();
+        turzx.sources.forEach((s) => {
+          if (nq) {
+            const hay = turzxNormText(`${s.group || ""} ${s.label || ""} ${s.key || ""}`);
+            if (!hay.includes(nq)) return;
+          }
+          const g = s.group || "Khác";
+          if (!groups.has(g)) groups.set(g, []);
+          groups.get(g).push(s);
+        });
+
+        if (!nq) {
+          const emptyBtn = document.createElement("button");
+          emptyBtn.type = "button";
+          emptyBtn.className = "turzx-src-opt" + (!curKey ? " active" : "");
+          emptyBtn.innerHTML = `<span class="turzx-src-opt-name">(Trống)</span><span class="turzx-src-opt-val"></span>`;
+          emptyBtn.addEventListener("click", () => onSelect(""));
+          list.appendChild(emptyBtn);
+        }
+
+        if (!groups.size) {
+          list.innerHTML += `<div class="turzx-note" style="padding:6px">Không tìm thấy nguồn phù hợp.</div>`;
+          return;
+        }
+
+        groups.forEach((items, gName) => {
+          const gh = document.createElement("div");
+          gh.className = "turzx-src-grp";
+          gh.textContent = gName;
+          list.appendChild(gh);
+          items.forEach((s) => {
+            const opt = document.createElement("button");
+            opt.type = "button";
+            opt.className = "turzx-src-opt" + (s.key === curKey ? " active" : "");
+            opt.dataset.skey = s.key;
+            opt.innerHTML = `
+              <span class="turzx-src-opt-name" title="${esc(s.key)}">${esc(s.label || s.key)}</span>
+              <span class="turzx-src-opt-val">${esc(turzxFormatSourceVal(s))}</span>
+            `;
+            opt.addEventListener("click", () => onSelect(s.key));
+            list.appendChild(opt);
+          });
+        });
+      };
+
+      search.addEventListener("input", () => {
+        turzx.sourceQuery = search.value;
+        renderList(search.value);
+      });
+      renderList(turzx.sourceQuery);
+
+      pop.append(search, list);
+      wrap.appendChild(pop);
+      setTimeout(() => search.focus(), 0);
+    }
+
+    return wrap;
+  }
+
+  function turzxRenderLayoutInspector(body, layout) {
+    const info = turzx.info || {};
+    const bg = layout.background;
+    const isPortrait = layout.orient === "portrait";
+    const supportsVideo = !!info.video;
+    const showVideoBtn = supportsVideo || bg.type === "video";
+    const videoBlocked = isPortrait;
+
+    const mutateLayout = (fn, opts = {}) => {
+      const liveLay = turzxCurrentLayout();
+      if (!liveLay) return null;
+      turzxEnsureLayoutShape(liveLay, turzx.editId);
+      if (opts.undo !== false) turzxPushUndo(turzx.editId, liveLay, turzx.selectedId);
+      fn(liveLay);
+      turzxQueueSave({ layouts: { [turzx.editId]: liveLay } }, { previewAfter: opts.previewAfter !== false, immediate: !!opts.immediate });
+      return liveLay;
+    };
+
+    // Layout Name
+    const nameField = document.createElement("div");
+    nameField.className = "turzx-prop-field";
+    nameField.innerHTML = `
+      <span class="field-label">Tên bố cục</span>
+      <input class="glass-input" id="tz-lay-name" type="text" value="${esc(layout.name)}" />
+    `;
+    nameField.querySelector("#tz-lay-name").addEventListener("change", (e) => {
+      const live = turzxCurrentLayout();
+      const next = e.target.value.trim();
+      if (!live || !next || next === live.name) { if (live) e.target.value = live.name; return; }
+      mutateLayout((l) => { l.name = next; }, { previewAfter: false });
+      turzxRenderTopbar();
+      turzxRenderLibrary();
+    });
+    body.appendChild(nameField);
+
+    // Orientation
+    const oriField = document.createElement("div");
+    oriField.className = "turzx-prop-field";
+    oriField.innerHTML = `
+      <span class="field-label">Hướng bố cục</span>
+      <div class="seg-trough seg-compact" id="tz-lay-orient">
+        <button type="button" data-ori="landscape" class="${!isPortrait ? "active" : ""}">Ngang (1280×720)</button>
+        <button type="button" data-ori="portrait" class="${isPortrait ? "active" : ""}">Dọc (720×1280)</button>
+      </div>
+    `;
+    oriField.querySelectorAll("button").forEach((b) => {
       b.addEventListener("click", () => {
-        cur.colors[0] = b.dataset.sw;
-        ed.querySelector("#col-gpu-0").value = b.dataset.sw;
-        persistGpuLed();
-        renderGpuLedPanel();
+        const live = turzxCurrentLayout();
+        const nextOri = b.dataset.ori;
+        if (!live || nextOri === live.orient) return;
+        mutateLayout((l) => {
+          l.orient = nextOri;
+          const { cw, ch } = turzxCanvasDims(l);
+          (l.widgets || []).forEach((w) => turzxClampWidget(w, cw, ch));
+        }, { immediate: true });
+        turzxRenderLibrary();
+        turzxFitCanvas();
+        turzxRenderOverlay();
+        turzxRenderInspector();
+      });
+    });
+    body.appendChild(oriField);
+
+    const sep = document.createElement("div");
+    sep.className = "hairline hairline-tight";
+    body.appendChild(sep);
+
+    // Background Type
+    const bgField = document.createElement("div");
+    bgField.className = "turzx-prop-field";
+    bgField.innerHTML = `
+      <span class="field-label">Nền bố cục</span>
+      <div class="turzx-bg-types" id="tz-bg-types">
+        <button type="button" class="turzx-bg-btn${bg.type === "color" ? " active" : ""}" data-bgt="color">Màu nền</button>
+        <button type="button" class="turzx-bg-btn${bg.type === "image" ? " active" : ""}" data-bgt="image">Ảnh</button>
+        <button type="button" class="turzx-bg-btn${bg.type === "gif" ? " active" : ""}" data-bgt="gif">GIF</button>
+        ${showVideoBtn ? `<button type="button" class="turzx-bg-btn${bg.type === "video" ? " active" : ""}" data-bgt="video" ${videoBlocked ? "disabled" : ""} title="${videoBlocked ? "Nền video chỉ dùng ở bố cục ngang" : "Video H.264 phát lặp trên màn"}">Video</button>` : ""}
+      </div>
+      ${showVideoBtn && videoBlocked ? `<div class="turzx-note warn">Nền video chỉ hỗ trợ bố cục ngang (1280×720). Chuyển sang hướng Ngang để chọn video.</div>` : ""}
+    `;
+    bgField.querySelectorAll("button").forEach((b) => {
+      b.addEventListener("click", () => {
+        if (b.disabled) return;
+        const live = turzxCurrentLayout();
+        const nextType = b.dataset.bgt;
+        if (!live || nextType === live.background.type) return;
+        mutateLayout((l) => {
+          l.background.type = nextType;
+          if (nextType === "color" && !/^#/.test(l.background.value || "")) l.background.value = "#05070c";
+          if (nextType === "video" && !/\.(h264|mp4)$/i.test(l.background.value || "")) l.background.value = "bg_rog.h264";
+        }, { immediate: true });
+        turzxFitCanvas();
+        turzxRenderInspector();
+      });
+    });
+    body.appendChild(bgField);
+
+    // Background Value Controls
+    if (bg.type === "color") {
+      const colVal = /^#[0-9a-fA-F]{6}$/.test(bg.value || "") ? bg.value : "#05070c";
+      const cf = document.createElement("div");
+      cf.className = "turzx-prop-field";
+      cf.innerHTML = `
+        <span class="field-label">Màu nền</span>
+        <div class="turzx-color-row">
+          <input class="color-input" id="tz-bg-col" type="color" value="${esc(colVal)}" />
+          <input class="glass-input turzx-color-hex" id="tz-bg-hex" type="text" value="${esc(colVal)}" />
+        </div>
+        <div class="turzx-swatches-mini">
+          ${["#05070c", "#101420", "#1a0b12", "#0b1a16", "#f4f6fa", ...SWATCHES.slice(0, 3)].map((sw) => `<button type="button" class="swatch-btn" data-sw="${sw}" style="background:${sw}" title="${sw}"></button>`).join("")}
+        </div>
+      `;
+      const ci = cf.querySelector("#tz-bg-col");
+      const hi = cf.querySelector("#tz-bg-hex");
+      let bgUndoPushed = false;
+      ci.addEventListener("input", () => {
+        hi.value = ci.value;
+        mutateLayout((l) => { l.background.value = ci.value; }, { undo: !bgUndoPushed });
+        bgUndoPushed = true;
+      });
+      ci.addEventListener("change", () => { bgUndoPushed = false; });
+      hi.addEventListener("change", () => {
+        const v = hi.value.trim();
+        const live = turzxCurrentLayout();
+        if (!/^#[0-9a-fA-F]{6}$/.test(v)) { if (live) hi.value = live.background.value; return; }
+        ci.value = v;
+        mutateLayout((l) => { l.background.value = v; });
+      });
+      cf.querySelectorAll(".swatch-btn").forEach((b) => {
+        b.addEventListener("click", () => {
+          ci.value = b.dataset.sw;
+          hi.value = b.dataset.sw;
+          mutateLayout((l) => { l.background.value = b.dataset.sw; });
+        });
+      });
+      body.appendChild(cf);
+    } else if (bg.type === "image" || bg.type === "gif") {
+      const bgKind = bg.type;
+      const ff = document.createElement("div");
+      ff.className = "turzx-prop-field";
+      ff.innerHTML = `
+        <span class="field-label">${bgKind === "gif" ? "Tệp ảnh động GIF" : "Tệp hình nền"}</span>
+        <div class="turzx-file-row">
+          <span class="turzx-file-name" title="${esc(bg.value || "")}">${esc(turzxBaseName(bg.value) || "Chưa chọn tệp")}</span>
+          <button class="glass-pill pill-sm turzx-mini-btn" id="btn-tz-bg-pick" type="button">Chọn tệp...</button>
+        </div>
+        <span class="field-label" style="margin-top:4px">Cách co khung</span>
+        <select class="glass-select" id="sel-tz-bg-fit">
+          <option value="cover">Cắt vừa màn (cover)</option>
+          <option value="contain">Giữ toàn bộ (contain)</option>
+          <option value="stretch">Kéo giãn (stretch)</option>
+        </select>
+      `;
+      const fitSel = ff.querySelector("#sel-tz-bg-fit");
+      fitSel.value = bg.fit || "cover";
+      fitSel.addEventListener("change", () => {
+        mutateLayout((l) => { l.background.fit = fitSel.value; }, { immediate: true });
+      });
+      ff.querySelector("#btn-tz-bg-pick").addEventListener("click", async () => {
+        const fn = turzxApiFn("turzx_pick_file");
+        if (!fn) return;
+        const res = await fn(bgKind);
+        if (res && res.ok && res.path) {
+          mutateLayout((l) => { l.background.value = res.path; }, { immediate: true });
+          turzxRenderInspector();
+        }
+      });
+      body.appendChild(ff);
+    } else if (bg.type === "video") {
+      const canMp4 = !!(info && info.video_convert);
+      const vf = document.createElement("div");
+      vf.className = "turzx-prop-field";
+      vf.innerHTML = `
+        <span class="field-label">Tệp video nền (${canMp4 ? ".h264 / .mp4" : ".h264"})</span>
+        <div class="turzx-file-row">
+          <span class="turzx-file-name" title="${esc(bg.value || "")}">${esc(turzxBaseName(bg.value) || "bg_rog.h264")}</span>
+          <button class="glass-pill pill-sm turzx-mini-btn" id="btn-tz-vid-pick" type="button" ${videoBlocked ? "disabled" : ""}>Chọn video...</button>
+        </div>
+        <button class="glass-pill pill-sm turzx-mini-btn" id="btn-tz-vid-def" type="button" style="align-self:flex-start" ${videoBlocked ? "disabled" : ""}>Dùng mặc định (bg_rog.h264)</button>
+        <div class="turzx-note">
+          ${canMp4
+            ? "Hỗ trợ tệp .h264 hoặc .mp4 (tự chuyển sang H.264). Firmware màn tự phát lặp; ảnh xem trước chỉ hiện lớp phủ widget trong suốt."
+            : "Chọn tệp H.264 thô (.h264). Firmware màn tự phát lặp; ảnh xem trước chỉ hiện lớp phủ widget trong suốt."}
+        </div>
+      `;
+      vf.querySelector("#btn-tz-vid-pick").addEventListener("click", async () => {
+        if (videoBlocked) return;
+        const fn = turzxApiFn("turzx_pick_file");
+        if (!fn) return;
+        const res = await fn("video");
+        if (res && res.ok && res.path) {
+          mutateLayout((l) => { l.background.value = res.path; }, { immediate: true });
+          turzxFitCanvas();
+          turzxRenderInspector();
+        }
+      });
+      vf.querySelector("#btn-tz-vid-def").addEventListener("click", () => {
+        if (videoBlocked) return;
+        mutateLayout((l) => { l.background.value = "bg_rog.h264"; }, { immediate: true });
+        turzxFitCanvas();
+        turzxRenderInspector();
+      });
+      body.appendChild(vf);
+    }
+  }
+
+  async function turzxOpenTemplatesModal() {
+    const modal = $("turzx-tpl-modal");
+    const grid = $("turzx-tpl-grid");
+    if (!modal || !grid) return;
+    modal.classList.remove("hidden");
+    grid.innerHTML = `<div class="turzx-note">Đang tải danh sách mẫu có sẵn...</div>`;
+    const fn = turzxApiFn("turzx_templates");
+    if (!fn) {
+      grid.innerHTML = `<div class="turzx-note">Backend chưa hỗ trợ thư viện mẫu.</div>`;
+      return;
+    }
+    try {
+      const list = await fn();
+      turzx.templates = Array.isArray(list) ? list : [];
+    } catch (_) {
+      turzx.templates = [];
+    }
+    grid.innerHTML = "";
+    if (!turzx.templates.length) {
+      grid.innerHTML = `<div class="turzx-note">Chưa có mẫu dựng sẵn nào.</div>`;
+      return;
+    }
+    turzx.templates.forEach((tpl) => {
+      const card = document.createElement("button");
+      card.type = "button";
+      card.className = "turzx-tpl-card";
+      card.innerHTML = `
+        <div class="turzx-tpl-thumb">${tpl.png ? `<img src="${tpl.png}" alt="${esc(tpl.name)}" />` : `<span class="turzx-lib-thumb-ph">${tpl.orient === "portrait" ? "9:16" : "16:9"}</span>`}</div>
+        <div class="turzx-tpl-name">${esc(tpl.name || tpl.id)}</div>
+        <div class="turzx-tpl-orient">${tpl.orient === "portrait" ? "Dọc · 720×1280" : "Ngang · 1280×720"}</div>
+      `;
+      card.addEventListener("click", async () => {
+        modal.classList.add("hidden");
+        await turzxCreateLayout(tpl.id, tpl.name);
+      });
+      grid.appendChild(card);
+    });
+  }
+
+  async function turzxCreateLayout(templateId = null, name = null) {
+    await turzxFlushSave();
+    const fn = turzxApiFn("turzx_add_layout");
+    if (!fn) return;
+    const res = await fn(templateId, name);
+    if (res && res.ok && res.turzx) {
+      state.cfg.turzx = res.turzx;
+      if (res.id) turzx.editId = res.id;
+      turzx.selectedId = null;
+      turzx.inspTab = "layout";
+      dockSetDirty("gpu-sub-turzx", true);
+      turzxRenderAll();
+      turzxFetchPreview(true);
+      toast(templateId ? `Đã thêm từ mẫu "${name || templateId}".` : "Đã tạo bố cục trống.");
+    } else {
+      toast((res && res.error) || "Không tạo được bố cục mới.", true);
+    }
+  }
+
+  function bindTurzxEvents() {
+    // Refresh info
+    const refBtn = $("btn-turzx-refresh-info");
+    if (refBtn) refBtn.addEventListener("click", async () => {
+      await turzxLoadInfo();
+      toast(turzx.info && turzx.info.connected ? 'Đã kết nối màn 5.2" TURZX.' : 'Chưa phát hiện màn 5.2" TURZX.');
+    });
+
+    // Power enable/disable
+    const enSw = $("sw-turzx-enabled");
+    if (enSw) enSw.addEventListener("click", () => {
+      if (!turzxHasCfg()) return;
+      const next = state.cfg.turzx.enabled === false;
+      state.cfg.turzx.enabled = next;
+      turzxRenderTopbar();
+      turzxQueueSave({ enabled: next }, { previewAfter: false });
+    });
+
+    // Brightness slider
+    const brRng = $("rng-turzx-bright");
+    if (brRng) brRng.addEventListener("input", () => {
+      if (!turzxHasCfg()) return;
+      const v = Number(brRng.value);
+      state.cfg.turzx.brightness = v;
+      const lbl = $("val-turzx-bright");
+      if (lbl) lbl.textContent = `${v}%`;
+      turzxQueueSave({ brightness: v }, { previewAfter: false });
+    });
+
+    // Rotate 0/90/180/270
+    document.querySelectorAll("#turzx-rot-seg button").forEach((b) => {
+      b.addEventListener("click", () => {
+        if (!turzxHasCfg()) return;
+        const r = Number(b.dataset.rot);
+        state.cfg.turzx.rotate = r;
+        turzxRenderTopbar();
+        turzxQueueSave({ rotate: r }, { previewAfter: false });
       });
     });
 
-    if (isTemp) {
-      const ts = ed.querySelector("#sel-gpu-tsrc");
-      ts.value = gc.temp_led.source || "gpu";
-      ts.addEventListener("change", () => {
-        gc.temp_led.source = ts.value;
-        persistGpuLed();
-      });
-      ed.querySelector("#inp-gpu-tlo").addEventListener("change", (e) => {
-        gc.temp_led.t_low = Number(e.target.value) || 35;
-        persistGpuLed();
-      });
-      ed.querySelector("#inp-gpu-thi").addEventListener("change", (e) => {
-        gc.temp_led.t_high = Number(e.target.value) || 65;
-        persistGpuLed();
-      });
+    // FPS 1..10
+    const fpsSel = $("sel-turzx-fps");
+    if (fpsSel) fpsSel.addEventListener("change", () => {
+      if (!turzxHasCfg()) return;
+      const f = Number(fpsSel.value) || 2;
+      state.cfg.turzx.fps = f;
+      turzxQueueSave({ fps: f }, { previewAfter: false });
+    });
+
+    // Active layout select
+    const actSel = $("sel-turzx-active");
+    if (actSel) actSel.addEventListener("change", () => {
+      if (!turzxHasCfg()) return;
+      const id = actSel.value;
+      if (!id) return;
+      state.cfg.turzx.active = id;
+      turzx.editId = id;
+      turzx.selectedId = null;
+      turzxRenderAll();
+      turzxQueueSave({ active: id }, { previewAfter: true, immediate: true });
+    });
+
+    // Library actions
+    const addTplBtn = $("btn-turzx-add-tpl");
+    if (addTplBtn) addTplBtn.addEventListener("click", turzxOpenTemplatesModal);
+    const addEmptyBtn = $("btn-turzx-add-empty");
+    if (addEmptyBtn) addEmptyBtn.addEventListener("click", () => turzxCreateLayout(null, null));
+    const emptyCreateBtn = $("btn-turzx-empty-create");
+    if (emptyCreateBtn) emptyCreateBtn.addEventListener("click", () => turzxCreateLayout(null, null));
+
+    const closeTplBtn = $("btn-close-turzx-tpl");
+    const tplModal = $("turzx-tpl-modal");
+    if (closeTplBtn && tplModal) {
+      closeTplBtn.addEventListener("click", () => tplModal.classList.add("hidden"));
+      tplModal.addEventListener("click", (e) => { if (e.target === tplModal) tplModal.classList.add("hidden"); });
     }
+
+    // Undo / Redo buttons
+    const undoBtn = $("btn-turzx-undo");
+    if (undoBtn) undoBtn.addEventListener("click", turzxUndo);
+    const redoBtn = $("btn-turzx-redo");
+    if (redoBtn) redoBtn.addEventListener("click", turzxRedo);
+
+    // Clicking empty canvas deselects widget and shows Layout & Background panel
+    const ov = $("turzx-overlay");
+    if (ov) ov.addEventListener("pointerdown", (ev) => {
+      if (ev.target !== ov) return;
+      if (turzx.selectedId != null || turzx.inspTab !== "layout") {
+        turzx.selectedId = null;
+        turzx.openSourceKey = null;
+        turzx.inspTab = "layout";
+        turzxRenderOverlay();
+        turzxRenderInspector();
+      }
+    });
+
+    // Inspector tab switch (Widget / Layout & Background)
+    document.querySelectorAll("#turzx-insp-seg button").forEach((b) => {
+      b.addEventListener("click", () => {
+        turzx.inspTab = b.dataset.it;
+        turzx.openSourceKey = null;
+        turzxRenderInspector();
+      });
+    });
+
+    // Apply button (in apply-dock)
+    const applyBtn = $("btn-turzx-apply");
+    if (applyBtn) applyBtn.addEventListener("click", async () => {
+      if (!turzxHasCfg()) return;
+      await turzxFlushSave();
+      const fn = turzxApiFn("turzx_apply");
+      if (!fn) return;
+      try {
+        const res = await fn();
+        if (res && res.ok) {
+          dockSetDirty("gpu-sub-turzx", false);
+          toast('Đã áp dụng cấu hình màn 5.2" TURZX.');
+        } else {
+          dockSetDirty("gpu-sub-turzx", true);
+          toast((res && res.error) || 'Lỗi áp dụng màn 5.2" TURZX.', true);
+        }
+      } catch (e) {
+        dockSetDirty("gpu-sub-turzx", true);
+        toast((e && e.message) || 'Lỗi áp dụng màn 5.2" TURZX.', true);
+      }
+    });
+
+    // Keyboard shortcuts for WYSIWYG canvas
+    document.addEventListener("keydown", (ev) => {
+      if (state.view !== "gpu" || state.gpuSub !== "turzx" || !turzxHasCfg()) return;
+      const tplM = $("turzx-tpl-modal");
+      if (tplM && !tplM.classList.contains("hidden")) {
+        if (ev.key === "Escape") tplM.classList.add("hidden");
+        return;
+      }
+      const tag = ev.target && ev.target.tagName ? ev.target.tagName.toUpperCase() : "";
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || (ev.target && ev.target.isContentEditable)) return;
+
+      const mod = ev.ctrlKey || ev.metaKey;
+      const k = ev.key.toLowerCase();
+      if (mod && k === "z" && !ev.shiftKey) {
+        ev.preventDefault();
+        turzxUndo();
+        return;
+      }
+      if ((mod && k === "y") || (mod && k === "z" && ev.shiftKey)) {
+        ev.preventDefault();
+        turzxRedo();
+        return;
+      }
+      if (mod && k === "d") {
+        if (turzx.selectedId) {
+          ev.preventDefault();
+          turzxDuplicateSelectedWidget();
+        }
+        return;
+      }
+      if (ev.key === "Delete" || ev.key === "Backspace") {
+        if (turzx.selectedId) {
+          ev.preventDefault();
+          turzxDeleteSelectedWidget();
+        }
+        return;
+      }
+
+      if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(ev.key) && turzx.selectedId) {
+        const layout = turzxCurrentLayout();
+        const w = layout && (layout.widgets || []).find((x) => x.id === turzx.selectedId);
+        if (!w) return;
+        ev.preventDefault();
+        const step = ev.shiftKey ? 10 : 1;
+        const { cw, ch } = turzxCanvasDims(layout);
+        turzxPushUndo(turzx.editId, layout, w.id);
+        if (ev.key === "ArrowLeft") w.x -= step;
+        else if (ev.key === "ArrowRight") w.x += step;
+        else if (ev.key === "ArrowUp") w.y -= step;
+        else if (ev.key === "ArrowDown") w.y += step;
+        turzxClampWidget(w, cw, ch);
+        turzxRenderOverlay();
+        [["tz-geom-x", w.x], ["tz-geom-y", w.y]].forEach(([id, v]) => {
+          const inp = $(id);
+          if (inp) inp.value = String(v);
+        });
+        turzxQueueSave({ layouts: { [turzx.editId]: layout } }, { previewAfter: true });
+      }
+    });
   }
 
   // =========================================================================
@@ -2262,7 +4670,7 @@
       else navigate("mb", state.mbSub);
     });
     $("home-mb-trigger").addEventListener("click", () => navigate("mb", "lcd"));
-    $("home-gpu-trigger").addEventListener("click", () => navigate("gpu", "lcd"));
+    $("home-gpu-trigger").addEventListener("click", () => navigate("gpu", "turzx"));
     document.querySelectorAll(".chan-row[data-nav]").forEach((row) => {
       row.addEventListener("click", () => {
         const [v, s] = row.dataset.nav.split(":");
@@ -2406,13 +4814,14 @@
     });
     $("btn-mb-led-apply").addEventListener("click", async () => {
       const res = await api().mb_led_apply();
-      if (res && res.ok) toast("Đã áp dụng đèn ARGB Mainboard.");
+      if (res && res.ok) toast(state.cfg && state.cfg.ram_led ? "Đã áp dụng đèn ARGB & LED RAM." : "Đã áp dụng đèn ARGB Mainboard.");
       else toast(res?.error || "Không áp dụng được đèn ARGB.", true);
     });
     $("btn-mb-led-off").addEventListener("click", async () => {
       const res = await api().mb_led_all_off();
       if (res && res.ok) {
         state.cfg.mb_led = res.mb_led;
+        if (res.ram_led) state.cfg.ram_led = res.ram_led;
         renderMbLedPanel();
         renderBoardPins();
         dockSetDirty("mb-sub-led", true);
@@ -2424,6 +4833,7 @@
       const res = await api().mb_led_detect();
       if (res && res.ok) toast(`Đã kết nối bộ đèn ARGB (${res.n_argb} cổng).`);
       else toast(res?.error || "Không tìm thấy bộ điều khiển đèn main.", true);
+      if (state.cfg && state.cfg.ram_led) loadRamLedInfo();
     });
 
     // Main Fan actions
@@ -2449,6 +4859,7 @@
     });
     $("btn-fan-redetect").addEventListener("click", async () => {
       await api().mb_fan_redetect();
+      if (waterHasCfg()) waterFetchInfo();
       toast("Đang quét lại cảm biến quạt...");
     });
     $("btn-fan-restore-all").addEventListener("click", async () => {
@@ -2491,95 +4902,16 @@
 
     $("btn-fan-apply").addEventListener("click", async () => {
       const res = await api().mb_fan_apply_all();
-      if (res && res.ok) toast("Đã áp dụng cấu hình quạt & bơm.");
-    });
-
-    // GPU Angle Switcher
-    document.querySelectorAll("#gpu-angle-seg button").forEach((b) => {
-      b.addEventListener("click", () => {
-        state.gpuAngle = b.dataset.angle;
-        renderGpuAngleButtons();
-        refreshGpuHero(true);
-      });
-    });
-
-    // GPU LCD Actions
-    // Nguồn màn + đẩy thông số: chỉ là nháp, gửi xuống card khi bấm Áp dụng
-    state.gpuDraft = {};
-    $("sw-gpu-lcd-power").addEventListener("click", () => {
-      const next = $("sw-gpu-lcd-power").getAttribute("aria-checked") !== "true";
-      state.gpuDraft.power = next;
-      setSwitch($("sw-gpu-lcd-power"), next);
-      $("gpu-power-txt").textContent = next ? "BẬT" : "TẮT";
-      dockSetDirty("gpu-sub-lcd", true);
-    });
-    $("sw-gpu-feed").addEventListener("click", () => {
-      const next = $("sw-gpu-feed").getAttribute("aria-checked") !== "true";
-      state.gpuDraft.feed = next;
-      setSwitch($("sw-gpu-feed"), next);
-      dockSetDirty("gpu-sub-lcd", true);
-    });
-    $("btn-gpu-lcd-apply").addEventListener("click", async () => {
-      const gc = state.cfg.gpu;
-      const m = Number(gc.lcd_mode || 0);
-      const dr = state.gpuDraft || {};
-      let res = { ok: true };
-      if (dr.power !== undefined) res = await api().vga_lcd_power(dr.power);
-      if (res && res.ok && dr.power !== false) {
-        if (m <= 2) {
-          res = await api().vga_lcd_set_mode(m);
-          if (res && res.ok) res = await api().vga_lcd_apply_dash(gc.dash_mask, gc.dash_interval || 3);
-        } else if (m === 7) {
-          res = await api().vga_lcd_apply_carousel(gc.carousel, gc.carousel_interval || 5);
-        } else {
-          res = await api().vga_lcd_set_mode(m);
-        }
-      }
-      if (res && res.ok && dr.feed !== undefined) res = await api().vga_lcd_set_feed(dr.feed);
-      state.gpuDraft = {};
-      refreshGpuHero(true);
-      if (res && res.ok) toast("Đã áp dụng cài đặt màn Edge View.");
-      else {
-        dockSetDirty("gpu-sub-lcd", true);
-        toast(res?.error || "Lỗi áp dụng màn Edge View.", true);
-      }
-    });
-    $("btn-gpu-save").addEventListener("click", async () => {
-      const res = await api().vga_lcd_save_flash();
-      if (res && res.ok) toast("Đã lưu vào bộ nhớ màn hình card.");
-      else toast(res?.error || "Lưu thất bại.", true);
-    });
-    $("btn-gpu-recover").addEventListener("click", async () => {
-      const res = await api().vga_lcd_recover();
-      if (res && res.ok) toast("Đang khôi phục màn Edge View...");
-    });
-
-    // GPU LED Actions
-    document.querySelectorAll("#gpu-led-sync-seg button").forEach((b) => {
-      b.addEventListener("click", () => {
-        state.cfg.gpu.rgb_sync = b.dataset.sync === "1";
-        api().vga_led_save({ rgb_sync: state.cfg.gpu.rgb_sync }); dockSetDirty("gpu-sub-led", true);
-        renderGpuQuickZones();
-        renderGpuLedPanel();
-        refreshGpuHero(true);
-      });
-    });
-    $("btn-gpu-led-apply").addEventListener("click", async () => {
-      const res = await api().vga_led_apply();
-      if (res && res.ok) toast("Đã áp dụng & lưu đèn LED card đồ họa.");
-      else toast(res?.error || "Lỗi áp dụng LED card.", true);
-    });
-    $("btn-gpu-led-off").addEventListener("click", async () => {
-      const res = await api().vga_led_all_off();
       if (res && res.ok) {
-        state.cfg.gpu = res.gpu;
-        renderGpuQuickZones();
-        renderGpuLedPanel();
-        dockSetDirty("gpu-sub-led", true);
-      } else {
-        toast(res?.error || "Lỗi tắt LED card.", true);
+        toast(waterHasCfg() ? "Đã áp dụng cấu hình quạt, bơm & nước làm mát." : "Đã áp dụng cấu hình quạt & bơm.");
+      } else if (res && res.error) {
+        dockSetDirty("mb-sub-fan", true);
+        toast(res.error, true);
       }
     });
+
+    // TURZX 5.2" screen & builder controls
+    bindTurzxEvents();
   }
 
   function startPolling() {
@@ -2602,6 +4934,10 @@
   window.__glacisSetHidden = function (isHidden) {
     state.hidden = !!isHidden;
     state.ssdWatching = isHidden ? false : null;   // backend tự ngừng khi ẩn; hiện lại thì báo lại
+    if (state.hidden) {
+      turzxStopAutoPreview();
+      waterStopPoll();
+    }
     if (!state.hidden && state.ready) ssdWatch(state.view === "mb" && state.mbSub === "ssd");
     if (!state.hidden && state.ready) {
       try { api().ui_state(state.view, state.view === "mb" ? state.mbSub : state.view === "gpu" ? state.gpuSub : ""); } catch (_) {}
@@ -2610,6 +4946,13 @@
       api().poll().then(applyTelemetry).catch(() => {});
       refreshMbLcdPreview(true);
       refreshGpuHero(true);
+      if (state.view === "mb" && state.mbSub === "fan" && waterHasCfg()) {
+        waterEnter();
+      }
+      if (state.view === "gpu" && state.gpuSub === "turzx" && turzxHasCfg()) {
+        turzxFetchPreview(true);
+        turzxStartAutoPreview();
+      }
     }
   };
 
@@ -2634,8 +4977,8 @@
       const findItem = (k) => (items.find((x) => x[0] === k) || [])[1] || "";
       const cpuShort = findItem("CPU").replace(/^AMD\s+/i, "").toUpperCase() || "RYZEN 9 9950X3D";
       const memMatch = findItem("MEMORY").match(/\d+\s*GB/i);
-      const memShort = memMatch ? `${memMatch[0].toUpperCase()} DDR5` : "48 GB DDR5";
-      const dispShort = findItem("DISPLAY").replace(/5120\s*x\s*2160/i, "5K2K") || '40" 5K2K';
+      const memShort = memMatch ? `${memMatch[0].toUpperCase()} DDR5` : "32 GB DDR5";
+      const dispShort = findItem("DISPLAY").replace(/5120\s*x\s*2160/i, "5K2K") || '27" QHD 280 Hz';
       $("home-rig-line").textContent = `${cpuShort} · ${memShort} · ${dispShort}`;
 
       applyTheme(state.cfg.ui_theme || "system", data.sys_theme);

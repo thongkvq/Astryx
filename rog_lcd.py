@@ -21,6 +21,9 @@ import threading
 import time
 import traceback
 
+import aqua_leakshield
+import hwinfo_vsb
+
 ASUS_VID = 0x0B05
 BOARDS = {
     0x1D93: "ROG Crosshair X870E Glacial",
@@ -562,11 +565,106 @@ class BasicSensors:
 VIRTUAL_CPU = "[Tổng hợp] CPU Package (Tctl/Tdie)"
 VIRTUAL_RAM = "[Tổng hợp] RAM nóng nhất (SPD Hub)"
 VIRTUAL_FPS = "[Tổng hợp] FPS (game đang chạy)"      # v2.3.2: PresentMon, xem fps_pm.py
+VIRTUAL_WATER = "[Tổng hợp] Nhiệt nước làm mát"
+
+# Cac truong LEAKSHIELD co gia tri -> khoa hub "[LEAKSHIELD] <nhan>".
+_LEAK_HUB_FIELDS = (
+    ("pressure_mbar", "Áp suất", "mbar"),
+    ("pressure_min", "Áp suất thấp nhất", "mbar"),
+    ("pressure_target", "Áp suất mục tiêu", "mbar"),
+    ("pressure_max", "Áp suất cao nhất", "mbar"),
+    ("temp1", "Nhiệt độ 1", "°C"),
+    ("temp2", "Nhiệt độ 2", "°C"),
+    ("pump_rpm", "Tốc độ bơm", "RPM"),
+    ("flow_lh", "Lưu lượng", "l/h"),
+    ("reservoir_ml", "Dung tích bình", "ml"),
+    ("filled_ml", "Mức nước", "ml"),
+)
+
+
+def leakshield_keys(snap):
+    """Snapshot LEAKSHIELD -> cac khoa hub co gia tri."""
+    out = {}
+    if not isinstance(snap, dict):
+        return out
+    for field, label, unit in _LEAK_HUB_FIELDS:
+        v = snap.get(field)
+        if v is None:
+            continue
+        try:
+            fv = float(v)
+        except (TypeError, ValueError):
+            continue
+        out[f"[LEAKSHIELD] {label}"] = (fv, unit)
+    return out
+
+
+def _key_parts(key):
+    pref, sensor, label = "", "", str(key or "")
+    rest = label
+    if rest.startswith("[") and "]" in rest:
+        i = rest.find("]")
+        pref = rest[1:i].strip().lower()
+        rest = rest[i + 1:].strip()
+    if " / " in rest:
+        sensor, label = rest.rsplit(" / ", 1)
+    else:
+        label = rest
+    return pref, sensor.strip().lower(), label.strip().lower()
+
+
+def _raw_value(raw):
+    if isinstance(raw, (tuple, list)):
+        return raw[0] if raw else None
+    return raw
+
+
+def find_water_key(data, source="auto"):
+    """Khoa nhiet nuoc dang dung: 'auto' -> T_Sensor cua HWiNFO; hoac khoa nguoi dung chon."""
+    if not isinstance(data, dict):
+        return None
+    src = str(source or "auto").strip() or "auto"
+    if src != "auto":
+        return src if src in data else None
+
+    rows = []
+    for k in data:
+        if k == VIRTUAL_WATER:
+            continue
+        pref, sensor, label = _key_parts(k)
+        rows.append((k, pref, sensor, label, _raw_value(data.get(k))))
+
+    def pick(pred):
+        for k, pref, sensor, label, val in rows:
+            if val is not None and pred(pref, sensor, label):
+                return k
+        for k, pref, sensor, label, val in rows:
+            if pred(pref, sensor, label):
+                return k
+        return None
+
+    def is_hw(pref):
+        return pref in ("hwinfo", "hwinfo-reg")
+
+    found = pick(lambda p, s, l: is_hw(p) and l.startswith("t_sensor"))
+    if found:
+        return found
+    found = pick(lambda p, s, l: l.startswith("t_sensor"))
+    if found:
+        return found
+    water_labels = ("water temperature", "nhiệt độ nước", "nhiệt độ nước làm mát")
+    found = pick(lambda p, s, l: is_hw(p) and any(w in l for w in water_labels))
+    if found:
+        return found
+    return pick(lambda p, s, l: any(w in l for w in water_labels))
 
 
 class SensorHub:
-    def __init__(self, source="auto", cpu_interval=1.0, ram_interval=10.0, log=print):
+    def __init__(self, source="auto", cpu_interval=1.0, ram_interval=10.0, log=print,
+                 water_source="auto"):
         self.source = source
+        self.log = log
+        self.water_source = water_source
         self.hw = HwinfoSensors() if source in ("auto", "hwinfo") else None
         self.basic = BasicSensors() if source in ("auto", "basic") else None
         self.lhm = None
@@ -582,10 +680,19 @@ class SensorHub:
         data = {}
         if self.basic:
             data.update({"[Cơ bản] " + k: v for k, v in self.basic.read().items()})
+        hw = {}
         if self.hw:
             hw = self.hw.read()
             data.update({"[HWiNFO] " + k: v for k, v in hw.items()})
             data.update(self._virtual(hw))
+        # Shared memory tat / khong co: doc registry VSB cua HWiNFO (T_Sensor...).
+        if not hw:
+            try:
+                reg = hwinfo_vsb.read()
+            except Exception:
+                reg = {}
+            if reg:
+                data.update({"[HWiNFO-REG] " + k: v for k, v in reg.items()})
         if self.lhm:
             import sensor_lhm
             vals = self.lhm.read()
@@ -595,6 +702,26 @@ class SensorHub:
                 data[VIRTUAL_CPU] = v["cpu"]
             if "ram" in v:
                 data[VIRTUAL_RAM] = v["ram"]
+        try:
+            snap = aqua_leakshield.shared(self.log).start().snapshot()
+            data.update(leakshield_keys(snap))
+        except Exception:
+            pass
+        # Nhiet nuoc tong hop (theo cfg water source: auto = T_Sensor HWiNFO).
+        try:
+            src = self.water_source() if callable(self.water_source) else self.water_source
+        except Exception:
+            src = "auto"
+        wkey = find_water_key(data, src)
+        wval = None
+        if wkey:
+            raw = _raw_value(data.get(wkey))
+            if raw is not None:
+                try:
+                    wval = float(raw)
+                except (TypeError, ValueError):
+                    wval = None
+        data[VIRTUAL_WATER] = (wval, "°C")
         # FPS luon co trong danh sach de chon; None = PresentMon chua chay / khong co game (man hien "--")
         try:
             import fps_pm
@@ -629,7 +756,7 @@ class SensorHub:
 def guess_unit(key):
     """Doan don vi tu ten cam bien khi nguon khong tra ve don vi."""
     k = (key or "").lower()
-    if key in (VIRTUAL_CPU, VIRTUAL_RAM) or any(t in k for t in ("temp", "tctl", "tdie", "nhiet", "hot spot", "hotspot")):
+    if key in (VIRTUAL_CPU, VIRTUAL_RAM, VIRTUAL_WATER) or any(t in k for t in ("temp", "tctl", "tdie", "nhiet", "hot spot", "hotspot")):
         return "C"
     if any(t in k for t in ("power", "ppt", "watt", "cong suat")):
         return "W"
@@ -687,7 +814,8 @@ class LiveRunner:
     def _run(self):
         live = self.cfg["live"]
         hub = SensorHub(live.get("source", "auto"), live.get("cpu_interval", 1.0),
-                        live.get("ram_interval", 10.0), self.log)
+                        live.get("ram_interval", 10.0), self.log,
+                        water_source=lambda: (((self.cfg.get("water") or {}).get("source")) or "auto"))
         theme = int(live.get("theme", 0))
         try:
             import ui_extras as _UX

@@ -1,0 +1,2599 @@
+[
+    {
+        "index":  0,
+        "sensor":  "Hệ thống: ASUS ",
+        "label":  "Đã cam kết bộ nhớ ảo",
+        "value":  "26,478 MB",
+        "value_raw":  "26478"
+    },
+    {
+        "index":  1,
+        "sensor":  "Hệ thống: ASUS ",
+        "label":  "Bộ nhớ ảo có sẵn",
+        "value":  "38,130 MB",
+        "value_raw":  "38130"
+    },
+    {
+        "index":  2,
+        "sensor":  "Hệ thống: ASUS ",
+        "label":  "Tải bộ nhớ ảo",
+        "value":  "40.9 %",
+        "value_raw":  "40.9"
+    },
+    {
+        "index":  3,
+        "sensor":  "Hệ thống: ASUS ",
+        "label":  "Bộ nhớ vật lý được sử dụng",
+        "value":  "20,780 MB",
+        "value_raw":  "20780"
+    },
+    {
+        "index":  4,
+        "sensor":  "Hệ thống: ASUS ",
+        "label":  "Bộ nhớ vật lý có sẵn",
+        "value":  "11,061 MB",
+        "value_raw":  "11061"
+    },
+    {
+        "index":  5,
+        "sensor":  "Hệ thống: ASUS ",
+        "label":  "Tải bộ nhớ vật lý",
+        "value":  "65.2 %",
+        "value_raw":  "65.2"
+    },
+    {
+        "index":  6,
+        "sensor":  "Hệ thống: ASUS ",
+        "label":  "Sử dụng tệp trang",
+        "value":  "0.4 %",
+        "value_raw":  "0.4"
+    },
+    {
+        "index":  7,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D",
+        "label":  "Core 0 Đồng (perf #11)",
+        "value":  "4,295.0 MHz",
+        "value_raw":  "4295.0"
+    },
+    {
+        "index":  8,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D",
+        "label":  "Core 1 Đồng (perf #10)",
+        "value":  "4,292.6 MHz",
+        "value_raw":  "4292.6"
+    },
+    {
+        "index":  9,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D",
+        "label":  "Core 2 Đồng (perf #9)",
+        "value":  "4,292.6 MHz",
+        "value_raw":  "4292.6"
+    },
+    {
+        "index":  10,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D",
+        "label":  "Core 3 Đồng (perf #12)",
+        "value":  "4,292.6 MHz",
+        "value_raw":  "4292.6"
+    },
+    {
+        "index":  11,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D",
+        "label":  "Core 4 Đồng (perf #8)",
+        "value":  "4,292.6 MHz",
+        "value_raw":  "4292.6"
+    },
+    {
+        "index":  12,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D",
+        "label":  "Core 5 Đồng (perf #13)",
+        "value":  "4,292.6 MHz",
+        "value_raw":  "4292.6"
+    },
+    {
+        "index":  13,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D",
+        "label":  "Core 6 Đồng (perf #14)",
+        "value":  "4,292.6 MHz",
+        "value_raw":  "4292.6"
+    },
+    {
+        "index":  14,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D",
+        "label":  "Core 7 Đồng (perf #15)",
+        "value":  "4,292.6 MHz",
+        "value_raw":  "4292.6"
+    },
+    {
+        "index":  15,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D",
+        "label":  "Core 8 Đồng (perf #4)",
+        "value":  "5,725.0 MHz",
+        "value_raw":  "5725.0"
+    },
+    {
+        "index":  16,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D",
+        "label":  "Core 9 Đồng (perf #3)",
+        "value":  "5,725.0 MHz",
+        "value_raw":  "5725.0"
+    },
+    {
+        "index":  17,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D",
+        "label":  "Core 10 Đồng (perf #5)",
+        "value":  "5,725.0 MHz",
+        "value_raw":  "5725.0"
+    },
+    {
+        "index":  18,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D",
+        "label":  "Core 11 Đồng (perf #1)",
+        "value":  "5,725.0 MHz",
+        "value_raw":  "5725.0"
+    },
+    {
+        "index":  19,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D",
+        "label":  "Core 12 Đồng (perf #2)",
+        "value":  "5,725.0 MHz",
+        "value_raw":  "5725.0"
+    },
+    {
+        "index":  20,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D",
+        "label":  "Core 13 Đồng (perf #1)",
+        "value":  "5,725.0 MHz",
+        "value_raw":  "5725.0"
+    },
+    {
+        "index":  21,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D",
+        "label":  "Core 14 Đồng (perf #7)",
+        "value":  "4,293.8 MHz",
+        "value_raw":  "4293.8"
+    },
+    {
+        "index":  22,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D",
+        "label":  "Core 15 Đồng (perf #6)",
+        "value":  "4,293.8 MHz",
+        "value_raw":  "4293.8"
+    },
+    {
+        "index":  23,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D",
+        "label":  "Đồng hồ Bus",
+        "value":  "100.0 MHz",
+        "value_raw":  "100.0"
+    },
+    {
+        "index":  24,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D",
+        "label":  "Core 0 T0 Tần suất hiệu quả",
+        "value":  "458.4 MHz",
+        "value_raw":  "458.4"
+    },
+    {
+        "index":  25,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D",
+        "label":  "Core 0 T1 Tần suất hiệu quả",
+        "value":  "310.1 MHz",
+        "value_raw":  "310.1"
+    },
+    {
+        "index":  26,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D",
+        "label":  "Core 1 T0 Tần suất hiệu quả",
+        "value":  "148.9 MHz",
+        "value_raw":  "148.9"
+    },
+    {
+        "index":  27,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D",
+        "label":  "Core 1 T1 Tần suất hiệu quả",
+        "value":  "74.7 MHz",
+        "value_raw":  "74.7"
+    },
+    {
+        "index":  28,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D",
+        "label":  "Core 2 T0 Tần suất hiệu quả",
+        "value":  "136.9 MHz",
+        "value_raw":  "136.9"
+    },
+    {
+        "index":  29,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D",
+        "label":  "Core 2 T1 Tần suất hiệu quả",
+        "value":  "113.0 MHz",
+        "value_raw":  "113.0"
+    },
+    {
+        "index":  30,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D",
+        "label":  "Core 3 T0 Tần suất hiệu quả",
+        "value":  "84.7 MHz",
+        "value_raw":  "84.7"
+    },
+    {
+        "index":  31,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D",
+        "label":  "Core 3 T1 Tần suất hiệu quả",
+        "value":  "49.9 MHz",
+        "value_raw":  "49.9"
+    },
+    {
+        "index":  32,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D",
+        "label":  "Core 4 T0 Tần suất hiệu quả",
+        "value":  "158.2 MHz",
+        "value_raw":  "158.2"
+    },
+    {
+        "index":  33,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D",
+        "label":  "Core 4 T1 Tần suất hiệu quả",
+        "value":  "154.3 MHz",
+        "value_raw":  "154.3"
+    },
+    {
+        "index":  34,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D",
+        "label":  "Core 5 T0 Tần suất hiệu quả",
+        "value":  "53.6 MHz",
+        "value_raw":  "53.6"
+    },
+    {
+        "index":  35,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D",
+        "label":  "Core 5 T1 Tần suất hiệu quả",
+        "value":  "61.0 MHz",
+        "value_raw":  "61.0"
+    },
+    {
+        "index":  36,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D",
+        "label":  "Core 6 T0 Tần suất hiệu quả",
+        "value":  "57.6 MHz",
+        "value_raw":  "57.6"
+    },
+    {
+        "index":  37,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D",
+        "label":  "Core 6 T1 Tần suất hiệu quả",
+        "value":  "57.9 MHz",
+        "value_raw":  "57.9"
+    },
+    {
+        "index":  38,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D",
+        "label":  "Core 7 T0 Tần suất hiệu quả",
+        "value":  "77.0 MHz",
+        "value_raw":  "77.0"
+    },
+    {
+        "index":  39,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D",
+        "label":  "Core 7 T1 Tần suất hiệu quả",
+        "value":  "70.0 MHz",
+        "value_raw":  "70.0"
+    },
+    {
+        "index":  40,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D",
+        "label":  "Core 8 T0 Tần suất hiệu quả",
+        "value":  "610.2 MHz",
+        "value_raw":  "610.2"
+    },
+    {
+        "index":  41,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D",
+        "label":  "Core 8 T1 Tần suất hiệu quả",
+        "value":  "391.4 MHz",
+        "value_raw":  "391.4"
+    },
+    {
+        "index":  42,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D",
+        "label":  "Core 9 T0 Tần suất hiệu quả",
+        "value":  "866.1 MHz",
+        "value_raw":  "866.1"
+    },
+    {
+        "index":  43,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D",
+        "label":  "Core 9 T1 Tần suất hiệu quả",
+        "value":  "530.7 MHz",
+        "value_raw":  "530.7"
+    },
+    {
+        "index":  44,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D",
+        "label":  "Core 10 T0 Tần suất hiệu quả",
+        "value":  "447.3 MHz",
+        "value_raw":  "447.3"
+    },
+    {
+        "index":  45,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D",
+        "label":  "Core 10 T1 Tần suất hiệu quả",
+        "value":  "265.6 MHz",
+        "value_raw":  "265.6"
+    },
+    {
+        "index":  46,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D",
+        "label":  "Core 11 T0 Tần suất hiệu quả",
+        "value":  "2,159.7 MHz",
+        "value_raw":  "2159.7"
+    },
+    {
+        "index":  47,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D",
+        "label":  "Core 11 T1 Tần suất hiệu quả",
+        "value":  "1,131.1 MHz",
+        "value_raw":  "1131.1"
+    },
+    {
+        "index":  48,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D",
+        "label":  "Core 12 T0 Tần suất hiệu quả",
+        "value":  "1,317.5 MHz",
+        "value_raw":  "1317.5"
+    },
+    {
+        "index":  49,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D",
+        "label":  "Core 12 T1 Tần suất hiệu quả",
+        "value":  "772.5 MHz",
+        "value_raw":  "772.5"
+    },
+    {
+        "index":  50,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D",
+        "label":  "Core 13 T0 Tần suất hiệu quả",
+        "value":  "1,835.9 MHz",
+        "value_raw":  "1835.9"
+    },
+    {
+        "index":  51,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D",
+        "label":  "Core 13 T1 Tần suất hiệu quả",
+        "value":  "1,141.8 MHz",
+        "value_raw":  "1141.8"
+    },
+    {
+        "index":  52,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D",
+        "label":  "Core 14 T0 Tần suất hiệu quả",
+        "value":  "234.9 MHz",
+        "value_raw":  "234.9"
+    },
+    {
+        "index":  53,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D",
+        "label":  "Core 14 T1 Tần suất hiệu quả",
+        "value":  "185.9 MHz",
+        "value_raw":  "185.9"
+    },
+    {
+        "index":  54,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D",
+        "label":  "Core 15 T0 Tần suất hiệu quả",
+        "value":  "331.3 MHz",
+        "value_raw":  "331.3"
+    },
+    {
+        "index":  55,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D",
+        "label":  "Core 15 T1 Tần suất hiệu quả",
+        "value":  "240.8 MHz",
+        "value_raw":  "240.8"
+    },
+    {
+        "index":  56,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D",
+        "label":  "Đồng hồ hiệu quả trung bình",
+        "value":  "454.0 MHz",
+        "value_raw":  "454.0"
+    },
+    {
+        "index":  57,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D",
+        "label":  "Tổng mức sử dụng CPU",
+        "value":  "7.4 %",
+        "value_raw":  "7.4"
+    },
+    {
+        "index":  58,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D",
+        "label":  "Tổng mức sử dụng CPU",
+        "value":  "9.9 %",
+        "value_raw":  "9.9"
+    },
+    {
+        "index":  59,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D",
+        "label":  "Core VIDs",
+        "value":  "1.277 V",
+        "value_raw":  "1.277"
+    },
+    {
+        "index":  60,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D",
+        "label":  "Đồng hồ lõi",
+        "value":  "4,830.0 MHz",
+        "value_raw":  "4830.0"
+    },
+    {
+        "index":  61,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D",
+        "label":  "Đồng hồ hiệu quả cốt lõi",
+        "value":  "454.0 MHz",
+        "value_raw":  "454.0"
+    },
+    {
+        "index":  62,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D",
+        "label":  "Sử dụng cốt lõi",
+        "value":  "7.4 %",
+        "value_raw":  "7.4"
+    },
+    {
+        "index":  63,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D",
+        "label":  "Sử dụng cốt lõi",
+        "value":  "9.9 %",
+        "value_raw":  "9.9"
+    },
+    {
+        "index":  64,
+        "sensor":  "Thời gian bộ nhớ",
+        "label":  "Đồng hồ ghi nhớ",
+        "value":  "3,000.0 MHz",
+        "value_raw":  "3000.0"
+    },
+    {
+        "index":  65,
+        "sensor":  "Thời gian bộ nhớ",
+        "label":  "Hệ số nhân xung nhịp bộ nhớ",
+        "value":  "30.00 x",
+        "value_raw":  "30.00"
+    },
+    {
+        "index":  66,
+        "sensor":  "Thời gian bộ nhớ",
+        "label":  "Tcas",
+        "value":  "28 T",
+        "value_raw":  "28"
+    },
+    {
+        "index":  67,
+        "sensor":  "Thời gian bộ nhớ",
+        "label":  "Trcd",
+        "value":  "36 T",
+        "value_raw":  "36"
+    },
+    {
+        "index":  68,
+        "sensor":  "Thời gian bộ nhớ",
+        "label":  "Trp",
+        "value":  "36 T",
+        "value_raw":  "36"
+    },
+    {
+        "index":  69,
+        "sensor":  "Thời gian bộ nhớ",
+        "label":  "Tras",
+        "value":  "48 T",
+        "value_raw":  "48"
+    },
+    {
+        "index":  70,
+        "sensor":  "Thời gian bộ nhớ",
+        "label":  "Trc",
+        "value":  "84 T",
+        "value_raw":  "84"
+    },
+    {
+        "index":  71,
+        "sensor":  "Thời gian bộ nhớ",
+        "label":  "Trfc",
+        "value":  "480 T",
+        "value_raw":  "480"
+    },
+    {
+        "index":  72,
+        "sensor":  "Thời gian bộ nhớ",
+        "label":  "Command Rate",
+        "value":  "1 T",
+        "value_raw":  "1"
+    },
+    {
+        "index":  73,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D: Enhanced",
+        "label":  "CPU (Tctl/Tdie)",
+        "value":  "55.4 °C",
+        "value_raw":  "55.4"
+    },
+    {
+        "index":  74,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D: Enhanced",
+        "label":  "Vỏ CPU (trung bình)",
+        "value":  "48.2 °C",
+        "value_raw":  "48.2"
+    },
+    {
+        "index":  75,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D: Enhanced",
+        "label":  "CPU CCD1 (Tdie)",
+        "value":  "39.4 °C",
+        "value_raw":  "39.4"
+    },
+    {
+        "index":  76,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D: Enhanced",
+        "label":  "CPU CCD2 (Tdie)",
+        "value":  "48.6 °C",
+        "value_raw":  "48.6"
+    },
+    {
+        "index":  77,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D: Enhanced",
+        "label":  "Core0 (CCD1)",
+        "value":  "35.2 °C",
+        "value_raw":  "35.2"
+    },
+    {
+        "index":  78,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D: Enhanced",
+        "label":  "Core1 (CCD1)",
+        "value":  "33.7 °C",
+        "value_raw":  "33.7"
+    },
+    {
+        "index":  79,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D: Enhanced",
+        "label":  "Core2 (CCD1)",
+        "value":  "34.4 °C",
+        "value_raw":  "34.4"
+    },
+    {
+        "index":  80,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D: Enhanced",
+        "label":  "Core3 (CCD1)",
+        "value":  "33.5 °C",
+        "value_raw":  "33.5"
+    },
+    {
+        "index":  81,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D: Enhanced",
+        "label":  "Core4 (CCD1)",
+        "value":  "34.2 °C",
+        "value_raw":  "34.2"
+    },
+    {
+        "index":  82,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D: Enhanced",
+        "label":  "Core5 (CCD1)",
+        "value":  "33.1 °C",
+        "value_raw":  "33.1"
+    },
+    {
+        "index":  83,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D: Enhanced",
+        "label":  "Core6 (CCD1)",
+        "value":  "33.6 °C",
+        "value_raw":  "33.6"
+    },
+    {
+        "index":  84,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D: Enhanced",
+        "label":  "Core7 (CCD1)",
+        "value":  "32.8 °C",
+        "value_raw":  "32.8"
+    },
+    {
+        "index":  85,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D: Enhanced",
+        "label":  "Core8 (CCD2)",
+        "value":  "37.3 °C",
+        "value_raw":  "37.3"
+    },
+    {
+        "index":  86,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D: Enhanced",
+        "label":  "Core9 (CCD2)",
+        "value":  "38.8 °C",
+        "value_raw":  "38.8"
+    },
+    {
+        "index":  87,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D: Enhanced",
+        "label":  "Core10 (CCD2)",
+        "value":  "37.3 °C",
+        "value_raw":  "37.3"
+    },
+    {
+        "index":  88,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D: Enhanced",
+        "label":  "Core11 (CCD2)",
+        "value":  "44.0 °C",
+        "value_raw":  "44.0"
+    },
+    {
+        "index":  89,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D: Enhanced",
+        "label":  "Core12 (CCD2)",
+        "value":  "40.4 °C",
+        "value_raw":  "40.4"
+    },
+    {
+        "index":  90,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D: Enhanced",
+        "label":  "Core13 (CCD2)",
+        "value":  "42.8 °C",
+        "value_raw":  "42.8"
+    },
+    {
+        "index":  91,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D: Enhanced",
+        "label":  "Core14 (CCD2)",
+        "value":  "35.8 °C",
+        "value_raw":  "35.8"
+    },
+    {
+        "index":  92,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D: Enhanced",
+        "label":  "Core15 (CCD2)",
+        "value":  "36.0 °C",
+        "value_raw":  "36.0"
+    },
+    {
+        "index":  93,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D: Enhanced",
+        "label":  "L3 Cache (CCD1)",
+        "value":  "35.0 °C",
+        "value_raw":  "35.0"
+    },
+    {
+        "index":  94,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D: Enhanced",
+        "label":  "L3 Cache (CCD2)",
+        "value":  "36.3 °C",
+        "value_raw":  "36.3"
+    },
+    {
+        "index":  95,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D: Enhanced",
+        "label":  "CPU IOD Hotspot",
+        "value":  "44.5 °C",
+        "value_raw":  "44.5"
+    },
+    {
+        "index":  96,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D: Enhanced",
+        "label":  "CPU IOD trung bình",
+        "value":  "39.2 °C",
+        "value_raw":  "39.2"
+    },
+    {
+        "index":  97,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D: Enhanced",
+        "label":  "CPU TDC",
+        "value":  "26.248 A",
+        "value_raw":  "26.248"
+    },
+    {
+        "index":  98,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D: Enhanced",
+        "label":  "CPU EDC",
+        "value":  "111.500 A",
+        "value_raw":  "111.500"
+    },
+    {
+        "index":  99,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D: Enhanced",
+        "label":  "Dòng điện MISC (SVI3 TFN)",
+        "value":  "9.490 A",
+        "value_raw":  "9.490"
+    },
+    {
+        "index":  100,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D: Enhanced",
+        "label":  "Mức tiêu thụ toàn bộ nguồn của CPU",
+        "value":  "68.805 W",
+        "value_raw":  "68.805"
+    },
+    {
+        "index":  101,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D: Enhanced",
+        "label":  "Core 0 Sự tiêu thụ năng lượng",
+        "value":  "1.214 W",
+        "value_raw":  "1.214"
+    },
+    {
+        "index":  102,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D: Enhanced",
+        "label":  "Core 1 Sự tiêu thụ năng lượng",
+        "value":  "0.514 W",
+        "value_raw":  "0.514"
+    },
+    {
+        "index":  103,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D: Enhanced",
+        "label":  "Core 2 Sự tiêu thụ năng lượng",
+        "value":  "0.589 W",
+        "value_raw":  "0.589"
+    },
+    {
+        "index":  104,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D: Enhanced",
+        "label":  "Core 3 Sự tiêu thụ năng lượng",
+        "value":  "0.357 W",
+        "value_raw":  "0.357"
+    },
+    {
+        "index":  105,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D: Enhanced",
+        "label":  "Core 4 Sự tiêu thụ năng lượng",
+        "value":  "0.677 W",
+        "value_raw":  "0.677"
+    },
+    {
+        "index":  106,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D: Enhanced",
+        "label":  "Core 5 Sự tiêu thụ năng lượng",
+        "value":  "0.321 W",
+        "value_raw":  "0.321"
+    },
+    {
+        "index":  107,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D: Enhanced",
+        "label":  "Core 6 Sự tiêu thụ năng lượng",
+        "value":  "0.293 W",
+        "value_raw":  "0.293"
+    },
+    {
+        "index":  108,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D: Enhanced",
+        "label":  "Core 7 Sự tiêu thụ năng lượng",
+        "value":  "0.334 W",
+        "value_raw":  "0.334"
+    },
+    {
+        "index":  109,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D: Enhanced",
+        "label":  "Core 8 Sự tiêu thụ năng lượng",
+        "value":  "2.186 W",
+        "value_raw":  "2.186"
+    },
+    {
+        "index":  110,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D: Enhanced",
+        "label":  "Core 9 Sự tiêu thụ năng lượng",
+        "value":  "2.663 W",
+        "value_raw":  "2.663"
+    },
+    {
+        "index":  111,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D: Enhanced",
+        "label":  "Core 10 Sự tiêu thụ năng lượng",
+        "value":  "1.743 W",
+        "value_raw":  "1.743"
+    },
+    {
+        "index":  112,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D: Enhanced",
+        "label":  "Core 11 Sự tiêu thụ năng lượng",
+        "value":  "5.331 W",
+        "value_raw":  "5.331"
+    },
+    {
+        "index":  113,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D: Enhanced",
+        "label":  "Core 12 Sự tiêu thụ năng lượng",
+        "value":  "3.849 W",
+        "value_raw":  "3.849"
+    },
+    {
+        "index":  114,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D: Enhanced",
+        "label":  "Core 13 Sự tiêu thụ năng lượng",
+        "value":  "5.034 W",
+        "value_raw":  "5.034"
+    },
+    {
+        "index":  115,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D: Enhanced",
+        "label":  "Core 14 Sự tiêu thụ năng lượng",
+        "value":  "1.303 W",
+        "value_raw":  "1.303"
+    },
+    {
+        "index":  116,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D: Enhanced",
+        "label":  "Core 15 Sự tiêu thụ năng lượng",
+        "value":  "1.727 W",
+        "value_raw":  "1.727"
+    },
+    {
+        "index":  117,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D: Enhanced",
+        "label":  "CPU Mức tiêu thụ năng lượng lõi (SVI3 TFN)",
+        "value":  "33.620 W",
+        "value_raw":  "33.620"
+    },
+    {
+        "index":  118,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D: Enhanced",
+        "label":  "CPU SoC Tiêu thụ điện năng (SVI3 TFN)",
+        "value":  "18.214 W",
+        "value_raw":  "18.214"
+    },
+    {
+        "index":  119,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D: Enhanced",
+        "label":  "Core+SoC+MISC Sự tiêu thụ năng lượng (SVI3 TFN)",
+        "value":  "62.273 W",
+        "value_raw":  "62.273"
+    },
+    {
+        "index":  120,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D: Enhanced",
+        "label":  "CPU PPT",
+        "value":  "68.768 W",
+        "value_raw":  "68.768"
+    },
+    {
+        "index":  121,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D: Enhanced",
+        "label":  "Infinity Fabric Đồng (FCLK)",
+        "value":  "2,000.0 MHz",
+        "value_raw":  "2000.0"
+    },
+    {
+        "index":  122,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D: Enhanced",
+        "label":  "Đồng hồ bộ điều khiển bộ nhớ (UCLK)",
+        "value":  "3,000.0 MHz",
+        "value_raw":  "3000.0"
+    },
+    {
+        "index":  123,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D: Enhanced",
+        "label":  "L3 Cache (CCD1)",
+        "value":  "4,953.3 MHz",
+        "value_raw":  "4953.3"
+    },
+    {
+        "index":  124,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D: Enhanced",
+        "label":  "L3 Cache (CCD2)",
+        "value":  "5,547.0 MHz",
+        "value_raw":  "5547.0"
+    },
+    {
+        "index":  125,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D: Enhanced",
+        "label":  "Giới hạn tần suất - Toàn cầu",
+        "value":  "5,729.1 MHz",
+        "value_raw":  "5729.1"
+    },
+    {
+        "index":  126,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D: Enhanced",
+        "label":  "CPU PPT Limit",
+        "value":  "34.4 %",
+        "value_raw":  "34.4"
+    },
+    {
+        "index":  127,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D: Enhanced",
+        "label":  "Giới hạn TDC của CPU",
+        "value":  "13.7 %",
+        "value_raw":  "13.7"
+    },
+    {
+        "index":  128,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D: Enhanced",
+        "label":  "Giới hạn EDC của CPU",
+        "value":  "41.3 %",
+        "value_raw":  "41.3"
+    },
+    {
+        "index":  129,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D: Enhanced",
+        "label":  "CPU PPT FAST Limit",
+        "value":  "34.4 %",
+        "value_raw":  "34.4"
+    },
+    {
+        "index":  130,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D: Enhanced",
+        "label":  "Thermal Limit",
+        "value":  "50.8 %",
+        "value_raw":  "50.8"
+    },
+    {
+        "index":  131,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D: Enhanced",
+        "label":  "Băng thông đọc DRAM",
+        "value":  "1.906 GB/s",
+        "value_raw":  "1.906"
+    },
+    {
+        "index":  132,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D: Enhanced",
+        "label":  "Băng thông ghi DRAM",
+        "value":  "0.511 GB/s",
+        "value_raw":  "0.511"
+    },
+    {
+        "index":  133,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D: Enhanced",
+        "label":  "Số lượng lõi hoạt động trung bình",
+        "value":  "2.5 ",
+        "value_raw":  "2.5"
+    },
+    {
+        "index":  134,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D: Enhanced",
+        "label":  "Nhiệt độ lõi",
+        "value":  "36.4 °C",
+        "value_raw":  "36.4"
+    },
+    {
+        "index":  135,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D: Enhanced",
+        "label":  "Nhiệt độ L3",
+        "value":  "35.6 °C",
+        "value_raw":  "35.6"
+    },
+    {
+        "index":  136,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D: Enhanced",
+        "label":  "Mức tiêu thụ điện năng",
+        "value":  "1.758 W",
+        "value_raw":  "1.758"
+    },
+    {
+        "index":  137,
+        "sensor":  "CPU [#0]: AMD Ryzen 9 9950X3D: Enhanced",
+        "label":  "L3 Đồng",
+        "value":  "5,250.1 MHz",
+        "value_raw":  "5250.1"
+    },
+    {
+        "index":  138,
+        "sensor":  "ASUS ROG CROSSHAIR X870E GLACIAL (Nuvoton NCT6701D)",
+        "label":  "Bo mạch chủ",
+        "value":  "39 °C",
+        "value_raw":  "39"
+    },
+    {
+        "index":  139,
+        "sensor":  "ASUS ROG CROSSHAIR X870E GLACIAL (Nuvoton NCT6701D)",
+        "label":  "Toàn bộ CPU",
+        "value":  "50 °C",
+        "value_raw":  "50"
+    },
+    {
+        "index":  140,
+        "sensor":  "ASUS ROG CROSSHAIR X870E GLACIAL (Nuvoton NCT6701D)",
+        "label":  "CPU",
+        "value":  "40 °C",
+        "value_raw":  "40"
+    },
+    {
+        "index":  141,
+        "sensor":  "ASUS ROG CROSSHAIR X870E GLACIAL (Nuvoton NCT6701D)",
+        "label":  "Temp9",
+        "value":  "26 °C",
+        "value_raw":  "26"
+    },
+    {
+        "index":  142,
+        "sensor":  "ASUS ROG CROSSHAIR X870E GLACIAL (Nuvoton NCT6701D)",
+        "label":  "T_Sensor",
+        "value":  "32 °C",
+        "value_raw":  "32"
+    },
+    {
+        "index":  143,
+        "sensor":  "ASUS ROG CROSSHAIR X870E GLACIAL (Nuvoton NCT6701D)",
+        "label":  "Vcore",
+        "value":  "1.288 V",
+        "value_raw":  "1.288"
+    },
+    {
+        "index":  144,
+        "sensor":  "ASUS ROG CROSSHAIR X870E GLACIAL (Nuvoton NCT6701D)",
+        "label":  "+5V",
+        "value":  "4.960 V",
+        "value_raw":  "4.960"
+    },
+    {
+        "index":  145,
+        "sensor":  "ASUS ROG CROSSHAIR X870E GLACIAL (Nuvoton NCT6701D)",
+        "label":  "AVSB",
+        "value":  "3.392 V",
+        "value_raw":  "3.392"
+    },
+    {
+        "index":  146,
+        "sensor":  "ASUS ROG CROSSHAIR X870E GLACIAL (Nuvoton NCT6701D)",
+        "label":  "3VCC",
+        "value":  "3.344 V",
+        "value_raw":  "3.344"
+    },
+    {
+        "index":  147,
+        "sensor":  "ASUS ROG CROSSHAIR X870E GLACIAL (Nuvoton NCT6701D)",
+        "label":  "+12V",
+        "value":  "12.000 V",
+        "value_raw":  "12.000"
+    },
+    {
+        "index":  148,
+        "sensor":  "ASUS ROG CROSSHAIR X870E GLACIAL (Nuvoton NCT6701D)",
+        "label":  "VMISC",
+        "value":  "1.101 V",
+        "value_raw":  "1.101"
+    },
+    {
+        "index":  149,
+        "sensor":  "ASUS ROG CROSSHAIR X870E GLACIAL (Nuvoton NCT6701D)",
+        "label":  "CPU SOC",
+        "value":  "1.234 V",
+        "value_raw":  "1.234"
+    },
+    {
+        "index":  150,
+        "sensor":  "ASUS ROG CROSSHAIR X870E GLACIAL (Nuvoton NCT6701D)",
+        "label":  "3VSB",
+        "value":  "3.392 V",
+        "value_raw":  "3.392"
+    },
+    {
+        "index":  151,
+        "sensor":  "ASUS ROG CROSSHAIR X870E GLACIAL (Nuvoton NCT6701D)",
+        "label":  "VBAT",
+        "value":  "3.248 V",
+        "value_raw":  "3.248"
+    },
+    {
+        "index":  152,
+        "sensor":  "ASUS ROG CROSSHAIR X870E GLACIAL (Nuvoton NCT6701D)",
+        "label":  "VTT",
+        "value":  "3.344 V",
+        "value_raw":  "3.344"
+    },
+    {
+        "index":  153,
+        "sensor":  "ASUS ROG CROSSHAIR X870E GLACIAL (Nuvoton NCT6701D)",
+        "label":  "Chipset0 VDD",
+        "value":  "1.072 V",
+        "value_raw":  "1.072"
+    },
+    {
+        "index":  154,
+        "sensor":  "ASUS ROG CROSSHAIR X870E GLACIAL (Nuvoton NCT6701D)",
+        "label":  "Chipset1 VDD",
+        "value":  "1.056 V",
+        "value_raw":  "1.056"
+    },
+    {
+        "index":  155,
+        "sensor":  "ASUS ROG CROSSHAIR X870E GLACIAL (Nuvoton NCT6701D)",
+        "label":  "CHIPSET Standby",
+        "value":  "1.048 V",
+        "value_raw":  "1.048"
+    },
+    {
+        "index":  156,
+        "sensor":  "ASUS ROG CROSSHAIR X870E GLACIAL (Nuvoton NCT6701D)",
+        "label":  "CPU VDDIO / MC",
+        "value":  "1.394 V",
+        "value_raw":  "1.394"
+    },
+    {
+        "index":  157,
+        "sensor":  "ASUS ROG CROSSHAIR X870E GLACIAL (Nuvoton NCT6701D)",
+        "label":  "1,8V PLL",
+        "value":  "1.814 V",
+        "value_raw":  "1.814"
+    },
+    {
+        "index":  158,
+        "sensor":  "ASUS ROG CROSSHAIR X870E GLACIAL (Nuvoton NCT6701D)",
+        "label":  "VIN9",
+        "value":  "0.760 V",
+        "value_raw":  "0.760"
+    },
+    {
+        "index":  159,
+        "sensor":  "ASUS ROG CROSSHAIR X870E GLACIAL (Nuvoton NCT6701D)",
+        "label":  "VHIF",
+        "value":  "3.344 V",
+        "value_raw":  "3.344"
+    },
+    {
+        "index":  160,
+        "sensor":  "ASUS ROG CROSSHAIR X870E GLACIAL (Nuvoton NCT6701D)",
+        "label":  "VIN10",
+        "value":  "0.896 V",
+        "value_raw":  "0.896"
+    },
+    {
+        "index":  161,
+        "sensor":  "ASUS ROG CROSSHAIR X870E GLACIAL (Nuvoton NCT6701D)",
+        "label":  "VIN11",
+        "value":  "0.056 V",
+        "value_raw":  "0.056"
+    },
+    {
+        "index":  162,
+        "sensor":  "ASUS ROG CROSSHAIR X870E GLACIAL (Nuvoton NCT6701D)",
+        "label":  "VIN12",
+        "value":  "0.056 V",
+        "value_raw":  "0.056"
+    },
+    {
+        "index":  163,
+        "sensor":  "ASUS ROG CROSSHAIR X870E GLACIAL (Nuvoton NCT6701D)",
+        "label":  "VIN13",
+        "value":  "0.056 V",
+        "value_raw":  "0.056"
+    },
+    {
+        "index":  164,
+        "sensor":  "ASUS ROG CROSSHAIR X870E GLACIAL (Nuvoton NCT6701D)",
+        "label":  "VIN14",
+        "value":  "0.048 V",
+        "value_raw":  "0.048"
+    },
+    {
+        "index":  165,
+        "sensor":  "ASUS ROG CROSSHAIR X870E GLACIAL (Nuvoton NCT6701D)",
+        "label":  "Khung xe1",
+        "value":  "1,343 RPM",
+        "value_raw":  "1343"
+    },
+    {
+        "index":  166,
+        "sensor":  "ASUS ROG CROSSHAIR X870E GLACIAL (Nuvoton NCT6701D)",
+        "label":  "CPU",
+        "value":  "1,074 RPM",
+        "value_raw":  "1074"
+    },
+    {
+        "index":  167,
+        "sensor":  "ASUS ROG CROSSHAIR X870E GLACIAL (Nuvoton NCT6701D)",
+        "label":  "Khung xe2",
+        "value":  "1,360 RPM",
+        "value_raw":  "1360"
+    },
+    {
+        "index":  168,
+        "sensor":  "ASUS ROG CROSSHAIR X870E GLACIAL (Nuvoton NCT6701D)",
+        "label":  "Khung xe3/XF",
+        "value":  "942 RPM",
+        "value_raw":  "942"
+    },
+    {
+        "index":  169,
+        "sensor":  "ASUS ROG CROSSHAIR X870E GLACIAL (Nuvoton NCT6701D)",
+        "label":  "W_PUMP+",
+        "value":  "3,629 RPM",
+        "value_raw":  "3629"
+    },
+    {
+        "index":  170,
+        "sensor":  "ASUS ROG CROSSHAIR X870E GLACIAL (AMD Chipset)",
+        "label":  "Chipset 2 (xHCI)",
+        "value":  "61.0 °C",
+        "value_raw":  "61.0"
+    },
+    {
+        "index":  171,
+        "sensor":  null,
+        "label":  null,
+        "value":  null,
+        "value_raw":  null
+    },
+    {
+        "index":  172,
+        "sensor":  "ASUS EC: ASUS ",
+        "label":  "VRM",
+        "value":  "49 °C",
+        "value_raw":  "49"
+    },
+    {
+        "index":  173,
+        "sensor":  "ASUS EC: ASUS ",
+        "label":  "VRM SOC Nhiệt độ",
+        "value":  "50 °C",
+        "value_raw":  "50"
+    },
+    {
+        "index":  174,
+        "sensor":  "ASUS EC: ASUS ",
+        "label":  "Accumulated CPU Nhiệt độ",
+        "value":  "245,616,236 °C",
+        "value_raw":  "245616236"
+    },
+    {
+        "index":  175,
+        "sensor":  "ASUS EC: ASUS ",
+        "label":  "VRM Vcore Vôn (VOUT)",
+        "value":  "1.332 V",
+        "value_raw":  "1.332"
+    },
+    {
+        "index":  176,
+        "sensor":  "ASUS EC: ASUS ",
+        "label":  "VRM SOC Vôn (VOUT)",
+        "value":  "1.226 V",
+        "value_raw":  "1.226"
+    },
+    {
+        "index":  177,
+        "sensor":  "ASUS EC: ASUS ",
+        "label":  "Accumulated CPU Vôn",
+        "value":  "7,050,263 V",
+        "value_raw":  "7050263"
+    },
+    {
+        "index":  178,
+        "sensor":  "ASUS EC: ASUS ",
+        "label":  "CPU_OPT",
+        "value":  "32,512 RPM",
+        "value_raw":  "32512"
+    },
+    {
+        "index":  179,
+        "sensor":  "ASUS EC: ASUS ",
+        "label":  "VRM Vcore Dòng điện (IOUT)",
+        "value":  "74 A",
+        "value_raw":  "74"
+    },
+    {
+        "index":  180,
+        "sensor":  "ASUS EC: ASUS ",
+        "label":  "VRM SOC Dòng điện (IOUT)",
+        "value":  "16 A",
+        "value_raw":  "16"
+    },
+    {
+        "index":  181,
+        "sensor":  "ASUS EC: ASUS ",
+        "label":  "Accumulated CPU Dòng điện",
+        "value":  "229,296,606 A",
+        "value_raw":  "229296606"
+    },
+    {
+        "index":  182,
+        "sensor":  "ASUS EC: ASUS ",
+        "label":  "VRM Vcore Sự tiêu thụ năng lượng (POUT)",
+        "value":  "79 W",
+        "value_raw":  "79"
+    },
+    {
+        "index":  183,
+        "sensor":  "ASUS EC: ASUS ",
+        "label":  "VRM SOC Sự tiêu thụ năng lượng (POUT)",
+        "value":  "20 W",
+        "value_raw":  "20"
+    },
+    {
+        "index":  184,
+        "sensor":  "ASUS EC: ASUS ",
+        "label":  "Accumulated CPU Sự tiêu thụ năng lượng",
+        "value":  "287,694,585 W",
+        "value_raw":  "287694585"
+    },
+    {
+        "index":  185,
+        "sensor":  "ASUS EC: ASUS ",
+        "label":  "CPU Uptime",
+        "value":  "1,560.9 h",
+        "value_raw":  "1560.9"
+    },
+    {
+        "index":  186,
+        "sensor":  "ASUS EC: ASUS ",
+        "label":  "Accumulated CPU Energy",
+        "value":  "79.9 kWh",
+        "value_raw":  "79.9"
+    },
+    {
+        "index":  187,
+        "sensor":  "DDR5 DIMM [#1]: Colorful Technology CV16G6600D5VP34S (P0 CHANNEL A/DIMM 1)",
+        "label":  "SPD Hub Nhiệt độ",
+        "value":  "36.0 °C",
+        "value_raw":  "36.0"
+    },
+    {
+        "index":  188,
+        "sensor":  "DDR5 DIMM [#1]: Colorful Technology CV16G6600D5VP34S (P0 CHANNEL A/DIMM 1)",
+        "label":  "VDD (SWA) Vôn",
+        "value":  "1.395 V",
+        "value_raw":  "1.395"
+    },
+    {
+        "index":  189,
+        "sensor":  "DDR5 DIMM [#1]: Colorful Technology CV16G6600D5VP34S (P0 CHANNEL A/DIMM 1)",
+        "label":  "VDDQ (SWB) Vôn",
+        "value":  "1.395 V",
+        "value_raw":  "1.395"
+    },
+    {
+        "index":  190,
+        "sensor":  "DDR5 DIMM [#1]: Colorful Technology CV16G6600D5VP34S (P0 CHANNEL A/DIMM 1)",
+        "label":  "VPP (SWC) Vôn",
+        "value":  "1.815 V",
+        "value_raw":  "1.815"
+    },
+    {
+        "index":  191,
+        "sensor":  "DDR5 DIMM [#1]: Colorful Technology CV16G6600D5VP34S (P0 CHANNEL A/DIMM 1)",
+        "label":  "1,8V VOUT Vôn",
+        "value":  "1.800 V",
+        "value_raw":  "1.800"
+    },
+    {
+        "index":  192,
+        "sensor":  "DDR5 DIMM [#1]: Colorful Technology CV16G6600D5VP34S (P0 CHANNEL A/DIMM 1)",
+        "label":  "1,0V VOUT Vôn",
+        "value":  "1.005 V",
+        "value_raw":  "1.005"
+    },
+    {
+        "index":  193,
+        "sensor":  "DDR5 DIMM [#1]: Colorful Technology CV16G6600D5VP34S (P0 CHANNEL A/DIMM 1)",
+        "label":  "VIN Vôn",
+        "value":  "4.900 V",
+        "value_raw":  "4.900"
+    },
+    {
+        "index":  194,
+        "sensor":  "DDR5 DIMM [#1]: Colorful Technology CV16G6600D5VP34S (P0 CHANNEL A/DIMM 1)",
+        "label":  "Tổng công suất",
+        "value":  "1.250 W",
+        "value_raw":  "1.250"
+    },
+    {
+        "index":  195,
+        "sensor":  "DDR5 DIMM [#1]: Colorful Technology CV16G6600D5VP34S (P0 CHANNEL A/DIMM 1)",
+        "label":  "PMIC nhiệt độ cao",
+        "value":  "Không",
+        "value_raw":  "Không"
+    },
+    {
+        "index":  196,
+        "sensor":  "DDR5 DIMM [#1]: Colorful Technology CV16G6600D5VP34S (P0 CHANNEL A/DIMM 1)",
+        "label":  "PMIC Over Voltage",
+        "value":  "Không",
+        "value_raw":  "Không"
+    },
+    {
+        "index":  197,
+        "sensor":  "DDR5 DIMM [#1]: Colorful Technology CV16G6600D5VP34S (P0 CHANNEL A/DIMM 1)",
+        "label":  "PMIC Under Voltage",
+        "value":  "Không",
+        "value_raw":  "Không"
+    },
+    {
+        "index":  198,
+        "sensor":  "DDR5 DIMM [#3]: Colorful Technology CV16G6600D5VP34S (P0 CHANNEL A/DIMM 1)",
+        "label":  "SPD Hub Nhiệt độ",
+        "value":  "35.5 °C",
+        "value_raw":  "35.5"
+    },
+    {
+        "index":  199,
+        "sensor":  "DDR5 DIMM [#3]: Colorful Technology CV16G6600D5VP34S (P0 CHANNEL A/DIMM 1)",
+        "label":  "VDD (SWA) Vôn",
+        "value":  "1.395 V",
+        "value_raw":  "1.395"
+    },
+    {
+        "index":  200,
+        "sensor":  "DDR5 DIMM [#3]: Colorful Technology CV16G6600D5VP34S (P0 CHANNEL A/DIMM 1)",
+        "label":  "VDDQ (SWB) Vôn",
+        "value":  "1.395 V",
+        "value_raw":  "1.395"
+    },
+    {
+        "index":  201,
+        "sensor":  "DDR5 DIMM [#3]: Colorful Technology CV16G6600D5VP34S (P0 CHANNEL A/DIMM 1)",
+        "label":  "VPP (SWC) Vôn",
+        "value":  "1.815 V",
+        "value_raw":  "1.815"
+    },
+    {
+        "index":  202,
+        "sensor":  "DDR5 DIMM [#3]: Colorful Technology CV16G6600D5VP34S (P0 CHANNEL A/DIMM 1)",
+        "label":  "1,8V VOUT Vôn",
+        "value":  "1.800 V",
+        "value_raw":  "1.800"
+    },
+    {
+        "index":  203,
+        "sensor":  "DDR5 DIMM [#3]: Colorful Technology CV16G6600D5VP34S (P0 CHANNEL A/DIMM 1)",
+        "label":  "1,0V VOUT Vôn",
+        "value":  "1.005 V",
+        "value_raw":  "1.005"
+    },
+    {
+        "index":  204,
+        "sensor":  "DDR5 DIMM [#3]: Colorful Technology CV16G6600D5VP34S (P0 CHANNEL A/DIMM 1)",
+        "label":  "VIN Vôn",
+        "value":  "4.900 V",
+        "value_raw":  "4.900"
+    },
+    {
+        "index":  205,
+        "sensor":  "DDR5 DIMM [#3]: Colorful Technology CV16G6600D5VP34S (P0 CHANNEL A/DIMM 1)",
+        "label":  "Tổng công suất",
+        "value":  "1.375 W",
+        "value_raw":  "1.375"
+    },
+    {
+        "index":  206,
+        "sensor":  "DDR5 DIMM [#3]: Colorful Technology CV16G6600D5VP34S (P0 CHANNEL A/DIMM 1)",
+        "label":  "PMIC nhiệt độ cao",
+        "value":  "Không",
+        "value_raw":  "Không"
+    },
+    {
+        "index":  207,
+        "sensor":  "DDR5 DIMM [#3]: Colorful Technology CV16G6600D5VP34S (P0 CHANNEL A/DIMM 1)",
+        "label":  "PMIC Over Voltage",
+        "value":  "Không",
+        "value_raw":  "Không"
+    },
+    {
+        "index":  208,
+        "sensor":  "DDR5 DIMM [#3]: Colorful Technology CV16G6600D5VP34S (P0 CHANNEL A/DIMM 1)",
+        "label":  "PMIC Under Voltage",
+        "value":  "Không",
+        "value_raw":  "Không"
+    },
+    {
+        "index":  209,
+        "sensor":  "S.M.A.R.T.: Samsung SSD 990 PRO 1TB (S73VNU0X904701B) [C:, E:]",
+        "label":  "Nhiệt độ đĩa",
+        "value":  "40 °C",
+        "value_raw":  "40"
+    },
+    {
+        "index":  210,
+        "sensor":  "S.M.A.R.T.: Samsung SSD 990 PRO 1TB (S73VNU0X904701B) [C:, E:]",
+        "label":  "Hỏng ổ đĩa",
+        "value":  "Không",
+        "value_raw":  "Không"
+    },
+    {
+        "index":  211,
+        "sensor":  "S.M.A.R.T.: Samsung SSD 990 PRO 1TB (S73VNU0X904701B) [C:, E:]",
+        "label":  "Cảnh báo đĩa",
+        "value":  "Không",
+        "value_raw":  "Không"
+    },
+    {
+        "index":  212,
+        "sensor":  "S.M.A.R.T.: Samsung SSD 990 PRO 1TB (S73VNU0X904701B) [C:, E:]",
+        "label":  "Tổng số lần ghi",
+        "value":  "43,017 GB",
+        "value_raw":  "43017"
+    },
+    {
+        "index":  213,
+        "sensor":  "S.M.A.R.T.: Samsung SSD 990 PRO 1TB (S73VNU0X904701B) [C:, E:]",
+        "label":  "Tổng số lần đọc",
+        "value":  "65,314 GB",
+        "value_raw":  "65314"
+    },
+    {
+        "index":  214,
+        "sensor":  "S.M.A.R.T.: SAMSUNG MZVL21T0HCLR-00B00 (S676NL0TC00771) [G:]",
+        "label":  "Nhiệt độ đĩa",
+        "value":  "37 °C",
+        "value_raw":  "37"
+    },
+    {
+        "index":  215,
+        "sensor":  "S.M.A.R.T.: SAMSUNG MZVL21T0HCLR-00B00 (S676NL0TC00771) [G:]",
+        "label":  "Nhiệt độ đĩa 2",
+        "value":  "37 °C",
+        "value_raw":  "37"
+    },
+    {
+        "index":  216,
+        "sensor":  "S.M.A.R.T.: SAMSUNG MZVL21T0HCLR-00B00 (S676NL0TC00771) [G:]",
+        "label":  "Nhiệt độ đĩa 3",
+        "value":  "42 °C",
+        "value_raw":  "42"
+    },
+    {
+        "index":  217,
+        "sensor":  "S.M.A.R.T.: SAMSUNG MZVL21T0HCLR-00B00 (S676NL0TC00771) [G:]",
+        "label":  "Đời sống còn lại của đĩa",
+        "value":  "98.0 %",
+        "value_raw":  "98.0"
+    },
+    {
+        "index":  218,
+        "sensor":  "S.M.A.R.T.: SAMSUNG MZVL21T0HCLR-00B00 (S676NL0TC00771) [G:]",
+        "label":  "Drive Available Spare",
+        "value":  "100.0 %",
+        "value_raw":  "100.0"
+    },
+    {
+        "index":  219,
+        "sensor":  "S.M.A.R.T.: SAMSUNG MZVL21T0HCLR-00B00 (S676NL0TC00771) [G:]",
+        "label":  "Hỏng ổ đĩa",
+        "value":  "Không",
+        "value_raw":  "Không"
+    },
+    {
+        "index":  220,
+        "sensor":  "S.M.A.R.T.: SAMSUNG MZVL21T0HCLR-00B00 (S676NL0TC00771) [G:]",
+        "label":  "Cảnh báo đĩa",
+        "value":  "Không",
+        "value_raw":  "Không"
+    },
+    {
+        "index":  221,
+        "sensor":  "S.M.A.R.T.: SAMSUNG MZVL21T0HCLR-00B00 (S676NL0TC00771) [G:]",
+        "label":  "Tổng số lần ghi",
+        "value":  "27,985 GB",
+        "value_raw":  "27985"
+    },
+    {
+        "index":  222,
+        "sensor":  "S.M.A.R.T.: SAMSUNG MZVL21T0HCLR-00B00 (S676NL0TC00771) [G:]",
+        "label":  "Tổng số lần đọc",
+        "value":  "59,390 GB",
+        "value_raw":  "59390"
+    },
+    {
+        "index":  223,
+        "sensor":  "S.M.A.R.T.: GIGABYTE GP-GM301TB-G (SN212008987489) [F:]",
+        "label":  "Nhiệt độ đĩa",
+        "value":  "38 °C",
+        "value_raw":  "38"
+    },
+    {
+        "index":  224,
+        "sensor":  "S.M.A.R.T.: GIGABYTE GP-GM301TB-G (SN212008987489) [F:]",
+        "label":  "Đời sống còn lại của đĩa",
+        "value":  "98.0 %",
+        "value_raw":  "98.0"
+    },
+    {
+        "index":  225,
+        "sensor":  "S.M.A.R.T.: GIGABYTE GP-GM301TB-G (SN212008987489) [F:]",
+        "label":  "Drive Available Spare",
+        "value":  "100.0 %",
+        "value_raw":  "100.0"
+    },
+    {
+        "index":  226,
+        "sensor":  "S.M.A.R.T.: GIGABYTE GP-GM301TB-G (SN212008987489) [F:]",
+        "label":  "Hỏng ổ đĩa",
+        "value":  "Không",
+        "value_raw":  "Không"
+    },
+    {
+        "index":  227,
+        "sensor":  "S.M.A.R.T.: GIGABYTE GP-GM301TB-G (SN212008987489) [F:]",
+        "label":  "Cảnh báo đĩa",
+        "value":  "Không",
+        "value_raw":  "Không"
+    },
+    {
+        "index":  228,
+        "sensor":  "S.M.A.R.T.: GIGABYTE GP-GM301TB-G (SN212008987489) [F:]",
+        "label":  "Tổng số lần ghi",
+        "value":  "36,250 GB",
+        "value_raw":  "36250"
+    },
+    {
+        "index":  229,
+        "sensor":  "S.M.A.R.T.: GIGABYTE GP-GM301TB-G (SN212008987489) [F:]",
+        "label":  "Tổng số lần đọc",
+        "value":  "37,083 GB",
+        "value_raw":  "37083"
+    },
+    {
+        "index":  230,
+        "sensor":  "S.M.A.R.T.: Predator SSD GM7000 1TB (PSAG44420700719) [H:, I:]",
+        "label":  "Nhiệt độ đĩa 2",
+        "value":  "54 °C",
+        "value_raw":  "54"
+    },
+    {
+        "index":  231,
+        "sensor":  "S.M.A.R.T.: Predator SSD GM7000 1TB (PSAG44420700719) [H:, I:]",
+        "label":  "Đời sống còn lại của đĩa",
+        "value":  "99.0 %",
+        "value_raw":  "99.0"
+    },
+    {
+        "index":  232,
+        "sensor":  "S.M.A.R.T.: Predator SSD GM7000 1TB (PSAG44420700719) [H:, I:]",
+        "label":  "Drive Available Spare",
+        "value":  "100.0 %",
+        "value_raw":  "100.0"
+    },
+    {
+        "index":  233,
+        "sensor":  "S.M.A.R.T.: Predator SSD GM7000 1TB (PSAG44420700719) [H:, I:]",
+        "label":  "Hỏng ổ đĩa",
+        "value":  "Không",
+        "value_raw":  "Không"
+    },
+    {
+        "index":  234,
+        "sensor":  "S.M.A.R.T.: Predator SSD GM7000 1TB (PSAG44420700719) [H:, I:]",
+        "label":  "Cảnh báo đĩa",
+        "value":  "Không",
+        "value_raw":  "Không"
+    },
+    {
+        "index":  235,
+        "sensor":  "S.M.A.R.T.: Predator SSD GM7000 1TB (PSAG44420700719) [H:, I:]",
+        "label":  "Tổng số lần ghi",
+        "value":  "11,444 GB",
+        "value_raw":  "11444"
+    },
+    {
+        "index":  236,
+        "sensor":  "S.M.A.R.T.: Predator SSD GM7000 1TB (PSAG44420700719) [H:, I:]",
+        "label":  "Tổng số lần đọc",
+        "value":  "13,545 GB",
+        "value_raw":  "13545"
+    },
+    {
+        "index":  237,
+        "sensor":  null,
+        "label":  null,
+        "value":  null,
+        "value_raw":  null
+    },
+    {
+        "index":  238,
+        "sensor":  null,
+        "label":  null,
+        "value":  null,
+        "value_raw":  null
+    },
+    {
+        "index":  239,
+        "sensor":  null,
+        "label":  null,
+        "value":  null,
+        "value_raw":  null
+    },
+    {
+        "index":  240,
+        "sensor":  null,
+        "label":  null,
+        "value":  null,
+        "value_raw":  null
+    },
+    {
+        "index":  241,
+        "sensor":  null,
+        "label":  null,
+        "value":  null,
+        "value_raw":  null
+    },
+    {
+        "index":  242,
+        "sensor":  null,
+        "label":  null,
+        "value":  null,
+        "value_raw":  null
+    },
+    {
+        "index":  243,
+        "sensor":  null,
+        "label":  null,
+        "value":  null,
+        "value_raw":  null
+    },
+    {
+        "index":  244,
+        "sensor":  null,
+        "label":  null,
+        "value":  null,
+        "value_raw":  null
+    },
+    {
+        "index":  245,
+        "sensor":  null,
+        "label":  null,
+        "value":  null,
+        "value_raw":  null
+    },
+    {
+        "index":  246,
+        "sensor":  "Drive: Samsung SSD 990 PRO 1TB (S73VNU0X904701B) [C:, E:]",
+        "label":  "Hoạt động của Đọc",
+        "value":  "4.3 %",
+        "value_raw":  "4.3"
+    },
+    {
+        "index":  247,
+        "sensor":  "Drive: Samsung SSD 990 PRO 1TB (S73VNU0X904701B) [C:, E:]",
+        "label":  "Hoạt động của Viết",
+        "value":  "0.2 %",
+        "value_raw":  "0.2"
+    },
+    {
+        "index":  248,
+        "sensor":  "Drive: Samsung SSD 990 PRO 1TB (S73VNU0X904701B) [C:, E:]",
+        "label":  "Tổng số hoạt động",
+        "value":  "4.5 %",
+        "value_raw":  "4.5"
+    },
+    {
+        "index":  249,
+        "sensor":  "Drive: Samsung SSD 990 PRO 1TB (S73VNU0X904701B) [C:, E:]",
+        "label":  "Tỷ lệ đọc",
+        "value":  "5.430 MB/s",
+        "value_raw":  "5.430"
+    },
+    {
+        "index":  250,
+        "sensor":  "Drive: Samsung SSD 990 PRO 1TB (S73VNU0X904701B) [C:, E:]",
+        "label":  "Tỷ lệ viết",
+        "value":  "0.563 MB/s",
+        "value_raw":  "0.563"
+    },
+    {
+        "index":  251,
+        "sensor":  "Drive: Samsung SSD 990 PRO 1TB (S73VNU0X904701B) [C:, E:]",
+        "label":  "Đọc tổng cộng",
+        "value":  "32,186 MB",
+        "value_raw":  "32186"
+    },
+    {
+        "index":  252,
+        "sensor":  "Drive: Samsung SSD 990 PRO 1TB (S73VNU0X904701B) [C:, E:]",
+        "label":  "Viết tổng cộng",
+        "value":  "8,433 MB",
+        "value_raw":  "8433"
+    },
+    {
+        "index":  253,
+        "sensor":  "Drive: SAMSUNG MZVL21T0HCLR-00B00 (S676NL0TC00771) [G:]",
+        "label":  "Hoạt động của Đọc",
+        "value":  "0.0 %",
+        "value_raw":  "0.0"
+    },
+    {
+        "index":  254,
+        "sensor":  "Drive: SAMSUNG MZVL21T0HCLR-00B00 (S676NL0TC00771) [G:]",
+        "label":  "Hoạt động của Viết",
+        "value":  "0.0 %",
+        "value_raw":  "0.0"
+    },
+    {
+        "index":  255,
+        "sensor":  "Drive: SAMSUNG MZVL21T0HCLR-00B00 (S676NL0TC00771) [G:]",
+        "label":  "Tổng số hoạt động",
+        "value":  "0.0 %",
+        "value_raw":  "0.0"
+    },
+    {
+        "index":  256,
+        "sensor":  "Drive: SAMSUNG MZVL21T0HCLR-00B00 (S676NL0TC00771) [G:]",
+        "label":  "Tỷ lệ đọc",
+        "value":  "0.000 MB/s",
+        "value_raw":  "0.000"
+    },
+    {
+        "index":  257,
+        "sensor":  "Drive: SAMSUNG MZVL21T0HCLR-00B00 (S676NL0TC00771) [G:]",
+        "label":  "Tỷ lệ viết",
+        "value":  "0.000 MB/s",
+        "value_raw":  "0.000"
+    },
+    {
+        "index":  258,
+        "sensor":  "Drive: SAMSUNG MZVL21T0HCLR-00B00 (S676NL0TC00771) [G:]",
+        "label":  "Đọc tổng cộng",
+        "value":  "35 MB",
+        "value_raw":  "35"
+    },
+    {
+        "index":  259,
+        "sensor":  "Drive: SAMSUNG MZVL21T0HCLR-00B00 (S676NL0TC00771) [G:]",
+        "label":  "Viết tổng cộng",
+        "value":  "1 MB",
+        "value_raw":  "1"
+    },
+    {
+        "index":  260,
+        "sensor":  "Drive: GIGABYTE GP-GM301TB-G (SN212008987489) [F:]",
+        "label":  "Hoạt động của Đọc",
+        "value":  "0.0 %",
+        "value_raw":  "0.0"
+    },
+    {
+        "index":  261,
+        "sensor":  "Drive: GIGABYTE GP-GM301TB-G (SN212008987489) [F:]",
+        "label":  "Hoạt động của Viết",
+        "value":  "0.0 %",
+        "value_raw":  "0.0"
+    },
+    {
+        "index":  262,
+        "sensor":  "Drive: GIGABYTE GP-GM301TB-G (SN212008987489) [F:]",
+        "label":  "Tổng số hoạt động",
+        "value":  "0.0 %",
+        "value_raw":  "0.0"
+    },
+    {
+        "index":  263,
+        "sensor":  "Drive: GIGABYTE GP-GM301TB-G (SN212008987489) [F:]",
+        "label":  "Tỷ lệ đọc",
+        "value":  "0.000 MB/s",
+        "value_raw":  "0.000"
+    },
+    {
+        "index":  264,
+        "sensor":  "Drive: GIGABYTE GP-GM301TB-G (SN212008987489) [F:]",
+        "label":  "Tỷ lệ viết",
+        "value":  "0.000 MB/s",
+        "value_raw":  "0.000"
+    },
+    {
+        "index":  265,
+        "sensor":  "Drive: GIGABYTE GP-GM301TB-G (SN212008987489) [F:]",
+        "label":  "Đọc tổng cộng",
+        "value":  "19,626 MB",
+        "value_raw":  "19626"
+    },
+    {
+        "index":  266,
+        "sensor":  "Drive: GIGABYTE GP-GM301TB-G (SN212008987489) [F:]",
+        "label":  "Viết tổng cộng",
+        "value":  "235 MB",
+        "value_raw":  "235"
+    },
+    {
+        "index":  267,
+        "sensor":  "Drive: Predator SSD GM7000 1TB (PSAG44420700719) [H:, I:]",
+        "label":  "Hoạt động của Đọc",
+        "value":  "0.0 %",
+        "value_raw":  "0.0"
+    },
+    {
+        "index":  268,
+        "sensor":  "Drive: Predator SSD GM7000 1TB (PSAG44420700719) [H:, I:]",
+        "label":  "Hoạt động của Viết",
+        "value":  "0.0 %",
+        "value_raw":  "0.0"
+    },
+    {
+        "index":  269,
+        "sensor":  "Drive: Predator SSD GM7000 1TB (PSAG44420700719) [H:, I:]",
+        "label":  "Tổng số hoạt động",
+        "value":  "0.0 %",
+        "value_raw":  "0.0"
+    },
+    {
+        "index":  270,
+        "sensor":  "Drive: Predator SSD GM7000 1TB (PSAG44420700719) [H:, I:]",
+        "label":  "Tỷ lệ đọc",
+        "value":  "0.000 MB/s",
+        "value_raw":  "0.000"
+    },
+    {
+        "index":  271,
+        "sensor":  "Drive: Predator SSD GM7000 1TB (PSAG44420700719) [H:, I:]",
+        "label":  "Tỷ lệ viết",
+        "value":  "0.000 MB/s",
+        "value_raw":  "0.000"
+    },
+    {
+        "index":  272,
+        "sensor":  "Drive: Predator SSD GM7000 1TB (PSAG44420700719) [H:, I:]",
+        "label":  "Đọc tổng cộng",
+        "value":  "639 MB",
+        "value_raw":  "639"
+    },
+    {
+        "index":  273,
+        "sensor":  "Drive: Predator SSD GM7000 1TB (PSAG44420700719) [H:, I:]",
+        "label":  "Viết tổng cộng",
+        "value":  "34 MB",
+        "value_raw":  "34"
+    },
+    {
+        "index":  274,
+        "sensor":  null,
+        "label":  null,
+        "value":  null,
+        "value_raw":  null
+    },
+    {
+        "index":  275,
+        "sensor":  null,
+        "label":  null,
+        "value":  null,
+        "value_raw":  null
+    },
+    {
+        "index":  276,
+        "sensor":  null,
+        "label":  null,
+        "value":  null,
+        "value_raw":  null
+    },
+    {
+        "index":  277,
+        "sensor":  null,
+        "label":  null,
+        "value":  null,
+        "value_raw":  null
+    },
+    {
+        "index":  278,
+        "sensor":  null,
+        "label":  null,
+        "value":  null,
+        "value_raw":  null
+    },
+    {
+        "index":  279,
+        "sensor":  null,
+        "label":  null,
+        "value":  null,
+        "value_raw":  null
+    },
+    {
+        "index":  280,
+        "sensor":  null,
+        "label":  null,
+        "value":  null,
+        "value_raw":  null
+    },
+    {
+        "index":  281,
+        "sensor":  null,
+        "label":  null,
+        "value":  null,
+        "value_raw":  null
+    },
+    {
+        "index":  282,
+        "sensor":  null,
+        "label":  null,
+        "value":  null,
+        "value_raw":  null
+    },
+    {
+        "index":  283,
+        "sensor":  null,
+        "label":  null,
+        "value":  null,
+        "value_raw":  null
+    },
+    {
+        "index":  284,
+        "sensor":  null,
+        "label":  null,
+        "value":  null,
+        "value_raw":  null
+    },
+    {
+        "index":  285,
+        "sensor":  null,
+        "label":  null,
+        "value":  null,
+        "value_raw":  null
+    },
+    {
+        "index":  286,
+        "sensor":  null,
+        "label":  null,
+        "value":  null,
+        "value_raw":  null
+    },
+    {
+        "index":  287,
+        "sensor":  null,
+        "label":  null,
+        "value":  null,
+        "value_raw":  null
+    },
+    {
+        "index":  288,
+        "sensor":  "dGPU [#0]: NVIDIA GeForce RTX 5080: ASUS ROG ASTRAL GeForce RTX 5080",
+        "label":  "Nhiệt độ GPU",
+        "value":  "30.4 °C",
+        "value_raw":  "30.4"
+    },
+    {
+        "index":  289,
+        "sensor":  "dGPU [#0]: NVIDIA GeForce RTX 5080: ASUS ROG ASTRAL GeForce RTX 5080",
+        "label":  "Nhiệt độ mối nối bộ nhớ GPU",
+        "value":  "40.0 °C",
+        "value_raw":  "40.0"
+    },
+    {
+        "index":  290,
+        "sensor":  "dGPU [#0]: NVIDIA GeForce RTX 5080: ASUS ROG ASTRAL GeForce RTX 5080",
+        "label":  "Điện áp lõi GPU",
+        "value":  "0.975 V",
+        "value_raw":  "0.975"
+    },
+    {
+        "index":  291,
+        "sensor":  "dGPU [#0]: NVIDIA GeForce RTX 5080: ASUS ROG ASTRAL GeForce RTX 5080",
+        "label":  "GPU PCIe +12V Điện áp đầu vào",
+        "value":  "11.794 V",
+        "value_raw":  "11.794"
+    },
+    {
+        "index":  292,
+        "sensor":  "dGPU [#0]: NVIDIA GeForce RTX 5080: ASUS ROG ASTRAL GeForce RTX 5080",
+        "label":  "GPU 12VHPWR Vôn",
+        "value":  "11.757 V",
+        "value_raw":  "11.757"
+    },
+    {
+        "index":  293,
+        "sensor":  "dGPU [#0]: NVIDIA GeForce RTX 5080: ASUS ROG ASTRAL GeForce RTX 5080",
+        "label":  "GPU MSVDD Vôn",
+        "value":  "1.010 V",
+        "value_raw":  "1.010"
+    },
+    {
+        "index":  294,
+        "sensor":  "dGPU [#0]: NVIDIA GeForce RTX 5080: ASUS ROG ASTRAL GeForce RTX 5080",
+        "label":  "GPU Máy thở1",
+        "value":  "0 RPM",
+        "value_raw":  "0"
+    },
+    {
+        "index":  295,
+        "sensor":  "dGPU [#0]: NVIDIA GeForce RTX 5080: ASUS ROG ASTRAL GeForce RTX 5080",
+        "label":  "GPU Máy thở2",
+        "value":  "0 RPM",
+        "value_raw":  "0"
+    },
+    {
+        "index":  296,
+        "sensor":  "dGPU [#0]: NVIDIA GeForce RTX 5080: ASUS ROG ASTRAL GeForce RTX 5080",
+        "label":  "GPU Sự tiêu thụ năng lượng",
+        "value":  "28.767 W",
+        "value_raw":  "28.767"
+    },
+    {
+        "index":  297,
+        "sensor":  "dGPU [#0]: NVIDIA GeForce RTX 5080: ASUS ROG ASTRAL GeForce RTX 5080",
+        "label":  "GPU PCIe +12V Đầu vào Sự tiêu thụ năng lượng",
+        "value":  "8.020 W",
+        "value_raw":  "8.020"
+    },
+    {
+        "index":  298,
+        "sensor":  "dGPU [#0]: NVIDIA GeForce RTX 5080: ASUS ROG ASTRAL GeForce RTX 5080",
+        "label":  "GPU 12VHPWR Sự tiêu thụ năng lượng",
+        "value":  "29.885 W",
+        "value_raw":  "29.885"
+    },
+    {
+        "index":  299,
+        "sensor":  "dGPU [#0]: NVIDIA GeForce RTX 5080: ASUS ROG ASTRAL GeForce RTX 5080",
+        "label":  "GPU Unknown Rail (D6) Sự tiêu thụ năng lượng (sum)",
+        "value":  "23.518 W",
+        "value_raw":  "23.518"
+    },
+    {
+        "index":  300,
+        "sensor":  "dGPU [#0]: NVIDIA GeForce RTX 5080: ASUS ROG ASTRAL GeForce RTX 5080",
+        "label":  "GPU Core (NVVDD) Đầu vào Sự tiêu thụ năng lượng (sum)",
+        "value":  "14.584 W",
+        "value_raw":  "14.584"
+    },
+    {
+        "index":  301,
+        "sensor":  "dGPU [#0]: NVIDIA GeForce RTX 5080: ASUS ROG ASTRAL GeForce RTX 5080",
+        "label":  "GPU Unknown Rail (D4) Sự tiêu thụ năng lượng (sum)",
+        "value":  "8.934 W",
+        "value_raw":  "8.934"
+    },
+    {
+        "index":  302,
+        "sensor":  "dGPU [#0]: NVIDIA GeForce RTX 5080: ASUS ROG ASTRAL GeForce RTX 5080",
+        "label":  "GPU Misc0 Đầu vào Sự tiêu thụ năng lượng (sum)",
+        "value":  "14.408 W",
+        "value_raw":  "14.408"
+    },
+    {
+        "index":  303,
+        "sensor":  "dGPU [#0]: NVIDIA GeForce RTX 5080: ASUS ROG ASTRAL GeForce RTX 5080",
+        "label":  "GPU Unknown Rail (D) Sự tiêu thụ năng lượng (sum)",
+        "value":  "4.713 W",
+        "value_raw":  "4.713"
+    },
+    {
+        "index":  304,
+        "sensor":  "dGPU [#0]: NVIDIA GeForce RTX 5080: ASUS ROG ASTRAL GeForce RTX 5080",
+        "label":  "GPU MSVDD Sự tiêu thụ năng lượng",
+        "value":  "2.417 W",
+        "value_raw":  "2.417"
+    },
+    {
+        "index":  305,
+        "sensor":  "dGPU [#0]: NVIDIA GeForce RTX 5080: ASUS ROG ASTRAL GeForce RTX 5080",
+        "label":  "GPU Core (NVVDD) Đầu ra Sự tiêu thụ năng lượng",
+        "value":  "2.296 W",
+        "value_raw":  "2.296"
+    },
+    {
+        "index":  306,
+        "sensor":  "dGPU [#0]: NVIDIA GeForce RTX 5080: ASUS ROG ASTRAL GeForce RTX 5080",
+        "label":  "GPU Core (NVVDD) Đầu ra Sự tiêu thụ năng lượng",
+        "value":  "2.296 W",
+        "value_raw":  "2.296"
+    },
+    {
+        "index":  307,
+        "sensor":  "dGPU [#0]: NVIDIA GeForce RTX 5080: ASUS ROG ASTRAL GeForce RTX 5080",
+        "label":  "Đồng hồ GPU",
+        "value":  "2,640.0 MHz",
+        "value_raw":  "2640.0"
+    },
+    {
+        "index":  308,
+        "sensor":  "dGPU [#0]: NVIDIA GeForce RTX 5080: ASUS ROG ASTRAL GeForce RTX 5080",
+        "label":  "Đồng hồ bộ nhớ GPU",
+        "value":  "1,850.1 MHz",
+        "value_raw":  "1850.1"
+    },
+    {
+        "index":  309,
+        "sensor":  "dGPU [#0]: NVIDIA GeForce RTX 5080: ASUS ROG ASTRAL GeForce RTX 5080",
+        "label":  "Đồng hồ video GPU",
+        "value":  "2,295.0 MHz",
+        "value_raw":  "2295.0"
+    },
+    {
+        "index":  310,
+        "sensor":  "dGPU [#0]: NVIDIA GeForce RTX 5080: ASUS ROG ASTRAL GeForce RTX 5080",
+        "label":  "Đồng hồ hiệu quả GPU",
+        "value":  "2,317.5 MHz",
+        "value_raw":  "2317.5"
+    },
+    {
+        "index":  311,
+        "sensor":  "dGPU [#0]: NVIDIA GeForce RTX 5080: ASUS ROG ASTRAL GeForce RTX 5080",
+        "label":  "GPU Crossbar Đồng",
+        "value":  "2,362.0 MHz",
+        "value_raw":  "2362.0"
+    },
+    {
+        "index":  312,
+        "sensor":  "dGPU [#0]: NVIDIA GeForce RTX 5080: ASUS ROG ASTRAL GeForce RTX 5080",
+        "label":  "Tải trọng lõi GPU",
+        "value":  "0.0 %",
+        "value_raw":  "0.0"
+    },
+    {
+        "index":  313,
+        "sensor":  "dGPU [#0]: NVIDIA GeForce RTX 5080: ASUS ROG ASTRAL GeForce RTX 5080",
+        "label":  "Tải bộ điều khiển bộ nhớ GPU",
+        "value":  "1.0 %",
+        "value_raw":  "1.0"
+    },
+    {
+        "index":  314,
+        "sensor":  "dGPU [#0]: NVIDIA GeForce RTX 5080: ASUS ROG ASTRAL GeForce RTX 5080",
+        "label":  "Tải động cơ video GPU",
+        "value":  "0.0 %",
+        "value_raw":  "0.0"
+    },
+    {
+        "index":  315,
+        "sensor":  "dGPU [#0]: NVIDIA GeForce RTX 5080: ASUS ROG ASTRAL GeForce RTX 5080",
+        "label":  "Tải Bus GPU",
+        "value":  "8.0 %",
+        "value_raw":  "8.0"
+    },
+    {
+        "index":  316,
+        "sensor":  "dGPU [#0]: NVIDIA GeForce RTX 5080: ASUS ROG ASTRAL GeForce RTX 5080",
+        "label":  "Sử dụng bộ nhớ GPU",
+        "value":  "35.2 %",
+        "value_raw":  "35.2"
+    },
+    {
+        "index":  317,
+        "sensor":  "dGPU [#0]: NVIDIA GeForce RTX 5080: ASUS ROG ASTRAL GeForce RTX 5080",
+        "label":  "Sử dụng GPU D3D",
+        "value":  "0.4 %",
+        "value_raw":  "0.4"
+    },
+    {
+        "index":  318,
+        "sensor":  "dGPU [#0]: NVIDIA GeForce RTX 5080: ASUS ROG ASTRAL GeForce RTX 5080",
+        "label":  "GPU Video Decode 0 Cách sử dụng",
+        "value":  "0.0 %",
+        "value_raw":  "0.0"
+    },
+    {
+        "index":  319,
+        "sensor":  "dGPU [#0]: NVIDIA GeForce RTX 5080: ASUS ROG ASTRAL GeForce RTX 5080",
+        "label":  "GPU Video Decode 1 Cách sử dụng",
+        "value":  "0.0 %",
+        "value_raw":  "0.0"
+    },
+    {
+        "index":  320,
+        "sensor":  "dGPU [#0]: NVIDIA GeForce RTX 5080: ASUS ROG ASTRAL GeForce RTX 5080",
+        "label":  "GPU Video Encode 0 Cách sử dụng",
+        "value":  "0.0 %",
+        "value_raw":  "0.0"
+    },
+    {
+        "index":  321,
+        "sensor":  "dGPU [#0]: NVIDIA GeForce RTX 5080: ASUS ROG ASTRAL GeForce RTX 5080",
+        "label":  "GPU Video Encode 1 Cách sử dụng",
+        "value":  "0.0 %",
+        "value_raw":  "0.0"
+    },
+    {
+        "index":  322,
+        "sensor":  "dGPU [#0]: NVIDIA GeForce RTX 5080: ASUS ROG ASTRAL GeForce RTX 5080",
+        "label":  "GPU VR Cách sử dụng",
+        "value":  "0.0 %",
+        "value_raw":  "0.0"
+    },
+    {
+        "index":  323,
+        "sensor":  "dGPU [#0]: NVIDIA GeForce RTX 5080: ASUS ROG ASTRAL GeForce RTX 5080",
+        "label":  "GPU Máy thở1",
+        "value":  "0 %",
+        "value_raw":  "0"
+    },
+    {
+        "index":  324,
+        "sensor":  "dGPU [#0]: NVIDIA GeForce RTX 5080: ASUS ROG ASTRAL GeForce RTX 5080",
+        "label":  "GPU Máy thở2",
+        "value":  "0 %",
+        "value_raw":  "0"
+    },
+    {
+        "index":  325,
+        "sensor":  "dGPU [#0]: NVIDIA GeForce RTX 5080: ASUS ROG ASTRAL GeForce RTX 5080",
+        "label":  "Giới hạn hiệu suất - Sự tiêu thụ năng lượng",
+        "value":  "Không",
+        "value_raw":  "Không"
+    },
+    {
+        "index":  326,
+        "sensor":  "dGPU [#0]: NVIDIA GeForce RTX 5080: ASUS ROG ASTRAL GeForce RTX 5080",
+        "label":  "Giới hạn hiệu suất - Nhiệt",
+        "value":  "Không",
+        "value_raw":  "Không"
+    },
+    {
+        "index":  327,
+        "sensor":  "dGPU [#0]: NVIDIA GeForce RTX 5080: ASUS ROG ASTRAL GeForce RTX 5080",
+        "label":  "Giới hạn hiệu suất - Điện áp độ tin cậy",
+        "value":  "Đúng",
+        "value_raw":  "Đúng"
+    },
+    {
+        "index":  328,
+        "sensor":  "dGPU [#0]: NVIDIA GeForce RTX 5080: ASUS ROG ASTRAL GeForce RTX 5080",
+        "label":  "Giới hạn hiệu suất - Điện áp hoạt động tối đa",
+        "value":  "Không",
+        "value_raw":  "Không"
+    },
+    {
+        "index":  329,
+        "sensor":  "dGPU [#0]: NVIDIA GeForce RTX 5080: ASUS ROG ASTRAL GeForce RTX 5080",
+        "label":  "Giới hạn hiệu suất - Sử dụng",
+        "value":  "Không",
+        "value_raw":  "Không"
+    },
+    {
+        "index":  330,
+        "sensor":  "dGPU [#0]: NVIDIA GeForce RTX 5080: ASUS ROG ASTRAL GeForce RTX 5080",
+        "label":  "Giới hạn hiệu suất - SLI GPUBoost Sync",
+        "value":  "Không",
+        "value_raw":  "Không"
+    },
+    {
+        "index":  331,
+        "sensor":  "dGPU [#0]: NVIDIA GeForce RTX 5080: ASUS ROG ASTRAL GeForce RTX 5080",
+        "label":  "Tổng công suất GPU [% of TDP]",
+        "value":  "10.5 %",
+        "value_raw":  "10.5"
+    },
+    {
+        "index":  332,
+        "sensor":  "dGPU [#0]: NVIDIA GeForce RTX 5080: ASUS ROG ASTRAL GeForce RTX 5080",
+        "label":  "Tổng công suất GPU (chuẩn hóa) [% of TDP]",
+        "value":  "10.4 %",
+        "value_raw":  "10.4"
+    },
+    {
+        "index":  333,
+        "sensor":  "dGPU [#0]: NVIDIA GeForce RTX 5080: ASUS ROG ASTRAL GeForce RTX 5080",
+        "label":  "GPU Memory Available",
+        "value":  "10,560 MB",
+        "value_raw":  "10560"
+    },
+    {
+        "index":  334,
+        "sensor":  "dGPU [#0]: NVIDIA GeForce RTX 5080: ASUS ROG ASTRAL GeForce RTX 5080",
+        "label":  "Bộ nhớ GPU được phân bổ",
+        "value":  "5,743 MB",
+        "value_raw":  "5743"
+    },
+    {
+        "index":  335,
+        "sensor":  "dGPU [#0]: NVIDIA GeForce RTX 5080: ASUS ROG ASTRAL GeForce RTX 5080",
+        "label":  "Bộ nhớ GPU D3D Chuyên dụng",
+        "value":  "5,433 MB",
+        "value_raw":  "5433"
+    },
+    {
+        "index":  336,
+        "sensor":  "dGPU [#0]: NVIDIA GeForce RTX 5080: ASUS ROG ASTRAL GeForce RTX 5080",
+        "label":  "Bộ nhớ GPU D3D động",
+        "value":  "181 MB",
+        "value_raw":  "181"
+    },
+    {
+        "index":  337,
+        "sensor":  "dGPU [#0]: NVIDIA GeForce RTX 5080: ASUS ROG ASTRAL GeForce RTX 5080",
+        "label":  "Tốc độ liên kết PCIe",
+        "value":  "32.0 GT/s",
+        "value_raw":  "32.0"
+    },
+    {
+        "index":  338,
+        "sensor":  "dGPU [#0]: NVIDIA GeForce RTX 5080: ASUS ROG ASTRAL GeForce RTX 5080",
+        "label":  "Điện áp dòng GPU",
+        "value":  "8.187 V",
+        "value_raw":  "8.187"
+    },
+    {
+        "index":  339,
+        "sensor":  "dGPU [#0]: NVIDIA GeForce RTX 5080: ASUS ROG ASTRAL GeForce RTX 5080",
+        "label":  "Mức tiêu thụ điện năng của dòng GPU",
+        "value":  "11.107 W",
+        "value_raw":  "11.107"
+    },
+    {
+        "index":  340,
+        "sensor":  "dGPU [#0]: NVIDIA GeForce RTX 5080: ASUS ROG ASTRAL GeForce RTX 5080",
+        "label":  "GPU Giới hạn hiệu suất",
+        "value":  "Đúng",
+        "value_raw":  "Đúng"
+    },
+    {
+        "index":  341,
+        "sensor":  "dGPU [#0]: NVIDIA GeForce RTX 5080: ASUS ROG ASTRAL GeForce RTX 5080",
+        "label":  "GPU D3D Cách sử dụng",
+        "value":  "0.1 %",
+        "value_raw":  "0.1"
+    },
+    {
+        "index":  342,
+        "sensor":  "dGPU [#0]: NVIDIA GeForce RTX 5080: ASUS ROG ASTRAL GeForce RTX 5080: ITE IT8915FN",
+        "label":  "GPU VRM1 Nhiệt độ",
+        "value":  "33.6 °C",
+        "value_raw":  "33.6"
+    },
+    {
+        "index":  343,
+        "sensor":  "dGPU [#0]: NVIDIA GeForce RTX 5080: ASUS ROG ASTRAL GeForce RTX 5080: ITE IT8915FN",
+        "label":  "GPU Chip Nhiệt độ",
+        "value":  "33.2 °C",
+        "value_raw":  "33.2"
+    },
+    {
+        "index":  344,
+        "sensor":  "dGPU [#0]: NVIDIA GeForce RTX 5080: ASUS ROG ASTRAL GeForce RTX 5080: ITE IT8915FN",
+        "label":  "Bộ nhớ GPU1 Nhiệt độ",
+        "value":  "33.6 °C",
+        "value_raw":  "33.6"
+    },
+    {
+        "index":  345,
+        "sensor":  "dGPU [#0]: NVIDIA GeForce RTX 5080: ASUS ROG ASTRAL GeForce RTX 5080: ITE IT8915FN",
+        "label":  "Bộ nhớ GPU2 Nhiệt độ",
+        "value":  "31.3 °C",
+        "value_raw":  "31.3"
+    },
+    {
+        "index":  346,
+        "sensor":  "dGPU [#0]: NVIDIA GeForce RTX 5080: ASUS ROG ASTRAL GeForce RTX 5080: ITE IT8915FN",
+        "label":  "GPU VRM2 Nhiệt độ",
+        "value":  "36.5 °C",
+        "value_raw":  "36.5"
+    },
+    {
+        "index":  347,
+        "sensor":  "dGPU [#0]: NVIDIA GeForce RTX 5080: ASUS ROG ASTRAL GeForce RTX 5080: ITE IT8915FN",
+        "label":  "GPU Board Nhiệt độ 6",
+        "value":  "33.3 °C",
+        "value_raw":  "33.3"
+    },
+    {
+        "index":  348,
+        "sensor":  "dGPU [#0]: NVIDIA GeForce RTX 5080: ASUS ROG ASTRAL GeForce RTX 5080: ITE IT8915FN",
+        "label":  "GPU Board Nhiệt độ 7",
+        "value":  "31.7 °C",
+        "value_raw":  "31.7"
+    },
+    {
+        "index":  349,
+        "sensor":  "dGPU [#0]: NVIDIA GeForce RTX 5080: ASUS ROG ASTRAL GeForce RTX 5080: ITE IT8915FN",
+        "label":  "GPU Board Nhiệt độ 8",
+        "value":  "32.2 °C",
+        "value_raw":  "32.2"
+    },
+    {
+        "index":  350,
+        "sensor":  "dGPU [#0]: NVIDIA GeForce RTX 5080: ASUS ROG ASTRAL GeForce RTX 5080: ITE IT8915FN",
+        "label":  "GPU 12VHPWR Pin1 Vôn",
+        "value":  "12.008 V",
+        "value_raw":  "12.008"
+    },
+    {
+        "index":  351,
+        "sensor":  "dGPU [#0]: NVIDIA GeForce RTX 5080: ASUS ROG ASTRAL GeForce RTX 5080: ITE IT8915FN",
+        "label":  "GPU 12VHPWR Pin2 Vôn",
+        "value":  "12.008 V",
+        "value_raw":  "12.008"
+    },
+    {
+        "index":  352,
+        "sensor":  "dGPU [#0]: NVIDIA GeForce RTX 5080: ASUS ROG ASTRAL GeForce RTX 5080: ITE IT8915FN",
+        "label":  "GPU 12VHPWR Pin3 Vôn",
+        "value":  "12.016 V",
+        "value_raw":  "12.016"
+    },
+    {
+        "index":  353,
+        "sensor":  "dGPU [#0]: NVIDIA GeForce RTX 5080: ASUS ROG ASTRAL GeForce RTX 5080: ITE IT8915FN",
+        "label":  "GPU 12VHPWR Pin4 Vôn",
+        "value":  "12.016 V",
+        "value_raw":  "12.016"
+    },
+    {
+        "index":  354,
+        "sensor":  "dGPU [#0]: NVIDIA GeForce RTX 5080: ASUS ROG ASTRAL GeForce RTX 5080: ITE IT8915FN",
+        "label":  "GPU 12VHPWR Pin5 Vôn",
+        "value":  "12.008 V",
+        "value_raw":  "12.008"
+    },
+    {
+        "index":  355,
+        "sensor":  "dGPU [#0]: NVIDIA GeForce RTX 5080: ASUS ROG ASTRAL GeForce RTX 5080: ITE IT8915FN",
+        "label":  "GPU 12VHPWR Pin6 Vôn",
+        "value":  "12.008 V",
+        "value_raw":  "12.008"
+    },
+    {
+        "index":  356,
+        "sensor":  "dGPU [#0]: NVIDIA GeForce RTX 5080: ASUS ROG ASTRAL GeForce RTX 5080: ITE IT8915FN",
+        "label":  "GPU PCIe Slot (PEG) Vôn",
+        "value":  "12.000 V",
+        "value_raw":  "12.000"
+    },
+    {
+        "index":  357,
+        "sensor":  "dGPU [#0]: NVIDIA GeForce RTX 5080: ASUS ROG ASTRAL GeForce RTX 5080: ITE IT8915FN",
+        "label":  "GPU 12VHPWR Pin1 Dòng điện",
+        "value":  "0.380 A",
+        "value_raw":  "0.380"
+    },
+    {
+        "index":  358,
+        "sensor":  "dGPU [#0]: NVIDIA GeForce RTX 5080: ASUS ROG ASTRAL GeForce RTX 5080: ITE IT8915FN",
+        "label":  "GPU 12VHPWR Pin2 Dòng điện",
+        "value":  "0.300 A",
+        "value_raw":  "0.300"
+    },
+    {
+        "index":  359,
+        "sensor":  "dGPU [#0]: NVIDIA GeForce RTX 5080: ASUS ROG ASTRAL GeForce RTX 5080: ITE IT8915FN",
+        "label":  "GPU 12VHPWR Pin3 Dòng điện",
+        "value":  "0.500 A",
+        "value_raw":  "0.500"
+    },
+    {
+        "index":  360,
+        "sensor":  "dGPU [#0]: NVIDIA GeForce RTX 5080: ASUS ROG ASTRAL GeForce RTX 5080: ITE IT8915FN",
+        "label":  "GPU 12VHPWR Pin4 Dòng điện",
+        "value":  "0.180 A",
+        "value_raw":  "0.180"
+    },
+    {
+        "index":  361,
+        "sensor":  "dGPU [#0]: NVIDIA GeForce RTX 5080: ASUS ROG ASTRAL GeForce RTX 5080: ITE IT8915FN",
+        "label":  "GPU 12VHPWR Pin5 Dòng điện",
+        "value":  "0.420 A",
+        "value_raw":  "0.420"
+    },
+    {
+        "index":  362,
+        "sensor":  "dGPU [#0]: NVIDIA GeForce RTX 5080: ASUS ROG ASTRAL GeForce RTX 5080: ITE IT8915FN",
+        "label":  "GPU 12VHPWR Pin6 Dòng điện",
+        "value":  "0.240 A",
+        "value_raw":  "0.240"
+    },
+    {
+        "index":  363,
+        "sensor":  "dGPU [#0]: NVIDIA GeForce RTX 5080: ASUS ROG ASTRAL GeForce RTX 5080: ITE IT8915FN",
+        "label":  "GPU PCIe Slot (PEG) Dòng điện",
+        "value":  "0.560 A",
+        "value_raw":  "0.560"
+    },
+    {
+        "index":  364,
+        "sensor":  "dGPU [#0]: NVIDIA GeForce RTX 5080: ASUS ROG ASTRAL GeForce RTX 5080: ITE IT8915FN",
+        "label":  "GPU 12VHPWR Pin1 Sự tiêu thụ năng lượng",
+        "value":  "4.563 W",
+        "value_raw":  "4.563"
+    },
+    {
+        "index":  365,
+        "sensor":  "dGPU [#0]: NVIDIA GeForce RTX 5080: ASUS ROG ASTRAL GeForce RTX 5080: ITE IT8915FN",
+        "label":  "GPU 12VHPWR Pin2 Sự tiêu thụ năng lượng",
+        "value":  "3.602 W",
+        "value_raw":  "3.602"
+    },
+    {
+        "index":  366,
+        "sensor":  "dGPU [#0]: NVIDIA GeForce RTX 5080: ASUS ROG ASTRAL GeForce RTX 5080: ITE IT8915FN",
+        "label":  "GPU 12VHPWR Pin3 Sự tiêu thụ năng lượng",
+        "value":  "6.008 W",
+        "value_raw":  "6.008"
+    },
+    {
+        "index":  367,
+        "sensor":  "dGPU [#0]: NVIDIA GeForce RTX 5080: ASUS ROG ASTRAL GeForce RTX 5080: ITE IT8915FN",
+        "label":  "GPU 12VHPWR Pin4 Sự tiêu thụ năng lượng",
+        "value":  "2.163 W",
+        "value_raw":  "2.163"
+    },
+    {
+        "index":  368,
+        "sensor":  "dGPU [#0]: NVIDIA GeForce RTX 5080: ASUS ROG ASTRAL GeForce RTX 5080: ITE IT8915FN",
+        "label":  "GPU 12VHPWR Pin5 Sự tiêu thụ năng lượng",
+        "value":  "5.043 W",
+        "value_raw":  "5.043"
+    },
+    {
+        "index":  369,
+        "sensor":  "dGPU [#0]: NVIDIA GeForce RTX 5080: ASUS ROG ASTRAL GeForce RTX 5080: ITE IT8915FN",
+        "label":  "GPU 12VHPWR Pin6 Sự tiêu thụ năng lượng",
+        "value":  "2.882 W",
+        "value_raw":  "2.882"
+    },
+    {
+        "index":  370,
+        "sensor":  "dGPU [#0]: NVIDIA GeForce RTX 5080: ASUS ROG ASTRAL GeForce RTX 5080: ITE IT8915FN",
+        "label":  "GPU 12VHPWR Connector Total Sự tiêu thụ năng lượng",
+        "value":  "24.262 W",
+        "value_raw":  "24.262"
+    }
+]

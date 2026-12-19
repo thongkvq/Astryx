@@ -10,6 +10,7 @@ import ctypes
 import gc
 import io
 import json
+import math
 import mimetypes
 import os
 import sys
@@ -21,16 +22,20 @@ from urllib.parse import parse_qs, unquote, urlparse
 from PIL import Image, ImageChops, ImageDraw, ImageOps
 
 import aorus_gpu as G
+import aqua_leakshield
 import aura_mb
+import ene_dram
 import fan_mb
 import gpu_tabs as GT
 import gpu_view as GV
 import rog_lcd as RL
 import temp_led as TL
+import turzx_screen as TS
 import tray as TRAY
 import ui_extras as UX
 import vga_demo as VD
 import vga_hero as VH
+import water_cfg
 import win_guard as WG
 import gpu_tint as GTI
 
@@ -170,15 +175,15 @@ def _load_rig():
     except Exception:
         return {
             "title": "BATTLESTATION",
-            "subtitle": "Custom water loop  |  5K2K",
+            "subtitle": "Custom water loop  |  QHD 280 Hz",
             "items": [
                 ["CPU", "AMD Ryzen 9 9950X3D", "16C / 32T"],
                 ["MAINBOARD", "ROG Crosshair X870E Glacial", "ASUS | AM5 | 5\" LCD"],
                 ["GPU", "ROG Astral RTX 5080", "16 GB GDDR7 | Tản nước"],
-                ["MEMORY", "Corsair Dominator Titanium 48 GB", "DDR5-6200 CL28"],
-                ["DISPLAY", "40\" 5120 x 2160", "Ultrawide 21:9"],
+                ["MEMORY", "Colorful 32 GB (2 x 16 GB)", "DDR5-6000"],
+                ["DISPLAY", "27\" QHD 280 Hz", "2560 x 1440"],
             ],
-            "badges": ["5.81 GHz", "CO -30", "6200 CL28", "RTX 5080"],
+            "badges": ["9950X3D", "32 GB DDR5-6000", "RTX 5080", "Custom loop"],
         }
 
 
@@ -233,8 +238,11 @@ class GlacisController:
         self.cfg.setdefault("ui_theme", "system")
         aura_mb.fill_cfg(self.cfg)
         fan_mb.fill_cfg(self.cfg)
+        ene_dram.fill_cfg(self.cfg)
         _ensure_gpu_cfg(self.cfg)
         _ensure_ssd_cfg(self.cfg)
+        water_cfg.fill_cfg(self.cfg)
+        TS.fill_cfg(self.cfg)
         # Bản "đã áp dụng": phần cứng + file cấu hình chỉ theo bản này.
         # self.cfg là bản nháp UI đang chỉnh — chỉ đẩy sang khi bấm Áp dụng.
         self.applied = copy.deepcopy(self.cfg)
@@ -265,6 +273,9 @@ class GlacisController:
         self._fan_snap = []
         self._fan_temps = {}
         self._fan_targets = {}
+        self._water_lock = threading.RLock()
+        self._water_hist = collections.deque(maxlen=600)   # 10 phut, 1 mau/giay
+        self._water_alarm = None
         self._mb_temp_sample = None
         self._vga_temp_sample = None
         self._upload_progress = {"target": "", "pct": 0.0, "active": False, "msg": ""}
@@ -301,6 +312,7 @@ class GlacisController:
         self.slideshow = RL.SlideshowRunner(self.lcd_dev, log=self._log)
 
         self.aura = aura_mb.AuraMainboard(log=self._log)
+        self.ram_led = ene_dram.EneDram(log=self._log)
         self.mb_temp = aura_mb.MbTempRunner(
             self.aura,
             lambda: aura_mb.fill_cfg(self.applied),
@@ -316,6 +328,7 @@ class GlacisController:
             self._read_fan_temps,
             log=self._log,
             on_sample=self._on_fan_sample,
+            water_alarm=self._water_temp_alarm,
         )
 
         self.gpu = G.AorusGpu(log=self._log)
@@ -331,6 +344,10 @@ class GlacisController:
             read_sensor=self._read_sensor_float,
         )
         self.gpu_temp_led.ensure = self._ensure_gpu
+
+        # Màn TURZX 5.2" (thay cho màn/LED card AORUS). Feed nguồn dữ liệu dùng chung.
+        self._turzx_feed = None
+        self.turzx_runner = TS.TurzxRunner(self, log=self._log)
 
         # Window / Tray hooks populated by glacis.py
         self.window = None
@@ -369,7 +386,7 @@ class GlacisController:
     def _commit(self, what):
         """Chép phần nháp `what` (mb_led | mb_fan | gpu_led | gpu_lcd) sang bản đã áp dụng."""
         with self._lock:
-            if what in ("mb_led", "mb_fan", "ssd"):
+            if what in ("mb_led", "mb_fan", "ssd", "ram_led", "turzx", "water"):
                 self.applied[what] = copy.deepcopy(self.cfg.get(what, {}))
                 return
             src = _ensure_gpu_cfg(self.cfg)
@@ -381,7 +398,7 @@ class GlacisController:
 
     def _persisted_cfg(self):
         out = copy.deepcopy(self.cfg)
-        for k in ("mb_led", "mb_fan", "gpu", "ssd"):
+        for k in ("mb_led", "mb_fan", "ram_led", "gpu", "ssd", "turzx", "water"):
             if k in self.applied:
                 out[k] = copy.deepcopy(self.applied[k])
         return out
@@ -403,6 +420,7 @@ class GlacisController:
                     lv.get("cpu_interval", 1.0),
                     lv.get("ram_interval", 10.0),
                     self._log,
+                    water_source=lambda: (((self.applied.get("water") or {}).get("source")) or "auto"),
                 )
                 _hub, _orig_read = self._sensor_hub, self._sensor_hub.read
 
@@ -469,15 +487,20 @@ class GlacisController:
 
     def _read_fan_temps(self):
         out = {}
+        data = {}
         try:
             data = self._get_hub().read()
             if RL.VIRTUAL_CPU in data:
                 out["cpu"] = float(data[RL.VIRTUAL_CPU][0])
             if RL.VIRTUAL_RAM in data:
                 out["ram"] = float(data[RL.VIRTUAL_RAM][0])
+            if RL.VIRTUAL_WATER in data and data[RL.VIRTUAL_WATER][0] is not None:
+                out["water"] = float(data[RL.VIRTUAL_WATER][0])
             self._set_temps(out.get("cpu"), out.get("ram"))
         except Exception:
             pass
+        if data:
+            self._update_water(data)
         fresh = self._temps_fresh()          # cache cu (>TTL) khong dung cho quat
         if "cpu" not in out and self._cpu_temp is not None and fresh:
             out["cpu"] = float(self._cpu_temp)
@@ -494,6 +517,172 @@ class GlacisController:
         except Exception:
             pass
         return out
+
+    # ------------------------------------------------------------ water cooling --
+    def _update_water(self, hub_data=None):
+        """Cap nhat lich su + canh bao nuoc lam mat tu du lieu hub (an toan, khong nem loi)."""
+        try:
+            if hub_data is None:
+                hub_data = self._get_hub().read() or {}
+            v = None
+            raw = hub_data.get(RL.VIRTUAL_WATER) if isinstance(hub_data, dict) else None
+            if isinstance(raw, (tuple, list)):
+                raw = raw[0] if raw else None
+            if raw is None and isinstance(hub_data, dict):
+                # Hub khong co khoa ao: tinh truc tiep theo nguon da ap dung.
+                with self._lock:
+                    src = str((water_cfg.fill_cfg(self.applied)).get("source") or "auto")
+                try:
+                    wkey = RL.find_water_key(hub_data, src)
+                except Exception:
+                    wkey = None
+                if wkey:
+                    raw = hub_data.get(wkey)
+                    if isinstance(raw, (tuple, list)):
+                        raw = raw[0] if raw else None
+            if raw is not None:
+                try:
+                    v = float(raw)
+                except (TypeError, ValueError):
+                    v = None
+            try:
+                snap = aqua_leakshield.shared(self._log).start().snapshot()
+            except Exception:
+                snap = {}
+            with self._lock:
+                w = copy.deepcopy(water_cfg.fill_cfg(self.applied))
+            alarm = water_cfg.evaluate_alarm(v, snap.get("pressure_mbar"), w)
+            now = time.time()
+            with self._water_lock:
+                if v is not None and math.isfinite(v):
+                    last = self._water_hist[-1] if self._water_hist else None
+                    if last is None or (now - float(last[0])) >= 1.0:
+                        self._water_hist.append([round(now, 3), round(v, 2)])
+                while self._water_hist and now - float(self._water_hist[0][0]) > 600.0:
+                    self._water_hist.popleft()
+                prev = self._water_alarm
+                prev_type = prev.get("type") if isinstance(prev, dict) else None
+                new_type = alarm.get("type") if isinstance(alarm, dict) else None
+                self._water_alarm = alarm
+            if new_type != prev_type:
+                if alarm:
+                    self._log(alarm.get("message") or f"Cảnh báo nước làm mát ({new_type}).")
+                elif prev_type:
+                    self._log("Nước làm mát: đã hết cảnh báo.")
+        except Exception:
+            pass
+        return self._water_alarm
+
+    def _water_temp_alarm(self):
+        a = self._water_alarm
+        return isinstance(a, dict) and a.get("type") == "temp"
+
+    @staticmethod
+    def _water_temp_sources(data):
+        out = []
+        if not isinstance(data, dict):
+            return out
+        for k, raw in data.items():
+            if k == RL.VIRTUAL_WATER or not isinstance(raw, (tuple, list)) or len(raw) < 2:
+                continue
+            v, u = raw[0], raw[1]
+            if v is None:
+                continue
+            try:
+                fv = float(v)
+            except (TypeError, ValueError):
+                continue
+            if not math.isfinite(fv):
+                continue
+            try:
+                if RL.norm_unit(u, k) != "C":
+                    continue
+            except Exception:
+                continue
+            label = str(k)
+            if label.startswith("[") and "]" in label:
+                label = label.split("]", 1)[1].strip() or label
+            out.append({"key": str(k), "label": label, "value": round(fv, 2)})
+        out.sort(key=lambda s: (
+            0 if "t_sensor" in s["key"].lower() else 1,
+            0 if "hwinfo" in s["key"].lower() else 1,
+            s["key"].lower(),
+        ))
+        return out
+
+    def water_info(self):
+        """Thong tin nuoc lam mat: nhiet T_Sensor, LEAKSHIELD, canh bao, lich su 10 phut."""
+        try:
+            data = self._get_hub().read() or {}
+            self._update_water(data)
+            with self._lock:
+                w = copy.deepcopy(water_cfg.fill_cfg(self.applied))
+            source = str(w.get("source") or "auto")
+            key = RL.find_water_key(data, source)
+            temp = None
+            raw = data.get(key) if key else None
+            if isinstance(raw, (tuple, list)) and raw and raw[0] is not None:
+                try:
+                    temp = float(raw[0])
+                except (TypeError, ValueError):
+                    temp = None
+            if temp is None:
+                raw = data.get(RL.VIRTUAL_WATER)
+                if isinstance(raw, (tuple, list)) and raw and raw[0] is not None:
+                    try:
+                        temp = float(raw[0])
+                    except (TypeError, ValueError):
+                        temp = None
+            try:
+                leak = aqua_leakshield.shared(self._log).start().snapshot()
+            except Exception:
+                leak = aqua_leakshield.empty_snapshot(False)
+            with self._water_lock:
+                hist = [[float(a), float(b)] for a, b in self._water_hist]
+                alarm = copy.deepcopy(self._water_alarm)
+            hwinfo = any(isinstance(k, str) and k.startswith("[HWiNFO") for k in data)
+            return {
+                "ok": True,
+                "temp": round(temp, 2) if temp is not None else None,
+                "temp_key": key,
+                "source": source,
+                "hwinfo": bool(hwinfo),
+                "temp_sources": self._water_temp_sources(data),
+                "leakshield": leak,
+                "alarm": alarm,
+                "history": hist,
+            }
+        except Exception as e:
+            return {
+                "ok": False,
+                "error": str(e),
+                "temp": None,
+                "temp_key": None,
+                "source": "auto",
+                "hwinfo": False,
+                "temp_sources": [],
+                "leakshield": aqua_leakshield.empty_snapshot(False),
+                "alarm": None,
+                "history": [],
+            }
+
+    def water_save(self, patch):
+        """Chi sua nhap cfg['water']; ap dung bang dock 'Áp dụng' (commit như ram_led)."""
+        try:
+            with self._lock:
+                w = water_cfg.fill_cfg(self.cfg)
+                if isinstance(patch, dict):
+                    for k in ("source", "alarm_temp", "alarm_pressure_mbar"):
+                        if k in patch:
+                            w[k] = patch[k]
+                w = water_cfg.fill_cfg(self.cfg)
+            self._save_cfg()
+            return {"ok": True, "water": copy.deepcopy(w)}
+        except Exception as e:
+            return {"ok": False, "error": str(e), "water": copy.deepcopy(self.cfg.get("water") or {})}
+
+    def water_default_curve(self):
+        return water_cfg.default_curve()
 
     def _on_mb_live_update(self, shown):
         # Chi luu de hien thi. KHONG suy nhiet do tu nhan dong (vd "CPU PWR 53W" -> nham thanh 53 C).
@@ -618,8 +807,11 @@ class GlacisController:
         # 3. Connect & restore Mainboard ARGB LED
         self._connect_and_restore_aura()
 
-        # 4. Connect & restore VGA AORUS LCD + LED
-        self._connect_and_restore_gpu()
+        # 3b. Restore RAM ENE LED (theo ban da ap dung)
+        self._connect_and_restore_ram_led()
+
+        # 4. Màn TURZX 5.2" (không tự dò/kết nối card AORUS nữa)
+        self._start_turzx_runner()
 
         # 5. Start Fan controller loop
         time.sleep(0.5)
@@ -710,20 +902,24 @@ class GlacisController:
             self._log(f"Đèn ARGB main chưa sẵn sàng: {e}")
 
     def _ensure_gpu(self):
-        if not self.gpu.is_open:
-            self.gpu.open()
+        """Đã bỏ màn/LED AORUS: không tự mở/dò I2C card nữa."""
+        raise G.GpuError("Đã bỏ điều khiển màn/LED card AORUS trên máy này; dùng màn TURZX 5.2\".")
 
     def _connect_and_restore_gpu(self):
-        gc_cfg = _ensure_gpu_cfg(self.applied)
+        """Giữ tên hàm cũ cho tương thích; không tự kết nối AORUS khi khởi động."""
+        return None
+
+    def _start_turzx_runner(self):
         try:
-            self.gpu.open()
-            if gc_cfg.get("feed", True):
-                self.gpu_sampler.stop()
-                self.gpu_feed.start()
-            if self.gpu.rgb_ok:
-                self._apply_vga_led_hw(save=False)
+            self.turzx_runner.start()
+            self._log('Màn TURZX 5.2": đã bật luồng nền.')
         except Exception as e:
-            self._log(f"Card đồ họa chưa sẵn sàng: {e}")
+            self._log(f'Màn TURZX 5.2" chưa sẵn sàng: {e}')
+
+    def _get_turzx_feed(self):
+        if self._turzx_feed is None:
+            self._turzx_feed = TS.DataFeed(self)
+        return self._turzx_feed
 
     def _boot_led_reapply(self):
         if self._quitting:
@@ -737,10 +933,7 @@ class GlacisController:
         except Exception:
             pass
         try:
-            if not self.gpu.is_open:
-                self.gpu.open()
-            if self.gpu.rgb_ok:
-                self._apply_vga_led_hw(save=False)
+            self._apply_ram_led_hw()
         except Exception:
             pass
 
@@ -749,8 +942,9 @@ class GlacisController:
         self._hidden = bool(is_hidden)
         if is_hidden:
             self._ssd_watch = False       # an xuong khay: thoi ve bieu do SSD
-            if not self.gpu_feed.running and self.gpu_sampler.running:
-                self.gpu_sampler.stop()
+            # giữ NVML sampler chạy để nguồn TURZX vẫn có nhiệt GPU khi ẩn khay
+            if not self.gpu_feed.running and not self.gpu_sampler.running:
+                self.gpu_sampler.start()
             threading.Timer(
                 0.8,
                 lambda: trim_memory(drop_ui_caches=True, extra_clear=self.clear_preview_caches),
@@ -781,7 +975,7 @@ class GlacisController:
                 pass
         self._idle_sensor_stop.set()
         for runner in (self.live_runner, self.slideshow, self.gpu_feed, self.gpu_sampler,
-                       self.gpu_temp_led, self.mb_temp):
+                       self.gpu_temp_led, self.mb_temp, self.turzx_runner):
             try:
                 runner.stop()
             except Exception:
@@ -804,6 +998,10 @@ class GlacisController:
         try:                                   # dong LHM (PawnIO) sau khi quat da tra ve BIOS
             import sensor_lhm
             sensor_lhm.close_reader()
+        except Exception:
+            pass
+        try:                                   # dung luong doc LEAKSHIELD
+            aqua_leakshield.stop_shared()
         except Exception:
             pass
         self._save_cfg()
@@ -852,14 +1050,25 @@ class GlacisController:
         g_c = f"{int(round(gs['clk']))} MHz" if gs.get("clk") is not None else "-- MHz"
         g_w = f"{int(round(gs['pw']))} W" if gs.get("pw") is not None else "-- W"
 
+        try:
+            ti = self.turzx_runner.info()
+        except Exception as exc:
+            ti = {"connected": False, "error": str(exc), "mode": ""}
+        t_mode = {"stream": "stream video", "frames": "frames"}.get(ti.get("mode") or "", "")
+        if ti.get("connected"):
+            t_sub = "Đang chạy" + (f" · {t_mode}" if t_mode else "")
+        else:
+            t_sub = ti.get("error") or "Chưa kết nối"
         return {
             "mb_lcd": {"ok": bool(self.lcd_dev.is_open), "sub": f"{mb_mode_short} · {mb_br}%"},
             "mb_led": {"ok": bool(self.aura.is_open), "sub": led_sub},
             "mb_fan": {"ok": bool(self.fan_ctrl.is_open), "sub": f"{fan_rpm_str} · {fan_preset}"},
-            "vga_lcd": {"ok": bool(self.gpu.is_open), "sub": vga_lcd_sub},
-            "vga_led": {"ok": bool(self.gpu.is_open and self.gpu.rgb_ok), "sub": vga_led_sub},
+            "vga_lcd": {"ok": False, "sub": 'Đã bỏ (dùng màn TURZX 5.2")'},
+            "vga_led": {"ok": False, "sub": "Không có LED card AORUS"},
+            "turzx": {"ok": bool(ti.get("connected")), "sub": str(t_sub)[:120]},
             "vga_sensor": {"ok": bool(gs), "sub": f"{g_t} · {g_c} · {g_w}"},
-            "online": bool(self.lcd_dev.is_open or self.gpu.is_open or self.aura.is_open or self.fan_ctrl.is_open or gs),
+            "online": bool(self.lcd_dev.is_open or self.aura.is_open or self.fan_ctrl.is_open or gs
+                           or ti.get("connected")),
         }
 
     def get_telemetry(self):
@@ -894,6 +1103,7 @@ class GlacisController:
                 "sys_theme": get_system_theme(),
                 "ssd": self._ssd_tel(),
                 "ram": self._ram_tel(),
+                "turzx": self.turzx_runner.info(),
             }
 
     def get_bootstrap(self):
@@ -915,6 +1125,7 @@ class GlacisController:
                 "used_slots": UX.used_slots(),
                 "mb_ports": aura_mb.PORTS,
                 "mb_effects": [{"name": n, "has_color": bool(c)} for n, _, c in aura_mb.EFFECTS],
+                "ram_led_effects": [{"key": k, "label": lbl} for k, lbl in ene_dram.EFFECTS],
                 "fan_spots": fan_mb.HEADER_SPOTS,
                 "fan_presets": [{"key": k, "label": lbl, "points": pts} for k, lbl, pts in fan_mb.PRESETS],
                 "fan_sources": [{"key": k, "label": lbl} for k, lbl in fan_mb.SOURCES],
@@ -941,6 +1152,9 @@ class GlacisController:
                 "vga_rgb_modes": list(G.RGB_MODES.keys()) + [TL.TEMP_MODE],
                 "vga_rgb_multi": [k for k, v in G.RGB_MODES.items() if v in G.RGB_MULTI] + [TL.TEMP_MODE],
                 "vga_rgb_zones": [{"id": i, "name": name} for i, (name, _) in enumerate(G.RGB_UI_ZONES)],
+                "turzx_widget_types": TS.widget_types(),
+                "turzx_fonts": TS.fonts(),
+                "turzx_info": self.turzx_info(),
                 "mb_draft": dict(self._mb_draft),
                 "telemetry": self.get_telemetry(),
             }
@@ -1008,10 +1222,9 @@ class GlacisController:
             except Exception as e:
                 self._log(f"Đèn ARGB main: {e}")
             try:
-                if not self.gpu.is_open:
-                    self.gpu.open()
+                self.turzx_runner.restart()
             except Exception as e:
-                self._log(f"Card đồ họa: {e}")
+                self._log(f'Màn TURZX 5.2": {e}')
             try:
                 self.fan_runner.redetect()
             except Exception as e:
@@ -1211,7 +1424,10 @@ class GlacisController:
         if int(self.cfg.get("mode", -1)) == RL.MODE_HWMON and any("SSD / " in str(r.get("sensor", "")) + str(r.get("alt_sensor", "")) for r in rows):
             return True
         fc = fan_mb.fill_cfg(self.applied)
-        return any(c.get("mode") == "curve" and c.get("source") == "ssd" for c in fc.get("channels", {}).values())
+        if any(c.get("mode") == "curve" and c.get("source") == "ssd" for c in fc.get("channels", {}).values()):
+            return True
+        # Màn TURZX có widget nhiệt SSD -> cần đọc ổ cứng
+        return bool((self.applied.get("turzx") or {}).get("enabled", True))
 
     # ------------------------------------------------------------ RAM / SMBus --
     LCD_MODE_NAMES = ["Tắt màn", "Hình nền", "Ảnh của bạn", "Animation", "Thông số"]
@@ -1257,6 +1473,10 @@ class GlacisController:
                 if c.get("mode") == "curve" and c.get("source") == "ram"]
         out.append({"key": "fan", "on": bool(fans),
                     "why": (", ".join(fans) + " đang chạy theo nhiệt RAM") if fans else "Không có quạt nào chọn nguồn RAM"})
+        # 5. Màn TURZX 5.2" có widget nhiệt RAM từng thanh
+        t_on = bool((self.applied.get("turzx") or {}).get("enabled", True))
+        out.append({"key": "turzx", "on": t_on,
+                    "why": 'Màn TURZX 5.2" đang bật' if t_on else 'Màn TURZX đang tắt'})
         return out
 
     def _ram_guard(self, r):
@@ -1265,7 +1485,8 @@ class GlacisController:
         if hasattr(r, "set_ram_active"):
             r.set_ram_active(need)
         if need != self._ram_on:
-            names = {"lcd": 'màn 5"', "live": "Live Telemetry", "tab": "tab RAM", "fan": "quạt"}
+            names = {"lcd": 'màn 5"', "live": "Live Telemetry", "tab": "tab RAM", "fan": "quạt",
+                     "turzx": 'màn TURZX 5.2"'}
             if need:
                 why = ", ".join(names[x["key"]] for x in reasons if x["on"])
                 self._log(f"SMBus: bắt đầu đọc nhiệt RAM (vì {why}).")
@@ -1430,8 +1651,11 @@ class GlacisController:
         return {"ok": True, "mb_led": copy.deepcopy(aura_mb.fill_cfg(self.cfg))}
 
     def mb_led_apply(self, only_id=None):
+        """Áp LED main (bản đã áp dụng) + luôn áp LED RAM theo ram_led đã commit."""
+        self._commit("mb_led")
+        self._commit("ram_led")
+        err = None
         try:
-            self._commit("mb_led")
             m = aura_mb.fill_cfg(self.applied)
             only = [only_id] if only_id else None
             self.aura.apply_cfg(m, only=only)
@@ -1439,22 +1663,102 @@ class GlacisController:
                 self.mb_temp.start()
             else:
                 self.mb_temp.stop()
-            self._save_cfg()
             self._log("Đã áp dụng đèn ARGB main.")
-            return {"ok": True}
         except Exception as e:
+            err = str(e)
             self._log(f"Áp dụng đèn ARGB main lỗi: {e}")
-            return {"ok": False, "error": str(e)}
+        ram_err = self._apply_ram_led_hw()
+        self._save_cfg()
+        if err:
+            res = {"ok": False, "error": err}
+            if ram_err:
+                res["ram_error"] = ram_err
+            return res
+        res = {"ok": True}
+        if ram_err:
+            res["error"] = ram_err
+        return res
 
     def mb_led_all_off(self):
-        """Chỉ đặt nháp: tắt mọi cổng. Phần cứng đổi khi bấm Áp dụng."""
+        """Đặt nháp tắt mọi cổng main + tắt LED RAM (nháp effect=off và phần cứng ngay)."""
         try:
             with self._lock:
                 m = aura_mb.fill_cfg(self.cfg)
                 for p in m["ports"].values():
                     p["off"] = True
+                ene_dram.fill_cfg(self.cfg)["effect"] = "off"
             self._save_cfg()
-            return {"ok": True, "mb_led": copy.deepcopy(aura_mb.fill_cfg(self.cfg))}
+            ram_err = None
+            if ene_dram.fill_cfg(self.cfg).get("enabled"):
+                try:
+                    self.ram_led.off()
+                except Exception as e:
+                    ram_err = str(e)
+                    self._log(f"Tắt LED RAM lỗi: {e}")
+            res = {"ok": True, "mb_led": copy.deepcopy(aura_mb.fill_cfg(self.cfg)),
+                   "ram_led": copy.deepcopy(ene_dram.fill_cfg(self.cfg))}
+            if ram_err:
+                res["error"] = ram_err
+            return res
+        except Exception as e:
+            return {"ok": False, "error": str(e)}
+
+    # ------------------------------------------------------------ actions: RAM LED --
+    def _ram_temp_color(self):
+        s = self._mb_temp_sample
+        return s.get("color") if isinstance(s, dict) else None
+
+    def _apply_ram_led_hw(self):
+        """Áp LED RAM theo self.applied. Lỗi phần cứng: chỉ ghi log, trả chuỗi lỗi."""
+        try:
+            res = ene_dram.resolve(self.applied, temp_color=self._ram_temp_color())
+            if not res.get("enabled"):
+                return None
+            if res["effect"] == "off":
+                self.ram_led.off()
+            else:
+                self.ram_led.apply(res["effect"], [res["color"]], res["speed"], res["brightness"])
+            return None
+        except Exception as e:
+            self._log(f"LED RAM lỗi: {e}")
+            return str(e)
+
+    def _connect_and_restore_ram_led(self):
+        if not ene_dram.fill_cfg(self.applied).get("enabled"):
+            return
+        try:
+            err = self._apply_ram_led_hw()
+            if err is None:
+                self._log("Đã khôi phục LED RAM.")
+        except Exception as e:
+            self._log(f"LED RAM chưa sẵn sàng: {e}")
+
+    def ram_led_info(self):
+        """Quét thiết bị LED RAM ENE (chỉ đọc). Trả {ok, sticks:[{addr,name,leds}], error}."""
+        try:
+            found = self.ram_led.detect()
+            if not found:
+                return {"ok": False, "sticks": [],
+                        "error": "Không tìm thấy LED RAM ENE (AUDA/AUMA) trên SMBus."}
+            sticks = [{"addr": int(s["addr"]), "name": str(s["name"]), "leds": int(s["leds"])}
+                      for s in found]
+            return {"ok": True, "sticks": sticks, "error": ""}
+        except Exception as e:
+            self._log(f"Quét LED RAM lỗi: {e}")
+            return {"ok": False, "sticks": [], "error": str(e)}
+
+    def ram_led_save(self, patch):
+        """Chỉ sửa nháp ram_led (chưa ghi phần cứng); áp dụng khi bấm Áp dụng LED main."""
+        try:
+            with self._lock:
+                m = ene_dram.fill_cfg(self.cfg)
+                if isinstance(patch, dict):
+                    for k in ene_dram.FIELDS:
+                        if k in patch:
+                            m[k] = patch[k]
+                m = ene_dram.fill_cfg(self.cfg)
+            self._save_cfg()
+            return {"ok": True, "ram_led": copy.deepcopy(m)}
         except Exception as e:
             return {"ok": False, "error": str(e)}
 
@@ -1512,6 +1816,7 @@ class GlacisController:
                                 af["channels"][cid][k] = cv[k]
         if apply_now:
             self._commit("mb_fan")
+            self._commit("water")
             self.fan_runner.apply_now()
         self._save_cfg()
         return {"ok": True, "mb_fan": copy.deepcopy(fan_mb.fill_cfg(self.cfg))}
@@ -1540,6 +1845,7 @@ class GlacisController:
 
     def mb_fan_apply_all(self):
         self._commit("mb_fan")
+        self._commit("water")
         if not self.fan_runner.running:
             self.fan_runner.start()
         else:
@@ -1567,6 +1873,9 @@ class GlacisController:
         return {"ok": True}
 
     # ------------------------------------------------------------ actions: VGA LCD --
+    def _gpu_legacy_error(self, what="điều khiển màn/LED card AORUS"):
+        return {"ok": False, "error": f'Đã bỏ {what} trên máy này; dùng tab màn TURZX 5.2".'}
+
     def vga_lcd_save(self, patch):
         with self._lock:
             gc_cfg = _ensure_gpu_cfg(self.cfg)
@@ -1578,6 +1887,7 @@ class GlacisController:
         return {"ok": True, "gpu": copy.deepcopy(_ensure_gpu_cfg(self.cfg))}
 
     def vga_lcd_set_mode(self, mode):
+        return self._gpu_legacy_error()
         mode = max(0, min(7, int(mode)))
         with self._lock:
             gc_cfg = _ensure_gpu_cfg(self.cfg)
@@ -1594,6 +1904,7 @@ class GlacisController:
             return {"ok": False, "error": str(e)}
 
     def vga_lcd_power(self, on):
+        return self._gpu_legacy_error()
         try:
             self._ensure_gpu()
             self.gpu.power(bool(on))
@@ -1603,6 +1914,7 @@ class GlacisController:
             return {"ok": False, "error": str(e)}
 
     def vga_lcd_apply_dash(self, mask, interval):
+        return self._gpu_legacy_error()
         mask = int(mask) & 0xFF
         interval = max(1, min(60, int(interval)))
         with self._lock:
@@ -1620,6 +1932,7 @@ class GlacisController:
             return {"ok": False, "error": str(e)}
 
     def vga_lcd_set_feed(self, on):
+        return self._gpu_legacy_error()
         on = bool(on)
         with self._lock:
             _ensure_gpu_cfg(self.cfg)["feed"] = on
@@ -1639,6 +1952,7 @@ class GlacisController:
             return {"ok": False, "error": str(e)}
 
     def vga_lcd_apply_carousel(self, modes, interval):
+        return self._gpu_legacy_error()
         ms = [int(m) for m in (modes or []) if 0 <= int(m) <= 6] or [0]
         iv = max(1, min(60, int(interval)))
         with self._lock:
@@ -1675,6 +1989,7 @@ class GlacisController:
         return {"ok": True, "path": p, "name": os.path.basename(p)}
 
     def vga_lcd_upload(self, kind, opts=None):
+        return self._gpu_legacy_error()
         opts = opts or {}
         gc_cfg = _ensure_gpu_cfg(self.cfg)
         with self._lock:
@@ -1741,6 +2056,7 @@ class GlacisController:
         return {"ok": True}
 
     def vga_lcd_save_flash(self):
+        return self._gpu_legacy_error()
         try:
             self._ensure_gpu()
             self.gpu.save()
@@ -1749,6 +2065,7 @@ class GlacisController:
             return {"ok": False, "error": str(e)}
 
     def vga_lcd_recover(self):
+        return self._gpu_legacy_error()
         def job():
             self._upload_progress = {"target": "vga", "pct": 0.25, "active": True, "msg": "Đang khôi phục màn VGA..."}
             try:
@@ -1801,6 +2118,7 @@ class GlacisController:
             self.on_tray_refresh_cb()
 
     def vga_led_apply(self):
+        return self._gpu_legacy_error()
         try:
             self._commit("gpu_led")
             self._apply_vga_led_hw(save=True)
@@ -1824,6 +2142,7 @@ class GlacisController:
             return {"ok": False, "error": str(e)}
 
     def vga_led_identify(self, zi):
+        return self._gpu_legacy_error()
         gc_cfg = _ensure_gpu_cfg(self.cfg)
         zmap = gc_cfg.get("rgb_zone_map") or [list(hw) for _, hw in G.RGB_UI_ZONES]
         zi = int(zi)
@@ -1844,6 +2163,7 @@ class GlacisController:
         return {"ok": True}
 
     def vga_toggle_temp_led(self):
+        return None
         if self.gpu_temp_led.running:
             self.gpu_temp_led.stop()
         else:
@@ -1851,6 +2171,196 @@ class GlacisController:
                 self.gpu_temp_led.start()
         if self.on_tray_refresh_cb:
             self.on_tray_refresh_cb()
+
+    # ------------------------------------------------------------ actions: TURZX 5.2" --
+    def turzx_info(self):
+        try:
+            info = self.turzx_runner.info()
+            return {
+                "ok": True,
+                "connected": bool(info.get("connected")),
+                "native": [720, 1280],
+                "fps_max": TS.FPS_MAX,
+                "video": bool(os.path.isfile(TS.DEFAULT_VIDEO_PATH)),
+                "video_convert": TS.video_convert_available(),
+                "error": str(info.get("error") or ""),
+                "firmware": str(info.get("firmware") or ""),
+                "mode": str(info.get("mode") or ""),
+                "active": str(info.get("active") or ""),
+                "state": str(info.get("state") or ""),
+            }
+        except Exception as e:
+            return {"ok": False, "connected": False, "native": [720, 1280], "fps_max": TS.FPS_MAX,
+                    "video": bool(os.path.isfile(TS.DEFAULT_VIDEO_PATH)),
+                    "video_convert": TS.video_convert_available(), "error": str(e)}
+
+    def turzx_save(self, patch):
+        try:
+            with self._lock:
+                t = TS.fill_cfg(self.cfg)
+                if isinstance(patch, dict):
+                    if isinstance(patch.get("layouts"), dict):
+                        for lid, layout in patch["layouts"].items():
+                            if not isinstance(layout, dict):
+                                continue
+                            lid = str(lid)
+                            prev = t["layouts"].get(lid) if isinstance(t.get("layouts"), dict) else None
+                            norm = TS.normalize_layout(lid, layout)
+                            if isinstance(prev, dict):
+                                if "template" not in norm and prev.get("template"):
+                                    norm["template"] = prev["template"]
+                                if "rev" not in norm and "rev" in prev:
+                                    norm["rev"] = prev["rev"]
+                            norm["edited"] = True
+                            t["layouts"][lid] = norm
+                    for k in ("enabled", "brightness", "rotate", "fps", "active", "quota_state"):
+                        if k in patch:
+                            t[k] = patch[k]
+                t = TS.fill_cfg(self.cfg)
+            self._save_cfg()
+            return {"ok": True, "turzx": copy.deepcopy(t)}
+        except Exception as e:
+            return {"ok": False, "error": str(e), "turzx": copy.deepcopy(self.cfg.get("turzx") or {})}
+
+    def turzx_apply(self):
+        try:
+            with self._lock:
+                t = TS.fill_cfg(self.cfg)
+                layout = t["layouts"].get(t["active"])
+                if layout is None:
+                    return {"ok": False, "error": "Chưa có bố cục nào được chọn."}
+                bg = layout.get("background") or {}
+                if str(bg.get("type") or "") == "video":
+                    val = str(bg.get("value") or "")
+                    if val.lower().endswith(".mp4"):
+                        if not TS.video_convert_available():
+                            return {"ok": False, "error": "Chưa tìm thấy ffmpeg trong PATH để chuyển video .mp4."}
+                        h264 = TS.ensure_h264(val, log=self._log)
+                        if not h264:
+                            return {"ok": False, "error": "Không chuyển được video .mp4 sang .h264."}
+                        bg["value"] = h264
+            self._commit("turzx")
+            self._save_cfg()
+            try:
+                if not self.turzx_runner.running:
+                    self.turzx_runner.start()
+                else:
+                    self.turzx_runner.restart()
+            except Exception as e:
+                self._log(f'Màn TURZX 5.2": {e}')
+            self._log('Đã áp dụng cấu hình màn TURZX 5.2".')
+            return {"ok": True}
+        except Exception as e:
+            self._log(f'Áp dụng màn TURZX 5.2" lỗi: {e}')
+            return {"ok": False, "error": str(e)}
+
+    def turzx_preview(self, layout_id=None):
+        return TS.get_preview_png(self, layout_id)
+
+    def turzx_sources(self):
+        try:
+            feed = self._get_turzx_feed()
+            return feed.sources()
+        except Exception as e:
+            self._log(f'TURZX nguồn dữ liệu lỗi: {e}')
+            return []
+
+    def turzx_widget_types(self):
+        return TS.widget_types()
+
+    def turzx_templates(self):
+        out = []
+        for tpl in TS.templates():
+            try:
+                png = TS.render_template_thumb(self, tpl)
+            except Exception as e:
+                self._log(f'TURZX mẫu "{tpl.get("name")}" lỗi: {e}')
+                png = ""
+            out.append({"id": tpl["id"], "name": tpl["name"], "orient": tpl["orient"], "png": png})
+        return out
+
+    def turzx_add_layout(self, template_id=None, name=None):
+        try:
+            with self._lock:
+                t = TS.fill_cfg(self.cfg)
+                layout = None
+                if template_id:
+                    tpl = next((x for x in TS.templates() if x["id"] == str(template_id)), None)
+                    if tpl is None:
+                        return {"ok": False, "error": "Mẫu không tồn tại.", "turzx": copy.deepcopy(t)}
+                    layout = copy.deepcopy(tpl["layout"])
+                else:
+                    layout = TS._blank_layout(name or "Bố cục mới")
+                if name:
+                    layout["name"] = str(name)
+                elif template_id and layout.get("name"):
+                    layout["name"] = str(layout["name"])
+                lid = TS._new_layout_id(t["layouts"])
+                t["layouts"][lid] = TS.normalize_layout(lid, layout)
+                if name:
+                    t["layouts"][lid]["name"] = str(name)
+                t["active"] = lid
+                t = TS.fill_cfg(self.cfg)
+            self._save_cfg()
+            return {"ok": True, "id": lid, "turzx": copy.deepcopy(t)}
+        except Exception as e:
+            return {"ok": False, "error": str(e), "turzx": copy.deepcopy(self.cfg.get("turzx") or {})}
+
+    def turzx_delete_layout(self, id):
+        try:
+            with self._lock:
+                t = TS.fill_cfg(self.cfg)
+                lid = str(id)
+                if lid not in t["layouts"]:
+                    return {"ok": False, "error": "Bố cục không tồn tại.", "turzx": copy.deepcopy(t)}
+                if len(t["layouts"]) <= 1:
+                    return {"ok": False, "error": "Không thể xoá bố cục cuối cùng.", "turzx": copy.deepcopy(t)}
+                del t["layouts"][lid]
+                if t.get("active") == lid:
+                    t["active"] = next(iter(t["layouts"]))
+                t = TS.fill_cfg(self.cfg)
+            self._save_cfg()
+            return {"ok": True, "turzx": copy.deepcopy(t)}
+        except Exception as e:
+            return {"ok": False, "error": str(e), "turzx": copy.deepcopy(self.cfg.get("turzx") or {})}
+
+    def turzx_duplicate_layout(self, id):
+        try:
+            with self._lock:
+                t = TS.fill_cfg(self.cfg)
+                lid = str(id)
+                src = t["layouts"].get(lid)
+                if src is None:
+                    return {"ok": False, "error": "Bố cục không tồn tại.", "turzx": copy.deepcopy(t)}
+                new_id = TS._new_layout_id(t["layouts"])
+                dup = copy.deepcopy(src)
+                dup["name"] = f'{src.get("name") or lid} (bản sao)'
+                t["layouts"][new_id] = TS.normalize_layout(new_id, dup)
+                t["layouts"][new_id]["name"] = str(dup["name"])
+                t["active"] = new_id
+                t = TS.fill_cfg(self.cfg)
+            self._save_cfg()
+            return {"ok": True, "id": new_id, "turzx": copy.deepcopy(t)}
+        except Exception as e:
+            return {"ok": False, "error": str(e), "turzx": copy.deepcopy(self.cfg.get("turzx") or {})}
+
+    def turzx_pick_file(self, kind):
+        kind = str(kind or "").strip().lower()
+        if kind == "image":
+            types = ("Ảnh (*.png;*.jpg;*.jpeg;*.bmp;*.webp;*.gif)", "Tất cả (*.*)")
+            title = "Chọn ảnh cho màn TURZX"
+        elif kind == "gif":
+            types = ("Ảnh động GIF (*.gif)", "Tất cả (*.*)")
+            title = "Chọn ảnh động GIF cho màn TURZX"
+        elif kind == "video":
+            types = ("Video (*.mp4;*.h264)", "Tất cả (*.*)")
+            title = "Chọn video nền cho màn TURZX"
+        else:
+            return {"ok": False, "error": "Loại tệp không hợp lệ."}
+        p = self.pick_file(title, types)
+        if not p:
+            return {"ok": False, "cancelled": True}
+        return {"ok": True, "path": p}
 
     # ------------------------------------------------------------ PIL preview rendering --
     @staticmethod
@@ -2366,6 +2876,22 @@ class GlacisJsApi:
     def mb_led_detect(self):
         return self._c.mb_led_detect()
 
+    def ram_led_info(self):
+        return self._c.ram_led_info()
+
+    def ram_led_save(self, patch):
+        return self._c.ram_led_save(patch)
+
+    # Water cooling
+    def water_info(self):
+        return self._c.water_info()
+
+    def water_save(self, patch):
+        return self._c.water_save(patch)
+
+    def water_default_curve(self):
+        return self._c.water_default_curve()
+
     # Main Fan
     def mb_fan_save(self, patch, apply_now=False):
         return self._c.mb_fan_save(patch, apply_now=apply_now)
@@ -2441,6 +2967,41 @@ class GlacisJsApi:
 
     def vga_led_identify(self, zi):
         return self._c.vga_led_identify(zi)
+
+
+    # TURZX 5.2"
+    def turzx_info(self):
+        return self._c.turzx_info()
+
+    def turzx_save(self, patch):
+        return self._c.turzx_save(patch)
+
+    def turzx_apply(self):
+        return self._c.turzx_apply()
+
+    def turzx_preview(self, layout_id=None):
+        return self._c.turzx_preview(layout_id)
+
+    def turzx_sources(self):
+        return self._c.turzx_sources()
+
+    def turzx_widget_types(self):
+        return self._c.turzx_widget_types()
+
+    def turzx_templates(self):
+        return self._c.turzx_templates()
+
+    def turzx_add_layout(self, template_id=None, name=None):
+        return self._c.turzx_add_layout(template_id, name)
+
+    def turzx_delete_layout(self, id):
+        return self._c.turzx_delete_layout(id)
+
+    def turzx_duplicate_layout(self, id):
+        return self._c.turzx_duplicate_layout(id)
+
+    def turzx_pick_file(self, kind):
+        return self._c.turzx_pick_file(kind)
 
 
 # ---------------------------------------------------------------- Local HTTP Server --

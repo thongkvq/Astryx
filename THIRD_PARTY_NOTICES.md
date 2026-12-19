@@ -26,6 +26,13 @@ Pillow, hidapi, pyusb, libusb-package, pynvml, pythonnet, pystray, pywebview, ps
 
 Giao thức màn LCD / LED được tìm hiểu từ: OpenRGB-ASUS-LCD-Plugin (ImaEternal), X870E-LCD-Tool, CodeTorchAI/AorusLcd, OpenRGB.
 
+### Màn TURZX (`turzx_lcd.py`)
+
+- [jijiechen/turing-monitor](https://github.com/jijiechen/turing-monitor) — giấy phép **MIT**, Copyright (c) 2026 Jay Chen. Tài liệu giao thức, hằng số, vector kiểm tra và hành vi thiết bị.
+- [xushouzun/TurzxOpenSource](https://github.com/xushouzun/TurzxOpenSource) — giấy phép **MIT**, Copyright (c) 2026 WinUsbDisplay contributors. Bảng lệnh và chi tiết định dạng gói.
+- `turzx_lcd.py` được viết lại từ các dữ kiện giao thức công khai; không chép mã nguồn của các dự án trên.
+- Đối chiếu thêm: [mathoudebine/turing-smart-screen-python](https://github.com/mathoudebine/turing-smart-screen-python) (GPL-3.0), [potato2058/turxzEasycommands](https://github.com/potato2058/turxzEasycommands) (GPL-3.0), [wanpidan1234-design/turzx-studio](https://github.com/wanpidan1234-design/turzx-studio) (không có giấy phép) và usausa/turing-smart-screen (MIT) — chỉ dùng dữ kiện kỹ thuật/đo lường, không chép mã.
+
 ## Nhãn hiệu & hình ảnh
 
 ASUS, ROG, Aura, Armoury Crate là nhãn hiệu của ASUSTeK Computer Inc. GIGABYTE, AORUS là nhãn hiệu của GIGA-BYTE Technology Co., Ltd. NVIDIA, GeForce là nhãn hiệu của NVIDIA Corporation.
