@@ -3,7 +3,7 @@ chcp 65001 >nul
 cd /d "%~dp0"
 set /p VER=<VERSION
 echo ==================================================
-echo   GLACIS v%VER% - Tao bo cai dat thuong mai (Setup)
+echo   Astryx v%VER% - Tao bo cai dat thuong mai (Setup)
 echo ==================================================
 echo   Bo cai kieu bootstrapper: may cai thieu WebView2 / PawnIO
 echo   thi bo cai tu tai dung thanh phan do roi cai.
@@ -13,11 +13,11 @@ echo.
 echo [1/5] Kiem tra thu vien Python...
 python -m pip install -q -r requirements.txt pyinstaller || goto :fail
 
-:: 2. Dong goi dang thu muc -> dist\GLACIS\
-echo [2/5] Dang dong goi GLACIS (dang thu muc)...
-python -m PyInstaller --noconfirm --clean GLACIS_dir.spec || goto :fail
-if not exist "dist\GLACIS\GLACIS.exe" (
-    echo Khong thay dist\GLACIS\GLACIS.exe sau khi dong goi.
+:: 2. Dong goi dang thu muc -> dist\Astryx\
+echo [2/5] Dang dong goi Astryx (dang thu muc)...
+python -m PyInstaller --noconfirm --clean Astryx_dir.spec || goto :fail
+if not exist "dist\Astryx\Astryx.exe" (
+    echo Khong thay dist\Astryx\Astryx.exe sau khi dong goi.
     goto :fail
 )
 
@@ -25,9 +25,9 @@ if not exist "dist\GLACIS\GLACIS.exe" (
 ::    May cai thieu thanh phan nao thi bo cai tu tai thanh phan do (co thanh tien do).
 echo [3/5] Bo cai kieu bootstrapper - bo qua buoc tai thanh phan offline.
 
-:: 4. (Tuy chon) Ky so GLACIS.exe - can chung chi code signing (.pfx)
-::    Dat file vao sign\glacis.pfx va dat bien moi truong GLACIS_PFX_PASS truoc khi chay.
-call :sign "dist\GLACIS\GLACIS.exe"
+:: 4. (Tuy chon) Ky so Astryx.exe - can chung chi code signing (.pfx)
+::    Dat file vao sign\astryx.pfx va dat bien moi truong ASTRYX_PFX_PASS truoc khi chay.
+call :sign "dist\Astryx\Astryx.exe"
 
 :: 5. Inno Setup
 set "ISCC="
@@ -46,23 +46,23 @@ if not defined ISCC (
     goto :fail
 )
 echo [5/5] Dang tao file cai dat...
-"%ISCC%" /Q GLACIS.iss || (
+"%ISCC%" /Q Astryx.iss || (
     echo Neu bao "Can Inno Setup 6.6 tro len": chay  winget upgrade JRSoftware.InnoSetup  roi chay lai.
     goto :fail
 )
-call :sign "installer\GLACIS_Setup_%VER%.exe"
+call :sign "installer\Astryx_Setup_%VER%.exe"
 
 echo.
-echo Hoan tat! File cai dat: installer\GLACIS_Setup_%VER%.exe
+echo Hoan tat! File cai dat: installer\Astryx_Setup_%VER%.exe
 echo Chep file nay sang may khac la cai duoc. May thieu WebView2/PawnIO thi can mang de tu tai.
 pause
 exit /b 0
 
 :: ---------------------------------------------------------------
 :sign
-if not exist "sign\glacis.pfx" exit /b 0
-if not defined GLACIS_PFX_PASS (
-    echo   [ky so] Co sign\glacis.pfx nhung chua dat GLACIS_PFX_PASS - bo qua ky.
+if not exist "sign\astryx.pfx" exit /b 0
+if not defined ASTRYX_PFX_PASS (
+    echo   [ky so] Co sign\astryx.pfx nhung chua dat ASTRYX_PFX_PASS - bo qua ky.
     exit /b 0
 )
 set "SIGNTOOL="
@@ -72,7 +72,7 @@ if not defined SIGNTOOL (
     exit /b 0
 )
 echo   [ky so] %~1
-"%SIGNTOOL%" sign /f "sign\glacis.pfx" /p "%GLACIS_PFX_PASS%" /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 "%~1"
+"%SIGNTOOL%" sign /f "sign\astryx.pfx" /p "%ASTRYX_PFX_PASS%" /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 "%~1"
 exit /b 0
 
 :fail

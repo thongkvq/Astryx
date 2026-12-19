@@ -17,7 +17,7 @@ if %errorlevel% neq 0 (
 :: Kiem tra Python
 where python >nul 2>&1
 if %errorlevel% neq 0 (
-    echo [GLACIS] Khong tim thay Python trong PATH. Vui long cai Python 3.10+.
+    echo [Astryx] Khong tim thay Python trong PATH. Vui long cai Python 3.10+.
     pause
     exit /b 1
 )
@@ -25,15 +25,15 @@ if %errorlevel% neq 0 (
 :: Dam bao thu vien can thiet (bao gom pywebview)
 python -c "import webview, PIL, hid, pystray" >nul 2>&1
 if %errorlevel% neq 0 (
-    echo [GLACIS] Dang cai dat thu vien can thiet...
+    echo [Astryx] Dang cai dat thu vien can thiet...
     python -m pip install -r requirements.txt
 )
 
-:: Khoi chay GLACIS khong cua so console
+:: Khoi chay Astryx khong cua so console
 where pythonw >nul 2>&1
 if %errorlevel% equ 0 (
-    start "" pythonw "%~dp0glacis.py" %*
+    start "" pythonw "%~dp0astryx.py" %*
 ) else (
-    start "" python "%~dp0glacis.py" %*
+    start "" python "%~dp0astryx.py" %*
 )
 exit /b 0

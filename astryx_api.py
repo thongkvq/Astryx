@@ -1,5 +1,5 @@
 """
-GLACIS - Backend API & Local Asset/Preview Server for WebView2 UI.
+Astryx - Backend API & Local Asset/Preview Server for WebView2 UI.
 Reuses all hardware drivers (rog_lcd, aorus_gpu, aura_mb, fan_mb, sensor_lhm,
 temp_led, vga_demo, vga_hero, gpu_view, ui_extras) with shared config.json.
 """
@@ -40,7 +40,7 @@ import win_guard as WG
 import gpu_tint as GTI
 import sysinfo
 
-APP_NAME = "GLACIS"
+APP_NAME = "Astryx"
 
 # Phong cach giao dien (web/styles.css: html[data-skin=...]); "classic" = Sovereign cu
 UI_SKINS = ("rog", "glacial", "astral", "classic")
@@ -63,13 +63,13 @@ HERE = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
 
 
 def _log_file_path():
-    """Nhat ky ra file: canh app (logs/glacis.log) neu ghi duoc, khong thi %LOCALAPPDATA%/GLACIS."""
+    """Nhat ky ra file: canh app (logs/astryx.log) neu ghi duoc, khong thi %LOCALAPPDATA%/Astryx."""
     app_dir = os.path.dirname(os.path.abspath(sys.argv[0] if getattr(sys, "frozen", False) else __file__))
     for d in (os.path.join(app_dir, "logs"),
-              os.path.join(os.environ.get("LOCALAPPDATA") or os.path.expanduser("~"), "GLACIS")):
+              os.path.join(os.environ.get("LOCALAPPDATA") or os.path.expanduser("~"), "Astryx")):
         try:
             os.makedirs(d, exist_ok=True)
-            p = os.path.join(d, "glacis.log")
+            p = os.path.join(d, "astryx.log")
             with open(p, "a", encoding="utf-8"):
                 pass
             return p
@@ -418,8 +418,8 @@ class RamLedFollower:
             self._last_t = self._clock()
 
 
-class GlacisController:
-    """Central hardware orchestrator + preview renderer for GLACIS."""
+class AstryxController:
+    """Central hardware orchestrator + preview renderer for Astryx."""
 
     def __init__(self):
         self.cfg = RL.load_config()
@@ -551,7 +551,7 @@ class GlacisController:
         self._turzx_feed = None
         self.turzx_runner = TS.TurzxRunner(self, log=self._log)
 
-        # Window / Tray hooks populated by glacis.py
+        # Window / Tray hooks populated by astryx.py
         self.window = None
         self.on_show_cb = None
         self.on_hide_cb = None
@@ -1061,7 +1061,7 @@ class GlacisController:
     def start(self, start_hidden=False):
         self._hidden = bool(start_hidden)
         threading.Thread(target=self._startup_sequence, args=(bool(start_hidden),),
-                         daemon=True, name="GlacisStartup").start()
+                         daemon=True, name="AstryxStartup").start()
 
     def _diag_sensors(self):
         """Ghi vao nhat ky tinh trang cac thu cam bien can (de do loi khi may thay doi phan mem)."""
@@ -3185,10 +3185,10 @@ class GlacisController:
 
 
 # ---------------------------------------------------------------- JS API Bridge --
-class GlacisJsApi:
+class AstryxJsApi:
     """Clean JSON-safe methods exposed to WebView2 via window.pywebview.api.*"""
 
-    def __init__(self, ctrl: GlacisController):
+    def __init__(self, ctrl: AstryxController):
         self._c = ctrl
 
     # Bootstrap & Polling
@@ -3424,10 +3424,10 @@ class GlacisJsApi:
 
 
 # ---------------------------------------------------------------- Local HTTP Server --
-class GlacisHttpServer:
+class AstryxHttpServer:
     """Lightweight localhost-only HTTP server for static web files, assets, and dynamic PIL previews."""
 
-    def __init__(self, ctrl: GlacisController):
+    def __init__(self, ctrl: AstryxController):
         self.ctrl = ctrl
         self.server = None
         self.port = 0
@@ -3532,7 +3532,7 @@ class GlacisHttpServer:
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         self.server.daemon_threads = True
         self.port = self.server.server_address[1]
-        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True, name="GlacisHttp")
+        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True, name="AstryxHttp")
         self.thread.start()
         return f"http://127.0.0.1:{self.port}/"
 

@@ -1,4 +1,4 @@
-"""GLACIS v2.3.2 - to mau den LED tren hinh card RTX 5090 theo cai dat LED that.
+"""Astryx v2.3.2 - to mau den LED tren hinh card RTX 5090 theo cai dat LED that.
 
 - Dai LED / chu AORUS / vong quat tren anh goc (nhieu mau) duoc doi sang mau cua vung tuong ung.
 - Vung tat -> ve mau bac (khong sang). Kieu nhieu mau (Color Cycle, Wave...) -> giu anh goc.

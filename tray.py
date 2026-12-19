@@ -10,7 +10,7 @@ import subprocess
 import sys
 import threading
 
-TASK_NAME = "RogLcdStudio"
+TASK_NAME = "Astryx"
 IPC_PORT = 47391
 _NOWIN = 0x08000000 if sys.platform == "win32" else 0   # CREATE_NO_WINDOW
 
@@ -100,7 +100,7 @@ def _ping_show(timeout=5.0):
 
 
 def _kill_hung_instance():
-    """Tắt tiến trình GLACIS cũ đang giữ cổng IPC mà không trả lời. Chỉ tắt đúng chương trình GLACIS."""
+    """Tắt tiến trình Astryx cũ đang giữ cổng IPC mà không trả lời. Chỉ tắt đúng chương trình Astryx."""
     try:
         import psutil
     except Exception:
@@ -120,8 +120,8 @@ def _kill_hung_instance():
                 continue
             p = psutil.Process(cn.pid)
             name = (p.name() or "").lower()
-            if name != my_name and "glacis" not in name:
-                continue                      # không phải GLACIS -> không đụng vào
+            if name != my_name and "astryx" not in name:
+                continue                      # không phải Astryx -> không đụng vào
             p.kill()
             p.wait(5)
             killed = True
@@ -203,7 +203,7 @@ $t = New-ScheduledTaskTrigger -AtLogOn -User $user
 $t.Delay = 'PT20S'
 $p = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Highest
 $s = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew
-Register-ScheduledTask -TaskName {_q(TASK_NAME)} -Action $a -Trigger $t -Principal $p -Settings $s -Description 'GLACIS - Liquid Glass Hardware Control' -Force | Out-Null
+Register-ScheduledTask -TaskName {_q(TASK_NAME)} -Action $a -Trigger $t -Principal $p -Settings $s -Description 'Astryx - ROG hardware control' -Force | Out-Null
 """
     r = _ps(script)
     if r.returncode != 0:
@@ -260,7 +260,7 @@ class Tray:
                     threading.Thread(target=fn, daemon=True).start()
             return _h
 
-        items = [pystray.MenuItem("Mở GLACIS", call(on_show), default=True)]
+        items = [pystray.MenuItem("Mở Astryx", call(on_show), default=True)]
         if temp_toggle:
             def _tt(*_):
                 temp_toggle()
@@ -268,7 +268,7 @@ class Tray:
             items.append(pystray.MenuItem("LED VGA theo nhiệt độ", _tt,
                                           checked=lambda _: bool(temp_running and temp_running())))
         items += [pystray.Menu.SEPARATOR, pystray.MenuItem("Thoát", call(on_quit))]
-        self.icon = pystray.Icon("GLACIS", make_icon_image(), app_name, pystray.Menu(*items))
+        self.icon = pystray.Icon("Astryx", make_icon_image(), app_name, pystray.Menu(*items))
         self._notified = False
         threading.Thread(target=self.icon.run, daemon=True, name="Tray").start()
 

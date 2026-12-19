@@ -1,5 +1,5 @@
 /* =========================================================================
-   GLACIS v2.3.1 — Sovereign Liquid Glass Frontend Controller
+   Astryx v2.3.1 — Sovereign Liquid Glass Frontend Controller
    ========================================================================= */
 (function () {
   "use strict";
@@ -5424,7 +5424,7 @@
   }
 
   // Expose hibernate hook for Python Mode 1 Tray Hide/Show
-  window.__glacisSetHidden = function (isHidden) {
+  window.__astryxSetHidden = function (isHidden) {
     state.hidden = !!isHidden;
     state.ssdWatching = isHidden ? false : null;   // backend tự ngừng khi ẩn; hiện lại thì báo lại
     if (state.hidden) {
@@ -5498,8 +5498,8 @@
     } catch (e) {
       // v2.3.4: không bỏ cuộc sau 1 lần lỗi — thử lại (trước đây lỗi 1 lần là giao diện đứng luôn)
       initFails += 1;
-      console.error("GLACIS init error:", e);
-      if (initFails === 6) toast("Không khởi tạo được giao diện GLACIS, đang thử lại…", true);
+      console.error("Astryx init error:", e);
+      if (initFails === 6) toast("Không khởi tạo được giao diện Astryx, đang thử lại…", true);
     } finally {
       initBusy = false;
     }

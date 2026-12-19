@@ -1,7 +1,7 @@
 # -*- mode: python ; coding: utf-8 -*-
-# GLACIS - cau hinh dong goi DUY NHAT.
-#  - build_installer.bat: dang THU MUC (dist\GLACIS\) cho bo cai Inno Setup - mo nhanh, it bi antivirus bao nham.
-#  - build_exe.bat (GLACIS.spec dat ONEFILE = True roi chay file nay): 1 file dist\GLACIS.exe chay khong can cai.
+# Astryx - cau hinh dong goi DUY NHAT.
+#  - build_installer.bat: dang THU MUC (dist\Astryx\) cho bo cai Inno Setup - mo nhanh, it bi antivirus bao nham.
+#  - build_exe.bat (Astryx.spec dat ONEFILE = True roi chay file nay): 1 file dist\Astryx.exe chay khong can cai.
 import os
 
 ONEFILE = globals().get("ONEFILE", False)
@@ -48,7 +48,7 @@ for sub in ("fonts", "assets"):
             turzx_datas.append((os.path.join(root, name), root))
 
 a = Analysis(
-    ['glacis.py'],
+    ['astryx.py'],
     pathex=[],
     binaries=[],
     datas=asset_datas + turzx_datas + [('web', 'web'), ('tools/PresentMon.exe', 'tools'), ('VERSION', '.')] + lhm_datas,
@@ -64,7 +64,7 @@ a = Analysis(
 pyz = PYZ(a.pure)
 
 _exe_args = dict(
-    name='GLACIS',
+    name='Astryx',
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
@@ -84,4 +84,4 @@ if ONEFILE:
     exe = EXE(pyz, a.scripts, a.binaries, a.datas, [], runtime_tmpdir=None, upx_exclude=[], **_exe_args)
 else:
     exe = EXE(pyz, a.scripts, [], exclude_binaries=True, **_exe_args)
-    coll = COLLECT(exe, a.binaries, a.datas, strip=False, upx=False, upx_exclude=[], name='GLACIS')
+    coll = COLLECT(exe, a.binaries, a.datas, strip=False, upx=False, upx_exclude=[], name='Astryx')

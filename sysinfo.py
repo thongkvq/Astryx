@@ -1,4 +1,4 @@
-"""Doc cau hinh may (WMI/registry/display) va ghep vao assets/rig.json cho GLACIS."""
+"""Doc cau hinh may (WMI/registry/display) va ghep vao assets/rig.json cho Astryx."""
 
 from __future__ import annotations
 

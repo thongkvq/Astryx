@@ -1,4 +1,4 @@
-# Go Armoury Crate va cac app ASUS tranh quyen voi GLACIS.
+# Go Armoury Crate va cac app ASUS tranh quyen voi Astryx.
 # Chay bang PowerShell (Admin). Script tu xin quyen Admin neu thieu.
 #   powershell -ExecutionPolicy Bypass -File uninstall-asus.ps1          -> go tat ca
 #   powershell -ExecutionPolicy Bypass -File uninstall-asus.ps1 -Check   -> chi liet ke phan con sot

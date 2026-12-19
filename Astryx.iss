@@ -1,16 +1,16 @@
-﻿; GLACIS - bo cai dat thuong mai (Inno Setup 6.6+ / 7). Build bang build_installer.bat
+﻿; Astryx - bo cai dat thuong mai (Inno Setup 6.6+ / 7). Build bang build_installer.bat
 ; - Kieu BOOTSTRAPPER (v2.3.4): bo cai tu quet may, thieu thanh phan nao (WebView2, PawnIO) thi tu tai dung
 ;   thanh phan do (co thanh tien do) roi cai. May da du thi khong can mang.
 ; - Trang "Kiem tra he thong" truoc khi cai; trong luc cai hien danh sach thanh phan + dau tich xanh.
-#define AppName "GLACIS"
+#define AppName "Astryx"
 ; so phien ban: doc tu file VERSION (1 cho duy nhat)
 #define VerFile FileOpen(AddBackslash(SourcePath) + "VERSION")
 #if !VerFile
-  #error Khong thay file VERSION canh GLACIS.iss
+  #error Khong thay file VERSION canh Astryx.iss
 #endif
 #define AppVersion Trim(FileRead(VerFile))
 #expr FileClose(VerFile)
-#define AppExe "GLACIS.exe"
+#define AppExe "Astryx.exe"
 #define AppPublisher "Đào Trọng Hiếu"
 ; Thanh phan tai khi thieu. WebView2: bootstrapper chinh thuc cua Microsoft (~2 MB, tu tai ban moi nhat).
 ; PawnIO: ghim ban 2.2.0 + kiem SHA-256 (giong build_installer.bat cu) -> file tai ve sai la bo cai tu tu choi.
@@ -25,7 +25,7 @@
 #endif
 
 [Setup]
-AppId={{6B1E2C3A-9F47-4D8E-A2B5-3C7D1E9F0A42}
+AppId={{3EB1246D-6A44-4563-AB87-B7D75888FE81}
 AppName={#AppName}
 AppVersion={#AppVersion}
 AppVerName={#AppName} {#AppVersion}
@@ -46,7 +46,7 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0.17763
 OutputDir=installer
-OutputBaseFilename=GLACIS_Setup_{#AppVersion}
+OutputBaseFilename=Astryx_Setup_{#AppVersion}
 SetupIconFile=assets\app_icon.ico
 UninstallDisplayIcon={app}\{#AppExe}
 UninstallDisplayName={#AppName} {#AppVersion}
@@ -90,7 +90,7 @@ ButtonNewFolder=&Tạo thư mục mới
 BrowseDialogTitle=Chọn thư mục
 BrowseDialogLabel=Chọn 1 thư mục trong danh sách rồi bấm OK.
 ExitSetupTitle=Thoát cài đặt
-ExitSetupMessage=Cài đặt chưa xong. Thoát bây giờ thì GLACIS sẽ chưa được cài.%n%nBạn có thể chạy lại bộ cài bất cứ lúc nào.%n%nThoát cài đặt?
+ExitSetupMessage=Cài đặt chưa xong. Thoát bây giờ thì Astryx sẽ chưa được cài.%n%nBạn có thể chạy lại bộ cài bất cứ lúc nào.%n%nThoát cài đặt?
 WelcomeLabel1=Chào mừng đến với bộ cài [name]
 WelcomeLabel2=Bộ cài sẽ cài [name/ver] vào máy.%n%nĐiều khiển màn hình 5", đèn ARGB, LED RAM, quạt và bơm của ROG Crosshair X870E Glacial, màn TURZX 5.2" và nước làm mát (T_Sensor, LEAKSHIELD).%n%nBộ cài tự kiểm tra máy: thiếu thành phần nào sẽ tự tải đúng thành phần đó rồi cài. Máy đã đủ thì không cần mạng.
 WizardSelectDir=Chọn nơi cài đặt
@@ -128,7 +128,7 @@ Name: "desktopicon"; Description: "Tạo icon ngoài Desktop"; GroupDescription:
 Name: "autostart"; Description: "Khởi động cùng Windows (chạy ẩn dưới khay hệ thống)"; GroupDescription: "Tuỳ chọn:"
 
 [Files]
-Source: "dist\GLACIS\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "dist\Astryx\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 ; WebView2 + PawnIO KHONG con kem trong bo cai: thieu thi tai o trang "Tai thanh phan" ([Code])
 
 [InstallDelete]
@@ -140,11 +140,11 @@ Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"
 Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\{#AppExe}"; Description: "Mở GLACIS ngay"; Flags: postinstall nowait skipifsilent shellexec
+Filename: "{app}\{#AppExe}"; Description: "Mở Astryx ngay"; Flags: postinstall nowait skipifsilent shellexec
 
 [UninstallRun]
-Filename: "{app}\{#AppExe}"; Parameters: "--quit"; Flags: runhidden waituntilterminated; RunOnceId: "GlacisQuit"
-Filename: "{app}\{#AppExe}"; Parameters: "--autostart off"; Flags: runhidden waituntilterminated; RunOnceId: "GlacisAutostartOff"
+Filename: "{app}\{#AppExe}"; Parameters: "--quit"; Flags: runhidden waituntilterminated; RunOnceId: "AstryxQuit"
+Filename: "{app}\{#AppExe}"; Parameters: "--autostart off"; Flags: runhidden waituntilterminated; RunOnceId: "AstryxAutostartOff"
 
 [Code]
 const
@@ -285,7 +285,7 @@ begin
 end;
 
 { ---------------------------------------------------------------- phan cung duoc ho tro }
-{ GLACIS chi danh cho ROG Crosshair X870E Glacial + AORUS RTX 5090 (Gigabyte, PCI 10DE:2B85, subsystem vendor 1458) }
+{ Astryx chi danh cho ROG Crosshair X870E Glacial + AORUS RTX 5090 (Gigabyte, PCI 10DE:2B85, subsystem vendor 1458) }
 function BoardProduct: String;
 var
   S: String;
@@ -527,7 +527,7 @@ begin
     SetSt(SysIc[8], SysDe[8], ST_WARN, 'Còn: ' + S + ' · nên gỡ để khỏi giành đèn/quạt');
 
   if not HardwareSupported then begin
-    SysNote.Caption := #$26A0 + '  GLACIS chỉ cài được trên ROG Crosshair X870E Glacial. ' +
+    SysNote.Caption := #$26A0 + '  Astryx chỉ cài được trên ROG Crosshair X870E Glacial. ' +
       'Ghi lệnh lên phần cứng khác có thể làm sai đèn LED, màn LCD hoặc quạt.';
     SysNote.Font.Color := C_FAIL;
     SysNote.Font.Style := [fsBold];
@@ -548,7 +548,7 @@ var
   Y, TW: Integer;
 begin
   SysPage := CreateCustomPage(wpWelcome, 'Kiểm tra hệ thống',
-    'GLACIS chỉ dành cho ROG Crosshair X870E Glacial.');
+    'Astryx chỉ dành cho ROG Crosshair X870E Glacial.');
   TW := ScaleX(168);
   Y := 0;
   AddRow(SysPage.Surface, SysIc, SysTi, SysDe, Y, TW, 'Bo mạch chủ');               Y := Y + ScaleY(24);
@@ -591,7 +591,7 @@ begin
   P := WizardForm.InstallingPage;
   TW := ScaleX(190);
   Y := WizardForm.ProgressGauge.Top + WizardForm.ProgressGauge.Height + ScaleY(22);
-  AddRow(P, InsIc, InsTi, InsDe, Y, TW, 'Chép file GLACIS');                 Y := Y + ScaleY(27);
+  AddRow(P, InsIc, InsTi, InsDe, Y, TW, 'Chép file Astryx');                 Y := Y + ScaleY(27);
   AddRow(P, InsIc, InsTi, InsDe, Y, TW, 'Microsoft Edge WebView2');          Y := Y + ScaleY(27);
   AddRow(P, InsIc, InsTi, InsDe, Y, TW, 'Driver PawnIO');                    Y := Y + ScaleY(27);
   AddRow(P, InsIc, InsTi, InsDe, Y, TW, 'Khởi động cùng Windows');           Y := Y + ScaleY(27);
@@ -610,7 +610,7 @@ var
   Names: array of String;
 begin
   SetArrayLength(Names, I_COUNT);
-  Names[I_FILES] := 'GLACIS';
+  Names[I_FILES] := 'Astryx';
   Names[I_WV2] := 'WebView2';
   Names[I_PAWN] := 'PawnIO';
   Names[I_AUTO] := 'Khởi động cùng Windows';
@@ -780,7 +780,7 @@ begin
   { cai im lang (/SILENT, /VERYSILENT) khong qua trang Kiem tra -> chan o day }
   if WizardSilent and not HardwareSupported then begin
     Log('Huy: phan cung khong duoc ho tro.');
-    SuppressibleMsgBox('GLACIS chỉ cài được trên ROG Crosshair X870E Glacial.',
+    SuppressibleMsgBox('Astryx chỉ cài được trên ROG Crosshair X870E Glacial.',
       mbCriticalError, MB_OK, IDOK);
     Result := False;
   end;
@@ -831,7 +831,7 @@ begin
     InstallComponents;
 end;
 
-{ Cap nhat de len ban cu: dong GLACIS dang chay mot cach em (tra quat ve BIOS) truoc khi chep file }
+{ Cap nhat de len ban cu: dong Astryx dang chay mot cach em (tra quat ve BIOS) truoc khi chep file }
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
   Old: String;

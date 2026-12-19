@@ -1,11 +1,11 @@
-# Dong bo GLACIS tu ban phat trien (X:) sang ban chay that tren o local.
+# Dong bo Astryx tu ban phat trien (X:) sang ban chay that tren o local.
 # Tien trinh Admin khong thay o mang map (X:), nen run.bat phai chay tu o local.
-#   powershell -ExecutionPolicy Bypass -File deploy-local.ps1 [-Dest C:\GLACIS] [-Run]
-param([string]$Dest = 'C:\GLACIS', [switch]$Run)
+#   powershell -ExecutionPolicy Bypass -File deploy-local.ps1 [-Dest C:\Astryx] [-Run]
+param([string]$Dest = 'C:\Astryx', [switch]$Run)
 
 $Src = Split-Path $PSScriptRoot -Parent
-if (Get-CimInstance Win32_Process -Filter "Name='pythonw.exe' OR Name='python.exe'" | Where-Object { $_.CommandLine -match 'glacis\.py' }) {
-    Write-Host "GLACIS dang chay - thoat app (khay > Thoat) roi chay lai." -ForegroundColor Yellow
+if (Get-CimInstance Win32_Process -Filter "Name='pythonw.exe' OR Name='python.exe'" | Where-Object { $_.CommandLine -match 'astryx\.py' }) {
+    Write-Host "Astryx dang chay - thoat app (khay > Thoat) roi chay lai." -ForegroundColor Yellow
 }
 # /MIR giu Dest giong het Src, tru cac thu muc/tep loai tru va du lieu rieng cua ban chay (logs)
 robocopy $Src $Dest /MIR /XD .git .delegate setup-windows __pycache__ logs dist build installer /XF *.pyc /NFL /NDL /NJH /NP | Out-Host

@@ -530,7 +530,7 @@ def main(argv=None):
             s.reconfigure(encoding="utf-8", errors="replace")
         except Exception:
             pass
-    ap = argparse.ArgumentParser(description="GLACIS - LED RAM ENE DDR5 (SMBus)")
+    ap = argparse.ArgumentParser(description="Astryx - LED RAM ENE DDR5 (SMBus)")
     g = ap.add_mutually_exclusive_group(required=True)
     g.add_argument("--scan", action="store_true", help="Chỉ đọc và in thiết bị LED RAM")
     g.add_argument("--test", action="store_true", help="Đỏ tĩnh 3 giây rồi khôi phục trạng thái cũ")

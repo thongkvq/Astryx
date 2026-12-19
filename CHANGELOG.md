@@ -1,3 +1,13 @@
+# Astryx v1.0.0 (19/12/2026)
+
+Bản riêng cho máy ROG (X870E Glacial, RTX 5080 Astral tản nước), tách từ GLACIS v2.3.4 và đổi tên thành **Astryx**.
+
+- **Tên và nhận diện mới**: Astryx (Glacial × Astral). Icon ngôi sao tinh thể băng có lõi đỏ ROG, bản sáng và bản tối, vẽ bằng `tools/make_astryx_brand.py` (icon exe, khay, bộ cài, logo giao diện, ảnh bộ cài).
+- Đổi tên file (`astryx.py`, `astryx_api.py`, `Astryx.iss`, `Astryx_dir.spec`), exe `Astryx.exe`, bộ cài `Astryx_Setup_<ver>.exe`, tác vụ tự khởi động `Astryx`, AppId bộ cài mới. Thư mục cấu hình `%APPDATA%\RogLcdStudio` giữ nguyên nên không mất cài đặt quạt/LED/màn hình.
+- Gồm mọi thay đổi của bản PC: màn TURZX 5.2" (mẫu ROG), LED RAM ENE, LED v2 (nguồn nhiệt CPU/GPU/nước, Lăng kính, preset ROG, nhịp RAM), nhiệt nước T_Sensor + LEAKSHIELD, quạt theo nhiệt nước, tự đọc cấu hình máy, giao diện 4 phong cách ROG, test quạt/bơm.
+- **Thu xuống khay đóng hẳn WebView2**: dưới khay còn khoảng 60 MB RAM (trước khoảng 530–740 MB).
+- Bộ cài chỉ cần main X870E Glacial; card đồ hoạ khác chỉ đọc cảm biến.
+
 # GLACIS v2.3.4 (18/12/2026)
 
 Sửa lỗi "lâu lâu mở app bị treo, phải tắt đi mở lại".

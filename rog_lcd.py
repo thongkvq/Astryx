@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """
 Driver man LCD 5" tren ASUS ROG Crosshair X870E Glacial / Extreme (khong can Armoury Crate)
-+ cau hinh, cam bien, vong chay thong so cho GLACIS.
++ cau hinh, cam bien, vong chay thong so cho Astryx.
 
 Giao thuc lay tu OpenRGB-ASUS-LCD-Plugin (ImaEternal) / X870E-LCD-Tool:
   - HID interface 1 (MI_01): report 0xEC, 65 byte  -> lenh dieu khien
   - Bulk EP 0x02 tren interface 0 (MI_00, can WinUSB) -> du lieu anh JPEG, khoi 4096 byte
 
-Lenh chan doan (glacis.py chuyen tiep):  --list-sensors | --aura-info | --aura-test3
+Lenh chan doan (astryx.py chuyen tiep):  --list-sensors | --aura-info | --aura-test3
 """
 
 import argparse
@@ -934,14 +934,14 @@ class SlideshowRunner:
 # --------------------------------------------------------------------------- #
 
 def main():
-    """Lenh chan doan (khong mo giao dien). Giao dien: glacis.py / GLACIS.exe."""
+    """Lenh chan doan (khong mo giao dien). Giao dien: astryx.py / Astryx.exe."""
     # Log co dau: tranh UnicodeEncodeError khi console/file khong phai UTF-8
     for st in (sys.stdout, sys.stderr):
         try:
             st.reconfigure(encoding="utf-8", errors="replace")
         except Exception:
             pass
-    ap = argparse.ArgumentParser(description="GLACIS - lệnh chẩn đoán phần cứng")
+    ap = argparse.ArgumentParser(description="Astryx - lệnh chẩn đoán phần cứng")
     ap.add_argument("--list-sensors", action="store_true", help="in toàn bộ cảm biến đọc được rồi thoát")
     ap.add_argument("--aura-info", action="store_true", help="in thông tin bộ LED Aura trên main rồi thoát")
     ap.add_argument("--aura-test3", action="store_true",
@@ -961,7 +961,7 @@ def main():
         for k, (v, u) in sorted(hub.read().items()):
             print(f"{k} = {'--' if v is None else f'{v:.2f}'} {u}")
     else:
-        print("Giao diện: chạy glacis.py (hoặc GLACIS.exe). Lệnh chẩn đoán: --list-sensors | --aura-info | --aura-test3")
+        print("Giao diện: chạy astryx.py (hoặc Astryx.exe). Lệnh chẩn đoán: --list-sensors | --aura-info | --aura-test3")
 
 
 if __name__ == "__main__":

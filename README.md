@@ -1,4 +1,4 @@
-# GLACIS
+# Astryx
 
 App Windows tự làm để điều khiển màn LCD, LED, quạt cho **ASUS ROG Crosshair X870E Glacial** và **Gigabyte AORUS RTX 5090 Master ICE**, thay cho Armoury Crate và Gigabyte Control Center.
 
@@ -38,12 +38,12 @@ python -m pip install -r requirements.txt
 :: 3a. Chay thu tu code (tu xin quyen admin)
 run.bat
 
-:: 3b. Hoac dong goi bo cai -> installer\GLACIS_Setup_<phien ban>.exe
+:: 3b. Hoac dong goi bo cai -> installer\Astryx_Setup_<phien ban>.exe
 build_installer.bat
 ```
 
 `build_installer.bat` tự cài PyInstaller và Inno Setup (qua winget) nếu máy chưa có.
-`build_exe.bat` đóng gói ra 1 file `dist\GLACIS.exe` chạy không cần cài.
+`build_exe.bat` đóng gói ra 1 file `dist\Astryx.exe` chạy không cần cài.
 
 Bộ cài kiểu **bootstrapper**: chỉ chứa app (~40 MB), máy cài thiếu WebView2 hoặc PawnIO thì tự tải đúng phần đó (có thanh tiến độ).
 
@@ -51,8 +51,8 @@ Bộ cài kiểu **bootstrapper**: chỉ chứa app (~40 MB), máy cài thiếu 
 
 | Đường dẫn | Nội dung |
 |---|---|
-| `glacis.py` | Điểm vào: cửa sổ pywebview, khay, 1 instance, lệnh dòng lệnh |
-| `glacis_api.py` | Bộ điều khiển trung tâm + API cho giao diện + server ảnh nội bộ |
+| `astryx.py` | Điểm vào: cửa sổ pywebview, khay, 1 instance, lệnh dòng lệnh |
+| `astryx_api.py` | Bộ điều khiển trung tâm + API cho giao diện + server ảnh nội bộ |
 | `web/` | Giao diện (HTML/CSS/JS) chạy trong WebView2 |
 | `rog_lcd.py` | Driver màn LCD main, cấu hình, cảm biến, vòng chạy thông số |
 | `aura_mb.py` | LED Aura trên main |
@@ -61,13 +61,13 @@ Bộ cài kiểu **bootstrapper**: chỉ chứa app (~40 MB), máy cài thiếu 
 | `sensor_lhm.py`, `fps_pm.py` | Cảm biến LibreHardwareMonitor, FPS qua PresentMon |
 | `assets/`, `installer_assets/` | Ảnh app, ảnh bộ cài |
 | `lhm/`, `tools/` | Thư viện LibreHardwareMonitor, PresentMon.exe |
-| `GLACIS.iss` | Script bộ cài Inno Setup |
+| `Astryx.iss` | Script bộ cài Inno Setup |
 
-Lệnh chẩn đoán: `python glacis.py --list-sensors` · `--aura-info` · `--aura-test3`
+Lệnh chẩn đoán: `python astryx.py --list-sensors` · `--aura-info` · `--aura-test3`
 
 ## Giấy phép
 
-Code GLACIS: **MIT** — xem [LICENSE](LICENSE).
-Thư viện, công cụ đi kèm và nhãn hiệu, hình ảnh của các hãng: xem [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). GLACIS là dự án cá nhân, không liên kết với ASUS, GIGABYTE hay NVIDIA.
+Code Astryx: **MIT** — xem [LICENSE](LICENSE).
+Thư viện, công cụ đi kèm và nhãn hiệu, hình ảnh của các hãng: xem [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Astryx là dự án cá nhân, không liên kết với ASUS, GIGABYTE hay NVIDIA.
 
 > ⚠️ App ghi trực tiếp xuống phần cứng (I2C, SuperIO, USB). Dùng với rủi ro của bạn.

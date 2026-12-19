@@ -2,11 +2,11 @@
 
 quota-tray (app riêng của chủ máy) ghi trạng thái quota Claude/Gemini/OpenCode tại
 `\\\\192.168.100.2\\NVME-FAST\\Test AI\\Agent\\tools\\quota-tray\\state\\<COMPUTERNAME>\\state.json`
-(đường UNC: GLACIS chạy quyền Admin nên không thấy ổ mạng map `X:`). Nếu UNC không
+(đường UNC: Astryx chạy quyền Admin nên không thấy ổ mạng map `X:`). Nếu UNC không
 đọc được thì thử `X:\\Test AI\\Agent\\tools\\quota-tray\\state\\<COMPUTERNAME>\\state.json`.
 Module này chỉ đọc file đó, không ghi, không gọi mạng, và không bao giờ raise ra vòng lặp chính.
 
-Ứng dụng GLACIS có thể truyền đường dẫn trong `cfg["turzx"]["quota_state"]`
+Ứng dụng Astryx có thể truyền đường dẫn trong `cfg["turzx"]["quota_state"]`
 (rỗng -> dùng danh sách mặc định UNC rồi X:).
 """
 

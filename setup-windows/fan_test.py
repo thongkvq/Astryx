@@ -1,19 +1,19 @@
-"""Test quat/bom cua GLACIS (chay rieng, quyen admin, GLACIS phai dang tat).
+"""Test quat/bom cua Astryx (chay rieng, quyen admin, Astryx phai dang tat).
 
 Tung kenh: ghi PWM o vai muc, doi quat on dinh, doc RPM; xong tra ve BIOS.
 Bom: khong bao gio duoi max(min_pct, 60) %.
-Ket qua: C:\\GLACIS\\logs\\fan_test.json (+ .txt de doc nhanh).
+Ket qua: C:\\Astryx\\logs\\fan_test.json (+ .txt de doc nhanh).
 """
 import json
 import sys
 import time
 import traceback
 
-sys.path.insert(0, r"C:\GLACIS")
+sys.path.insert(0, r"C:\Astryx")
 import fan_mb  # noqa: E402
 import rog_lcd as RL  # noqa: E402
 
-OUT = r"C:\GLACIS\logs\fan_test"
+OUT = r"C:\Astryx\logs\fan_test"
 FAN_LEVELS = [30, 60, 100]
 SETTLE_S = 7.0      # quat/bom can vai giay de len/xuong toc do
 SAMPLE_S = 2.0      # lay trung binh RPM 2 giay cuoi

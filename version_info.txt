@@ -1,17 +1,17 @@
-# MAU thong tin phien ban nhung vao GLACIS.exe (Properties > Details).
-# GLACIS.spec / GLACIS_dir.spec thay $VER4 / $VER / $TUPLE bang so trong file VERSION -> build\version_info.gen.txt
+# MAU thong tin phien ban nhung vao Astryx.exe (Properties > Details).
+# Astryx.spec / Astryx_dir.spec thay $VER4 / $VER / $TUPLE bang so trong file VERSION -> build\version_info.gen.txt
 VSVersionInfo(
   ffi=FixedFileInfo(filevers=$TUPLE, prodvers=$TUPLE, mask=0x3f, flags=0x0, OS=0x40004,
                     fileType=0x1, subtype=0x0, date=(0, 0)),
   kids=[
     StringFileInfo([StringTable('040904B0', [
       StringStruct('CompanyName', 'Đào Trọng Hiếu'),
-      StringStruct('FileDescription', 'GLACIS - X870E Glacial & RTX 5090 MASTER ICE control'),
+      StringStruct('FileDescription', 'Astryx - ROG X870E Glacial hardware control (LCD, LED, fan, pump, water)'),
       StringStruct('FileVersion', '$VER4'),
-      StringStruct('InternalName', 'GLACIS'),
+      StringStruct('InternalName', 'Astryx'),
       StringStruct('LegalCopyright', '© 2026 Đào Trọng Hiếu'),
-      StringStruct('OriginalFilename', 'GLACIS.exe'),
-      StringStruct('ProductName', 'GLACIS'),
+      StringStruct('OriginalFilename', 'Astryx.exe'),
+      StringStruct('ProductName', 'Astryx'),
       StringStruct('ProductVersion', '$VER')])]),
     VarFileInfo([VarStruct('Translation', [1033, 1200])])
   ]

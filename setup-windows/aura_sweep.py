@@ -1,11 +1,11 @@
 """Quet 5 kenh ARGB cua bo Aura tren main (Direct mode, khong luu) de biet thiet bi cam o kenh nao.
-Moi kenh sang 1 mau rieng trong 5 giay roi tat; cuoi cung ap lai cau hinh LED da luu cua GLACIS.
-  python -I aura_sweep.py [thu muc GLACIS]   (mac dinh C:\\GLACIS)
+Moi kenh sang 1 mau rieng trong 5 giay roi tat; cuoi cung ap lai cau hinh LED da luu cua Astryx.
+  python -I aura_sweep.py [thu muc Astryx]   (mac dinh C:\\Astryx)
 """
 import json, os, sys, time
 
 sys.stdout.reconfigure(encoding="utf-8")   # log tieng Viet cua aura_mb (python -I bo qua PYTHONIOENCODING)
-APP = sys.argv[1] if len(sys.argv) > 1 else r"C:\GLACIS"
+APP = sys.argv[1] if len(sys.argv) > 1 else r"C:\Astryx"
 sys.path.insert(0, APP)
 import aura_mb as A  # noqa: E402
 
@@ -32,6 +32,6 @@ finally:
     try:
         with open(cfg_path, encoding="utf-8") as f:
             m = A.fill_cfg(json.load(f))
-        print("Ap lai cau hinh GLACIS:", a.apply_cfg(m), flush=True)
+        print("Ap lai cau hinh Astryx:", a.apply_cfg(m), flush=True)
     finally:
         a.close()

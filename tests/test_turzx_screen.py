@@ -820,7 +820,7 @@ class TestConfig(unittest.TestCase):
 class TestApiDraftApply(unittest.TestCase):
     def _controller(self):
         import rog_lcd as RL
-        import glacis_api as GA
+        import astryx_api as GA
 
         saved = []
         patcher = mock.patch.multiple(
@@ -830,7 +830,7 @@ class TestApiDraftApply(unittest.TestCase):
         )
         patcher.start()
         self.addCleanup(patcher.stop)
-        ctrl = GA.GlacisController()
+        ctrl = GA.AstryxController()
         ctrl.turzx_runner.start = lambda: None
         ctrl.turzx_runner.restart = lambda: None
         return ctrl, saved

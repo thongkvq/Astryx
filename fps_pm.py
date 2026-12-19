@@ -1,4 +1,4 @@
-"""GLACIS v2.3.2 - FPS game dang chay (PresentMon cua Intel, doc su kien ETW cua Windows).
+"""Astryx v2.3.2 - FPS game dang chay (PresentMon cua Intel, doc su kien ETW cua Windows).
 
 Khong chen vao game -> an toan voi anti-cheat. Chi chay PresentMon khi co dong FPS tren man main
 (acquire/release dem so nguoi dung), tat han khi khong can.
@@ -17,11 +17,11 @@ import threading
 import time
 
 PM_EXE = "PresentMon.exe"
-SESSION = "GLACIS_FPS"
+SESSION = "ASTRYX_FPS"
 WINDOW_S = 1.0          # cua so tinh FPS
 STALE_S = 3.0           # qua lau khong nhan khung moi -> coi nhu khong co game (ETW gui theo dot ~1 s)
-# khong can theo doi: compositor, giao dien GLACIS (WebView2), trinh duyet nen
-EXCLUDE = ("dwm.exe", "msedgewebview2.exe", "GLACIS.exe", "python.exe", "pythonw.exe")
+# khong can theo doi: compositor, giao dien Astryx (WebView2), trinh duyet nen
+EXCLUDE = ("dwm.exe", "msedgewebview2.exe", "Astryx.exe", "python.exe", "pythonw.exe")
 
 _lock = threading.Lock()
 _mon = None
@@ -115,7 +115,7 @@ def _foreground():
 
 
 def _job_kill_on_close(proc):
-    """Gan PresentMon vao Job object: GLACIS chet (ke ca bi kill) thi PresentMon chet theo."""
+    """Gan PresentMon vao Job object: Astryx chet (ke ca bi kill) thi PresentMon chet theo."""
     try:
         k32 = ctypes.WinDLL("kernel32")                        # rieng, khong dung chung argtypes
 

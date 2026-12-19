@@ -2,12 +2,12 @@
 1) Hoi bang kenh hieu ung (0x31/0xB1) nhu OpenRGB.  2) Gui SetGen1 (EC 52 53 00 01).
 3) Direct tung kenh 0..4 moi kenh 1 mau, 4 s.  4) Static trang moi slot (mask FFFF), de nguyen.
 KHONG gui 0x3F 55 -> khong ghi flash; khoi dong lai may la ve mac dinh.
-  python -I aura_gen1_test.py [thu muc GLACIS]   (mac dinh C:\\GLACIS)
+  python -I aura_gen1_test.py [thu muc Astryx]   (mac dinh C:\\Astryx)
 """
 import os, sys, time
 
 sys.stdout.reconfigure(encoding="utf-8")
-APP = sys.argv[1] if len(sys.argv) > 1 else r"C:\GLACIS"
+APP = sys.argv[1] if len(sys.argv) > 1 else r"C:\Astryx"
 sys.path.insert(0, APP)
 import aura_mb as A  # noqa: E402
 

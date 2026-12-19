@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-GLACIS — Sovereign Liquid Glass Hardware Control Studio
+Astryx — Sovereign Liquid Glass Hardware Control Studio
 ASUS ROG Crosshair X870E Glacial (5" LCD, ARGB LED, Fan/Pump)
 & AORUS RTX 5090 MASTER ICE (Edge View LCD, RGB Fusion LED).
 """
@@ -24,7 +24,7 @@ def _init_win32_dpi():
     if sys.platform != "win32":
         return
     try:
-        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("GLACIS.App")
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Astryx.App")
     except Exception:
         pass
     try:
@@ -161,7 +161,7 @@ def run_app(start_hidden=False, debug=False):
     _init_clr()
 
     import webview
-    import glacis_api as API
+    import astryx_api as API
     import tray as TRAY
 
     state = {"window": None, "quitting": False, "tray": None, "single": None, "releasing": False}
@@ -171,10 +171,10 @@ def run_app(start_hidden=False, debug=False):
     ico_path = TRAY.icon_path("ico")
     chrome = _Win32WindowChrome(ico_path, TRAY.icon_path("ico", "light"))
 
-    ctrl = API.GlacisController()
+    ctrl = API.AstryxController()
     if _CLR_ERR:
         ctrl._log(f"Nạp .NET (pythonnet) lỗi: {_CLR_ERR}")
-    js_api = API.GlacisJsApi(ctrl)
+    js_api = API.AstryxJsApi(ctrl)
 
     def _initial_theme():
         t = ctrl.cfg.get("ui_theme", "system")
@@ -192,7 +192,7 @@ def run_app(start_hidden=False, debug=False):
             pass
 
     ctrl.on_theme_cb = on_theme
-    server = API.GlacisHttpServer(ctrl)
+    server = API.AstryxHttpServer(ctrl)
 
     def eval_js(script, timeout=3.0):
         """v2.3.4: pywebview evaluate_js chờ kết quả KHÔNG giới hạn thời gian; WebView2 không trả lời
@@ -231,7 +231,7 @@ def run_app(start_hidden=False, debug=False):
                 ctrl.apply_window_guard()
             except Exception:
                 pass
-            eval_js("window.__glacisSetHidden && window.__glacisSetHidden(false)")
+            eval_js("window.__astryxSetHidden && window.__astryxSetHidden(false)")
             _reload_if_stuck()
         finally:
             show_lock.release()
@@ -268,7 +268,7 @@ def run_app(start_hidden=False, debug=False):
                 state["releasing"] = False
                 ctrl._log(f"Giao diện: đóng cửa sổ lỗi: {e}")
         else:
-            eval_js("window.__glacisSetHidden && window.__glacisSetHidden(true)")
+            eval_js("window.__astryxSetHidden && window.__astryxSetHidden(true)")
             try:
                 w.hide()
             except Exception:
@@ -314,7 +314,7 @@ def run_app(start_hidden=False, debug=False):
     # Single instance guard
     single = TRAY.SingleInstance(show_window, quit_app)
     if not single.acquire():
-        print("GLACIS đang chạy — đã đưa cửa sổ lên.")
+        print("Astryx đang chạy — đã đưa cửa sổ lên.")
         return
     state["single"] = single
 
@@ -337,9 +337,9 @@ def run_app(start_hidden=False, debug=False):
     _pair = _bg.get(ctrl.cfg.get("ui_skin", "rog"), _bg["rog"])
     bg_hex = _pair[0] if eff_theme == "light" else _pair[1]
 
-    # Kéo cửa sổ do GLACIS tự làm (native HTCAPTION, win_guard.begin_drag) — tắt cơ chế kéo bằng JS của pywebview
+    # Kéo cửa sổ do Astryx tự làm (native HTCAPTION, win_guard.begin_drag) — tắt cơ chế kéo bằng JS của pywebview
     try:
-        webview.settings["DRAG_REGION_SELECTOR"] = ".glacis-pwv-drag-disabled"
+        webview.settings["DRAG_REGION_SELECTOR"] = ".astryx-pwv-drag-disabled"
     except Exception:
         pass
 
@@ -384,7 +384,7 @@ def run_app(start_hidden=False, debug=False):
             ctrl._log("Giao diện: WebView2 đã nạp trang.")
             chrome.apply(window)
             if hidden and ctrl._hidden:
-                eval_js("window.__glacisSetHidden && window.__glacisSetHidden(true)")
+                eval_js("window.__astryxSetHidden && window.__astryxSetHidden(true)")
 
         ctrl._log(f"Giao diện: tạo cửa sổ ({'ẩn xuống khay' if hidden else 'hiện'}).")
         window.events.closing += on_closing
@@ -412,9 +412,9 @@ def run_app(start_hidden=False, debug=False):
     # Start hardware backend (sensors, LCD, LED, Fan, boot auto-restore)
     ctrl.start(start_hidden=bool(start_hidden))
 
-    # Dedicated Edge WebView2 user-data directory in %LOCALAPPDATA%\GLACIS\WebView2
+    # Dedicated Edge WebView2 user-data directory in %LOCALAPPDATA%\Astryx\WebView2
     local_app = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
-    wv_storage = os.path.join(local_app, "GLACIS", "WebView2")
+    wv_storage = os.path.join(local_app, "Astryx", "WebView2")
     os.makedirs(wv_storage, exist_ok=True)
 
     release_ui = ctrl.cfg.get("tray_release_ui", True)
@@ -451,7 +451,7 @@ def run_app(start_hidden=False, debug=False):
 def _safe_std_streams():
     """v2.3.4: exe khong console co the co stdout ma hoa cp1252 (hoac khong reconfigure duoc) ->
     print chu co dau lam app vang loi 'charmap codec can't encode'. Doi sang UTF-8; khong doi duoc
-    thi cho print vao devnull (log that van ghi ra logs/glacis.log)."""
+    thi cho print vao devnull (log that van ghi ra logs/astryx.log)."""
     for name in ("stdout", "stderr"):
         st = getattr(sys, name, None)
         try:
@@ -474,11 +474,11 @@ def main():
             _ver = f.read().strip()
     except OSError:
         _ver = "?"
-    ap = argparse.ArgumentParser(description=f"GLACIS v{_ver}")
+    ap = argparse.ArgumentParser(description=f"Astryx v{_ver}")
     ap.add_argument("--tray", action="store_true", help="khởi động ẩn dưới khay hệ thống")
     ap.add_argument("--debug", action="store_true", help="bật DevTools kiểm tra giao diện")
     # Dùng cho bộ cài đặt / gỡ cài đặt
-    ap.add_argument("--quit", action="store_true", help="đóng GLACIS đang chạy (trả quạt về BIOS) rồi thoát")
+    ap.add_argument("--quit", action="store_true", help="đóng Astryx đang chạy (trả quạt về BIOS) rồi thoát")
     ap.add_argument("--autostart", choices=["on", "off"], help="bật/tắt khởi động cùng Windows")
     # Lệnh chẩn đoán phần cứng (chuyển cho rog_lcd.py)
     ap.add_argument("--list-sensors", action="store_true", help="in toàn bộ cảm biến rồi thoát")

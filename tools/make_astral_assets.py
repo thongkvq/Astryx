@@ -1,4 +1,4 @@
-"""Tao anh card ROG Astral RTX 5080 cho giao dien GLACIS tu anh goc trong assets/gpu/astral/.
+"""Tao anh card ROG Astral RTX 5080 cho giao dien Astryx tu anh goc trong assets/gpu/astral/.
 
 Cach chay (tu thu muc goc du an):
     python3 tools/make_astral_assets.py

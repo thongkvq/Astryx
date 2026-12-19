@@ -1,6 +1,6 @@
-"""Backend man TURZX 5.2" cho GLACIS.
+"""Backend man TURZX 5.2" cho Astryx.
 
-Gom: render bo cuc widget (PIL), nguon du lieu (Hub cam bien GLACIS, quat/bom, mang,
+Gom: render bo cuc widget (PIL), nguon du lieu (Hub cam bien Astryx, quat/bom, mang,
 o dia, quota AI, gio), lich su graph, mau co san, va runner nen day khung len man.
 
 Driver USB that nam o `turzx/device.py` (Screen) — dung nguyen giao thuc da kiem
@@ -43,7 +43,7 @@ BASE_DIR = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
 TURZX_DIR = os.path.join(BASE_DIR, "turzx")
 TURZX_ASSET_DIR = os.path.join(TURZX_DIR, "assets")
 TURZX_FONT_DIR = os.path.join(TURZX_DIR, "fonts")
-GLACIS_ASSET_DIR = os.path.join(BASE_DIR, "assets")
+ASTRYX_ASSET_DIR = os.path.join(BASE_DIR, "assets")
 DEFAULT_VIDEO_NAME = "bg_rog.h264"
 DEFAULT_VIDEO_PATH = os.path.join(TURZX_ASSET_DIR, DEFAULT_VIDEO_NAME)
 
@@ -81,8 +81,8 @@ DEFAULT_NUM_FONT = "ChakraPetch-Bold"
 def _font_dirs() -> list[str]:
     dirs = [
         TURZX_FONT_DIR,
-        os.path.join(GLACIS_ASSET_DIR, "fonts"),
-        GLACIS_ASSET_DIR,
+        os.path.join(ASTRYX_ASSET_DIR, "fonts"),
+        ASTRYX_ASSET_DIR,
         TURZX_ASSET_DIR,
     ]
     return [d for d in dirs if os.path.isdir(d)]
@@ -90,7 +90,7 @@ def _font_dirs() -> list[str]:
 
 @lru_cache(maxsize=64)
 def _font_path(name: str) -> str | None:
-    """Tim file .ttf theo ten font trong turzx/fonts hoac assets cua GLACIS."""
+    """Tim file .ttf theo ten font trong turzx/fonts hoac assets cua Astryx."""
     if not name:
         return None
     filename = FONT_FILES.get(name, name)
@@ -1003,7 +1003,7 @@ def _layout_templates() -> OrderedDict[str, dict[str, Any]]:
             "background": {"type": "color", "value": "#05070c", "fit": "cover"},
             "widgets": [
                 _widget("hdr_bg", "rect", 24, 24, 672, 104, {"fill": "#0b0e15", "alpha": 210, "radius": 14}, 0),
-                _widget("title", "text", 48, 32, 224, 48, {"text": "GLACIS", "size": 30, "font": "ChakraPetch-Bold", "color": "#f4f7fc"}, 1),
+                _widget("title", "text", 48, 32, 224, 48, {"text": "ASTRYX", "size": 30, "font": "ChakraPetch-Bold", "color": "#f4f7fc"}, 1),
                 _widget("date", "clock", 48, 80, 224, 32, {"format": "%d/%m/%Y", "size": 18, "color": "#8491a6", "font": "BeVietnamPro-Regular"}, 1),
                 _widget("clock", "clock", 296, 32, 376, 80, {"format": "%H:%M:%S", "size": 48, "font": "ChakraPetch-Bold", "color": "#f4f7fc", "align": "right"}, 1),
                 _widget("cpu_gauge", "gauge", 40, 144, 304, 304, {"source": "cpu_temp", "label": "CPU", "min": 0, "max": 100, "thickness": 24, "color": "#00e5ff", "warn": 80, "hot": 90, "decimals": 1}, 1),
@@ -1052,7 +1052,7 @@ def _layout_templates() -> OrderedDict[str, dict[str, Any]]:
             "widgets": [
                 # Header xo cheo kieu Strix
                 _widget("hdr_tag", "rect", 16, 16, 336, 60, {"fill": "#e30019", "fill2": "#8f0012", "gradient": "horizontal", "alpha": 238, "skew": 18, "outline": "#ff3b52", "border_width": 1, "glow": 3}, 0),
-                _widget("rog_brand", "text", 38, 22, 290, 48, {"text": "ROG // GLACIS", "size": 26, "font": "ChakraPetch-Bold", "color": "#ffffff", "letter_spacing": 3, "glow": 2, "glow_color": "#ff0a2b"}, 1),
+                _widget("rog_brand", "text", 38, 22, 290, 48, {"text": "ROG // ASTRYX", "size": 26, "font": "ChakraPetch-Bold", "color": "#ffffff", "letter_spacing": 3, "glow": 2, "glow_color": "#ff0a2b"}, 1),
                 _widget("hdr_mid", "rect", 368, 16, 616, 60, {"fill": "#120a0d", "fill2": "#1c0e14", "gradient": "horizontal", "alpha": 225, "chamfer": 12, "chamfer_corners": "tr_bl", "outline": "#6e1424", "border_width": 1, "accent_line": "bottom", "accent_color": "#ff0a2b"}, 0),
                 _widget("rog_rig", "text", 388, 24, 380, 44, {"text": "X870E GLACIAL | ASTRAL 5080", "size": 15, "font": "ChakraPetch-SemiBold", "color": "#c9b3b8", "letter_spacing": 2}, 1),
                 _widget("rog_fps", "value", 784, 20, 180, 52, {"source": "fps", "label": "FPS", "size": 30, "label_size": 11, "decimals": 0, "color": "#ff0a2b", "label_color": "#a38d93", "align": "right", "glow": 2}, 1),
@@ -1967,7 +1967,7 @@ def _pair_hub(raw: Any) -> tuple[float | None, str]:
 
 
 class DataFeed:
-    """Doc moi nguon du lieu cua man TURZX tu GLACIS + psutil + quota."""
+    """Doc moi nguon du lieu cua man TURZX tu Astryx + psutil + quota."""
 
     def __init__(self, ctrl):
         self.ctrl = ctrl
@@ -1992,7 +1992,7 @@ class DataFeed:
             else:
                 reg[key] = {"key": key, "label": label, "unit": unit, "group": group}
 
-        # -- hub cam bien GLACIS (LHM + HWiNFO shared memory + FPS + [Tong hop]) --
+        # -- hub cam bien Astryx (LHM + HWiNFO shared memory + FPS + [Tong hop]) --
         hub: dict[str, Any] = {}
         try:
             hub_obj = ctrl._get_hub()
@@ -2065,7 +2065,7 @@ class DataFeed:
                 clock_max = _hub_num(found[0])
         data["cpu_clock_max"] = clock_max
 
-        # GPU (NVML sampler cua GLACIS giu nguyen, khong doc/ghi I2C AORUS)
+        # GPU (NVML sampler cua Astryx giu nguyen, khong doc/ghi I2C AORUS)
         smp = getattr(ctrl, "_gpu_sample", None) or {}
         if not isinstance(smp, dict):
             smp = {}
@@ -2415,7 +2415,7 @@ def resolve_path(value: Any) -> str | None:
     candidates = [
         os.path.abspath(s),
         os.path.join(TURZX_ASSET_DIR, s),
-        os.path.join(GLACIS_ASSET_DIR, s),
+        os.path.join(ASTRYX_ASSET_DIR, s),
         os.path.join(BASE_DIR, s),
         os.path.join(TURZX_DIR, s),
     ]
@@ -4274,7 +4274,7 @@ def turzx_data_dir() -> str:
 
 
 def ensure_h264(path: Any, log=None) -> str | None:
-    """Chuyen .mp4 -> .h264 1280x720 baseline 25 fps trong thu muc du lieu GLACIS.
+    """Chuyen .mp4 -> .h264 1280x720 baseline 25 fps trong thu muc du lieu Astryx.
 
     Tra duong dan .h264; None neu khong co ffmpeg / chuyen loi. File .h264 tra nguyen.
     """

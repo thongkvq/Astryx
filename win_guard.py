@@ -1,4 +1,4 @@
-"""GLACIS window guard (v2.3.2).
+"""Astryx window guard (v2.3.2).
 
 - Chặn phóng to toàn màn hình (bỏ WS_MAXIMIZEBOX + MaximumSize của Form).
 - Giới hạn cỡ cửa sổ tối đa theo "Cỡ giao diện" (100/125/150 %) và DPI màn.

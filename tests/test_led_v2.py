@@ -1,4 +1,4 @@
-"""Test tinh (khong phan cung) cho GLACIS LED v2: nguon nhiet, canh bao nuoc, Lang kinh, RAM theo main, preset."""
+"""Test tinh (khong phan cung) cho Astryx LED v2: nguon nhiet, canh bao nuoc, Lang kinh, RAM theo main, preset."""
 
 from __future__ import annotations
 
@@ -15,8 +15,8 @@ if ROOT not in sys.path:
 
 import aura_mb
 import ene_dram
-import glacis_api
-from glacis_api import GlacisController
+import astryx_api
+from astryx_api import AstryxController
 
 
 class FakeAura:
@@ -145,13 +145,13 @@ class TestSourceRead(unittest.TestCase):
 
     def test_dispatch_per_source(self):
         d = self._dummy()
-        self.assertEqual(GlacisController._read_led_temp(d, "cpu"), 61.0)
-        self.assertEqual(GlacisController._read_led_temp(d, "gpu"), 55.0)
-        self.assertEqual(GlacisController._read_led_temp(d, "water"), 31.0)
-        self.assertEqual(GlacisController._read_led_temp(d, "max"), 61.0)
+        self.assertEqual(AstryxController._read_led_temp(d, "cpu"), 61.0)
+        self.assertEqual(AstryxController._read_led_temp(d, "gpu"), 55.0)
+        self.assertEqual(AstryxController._read_led_temp(d, "water"), 31.0)
+        self.assertEqual(AstryxController._read_led_temp(d, "max"), 61.0)
         d2 = self._dummy(water=None, gpu=72.0)
-        self.assertIsNone(GlacisController._read_led_temp(d2, "water"))
-        self.assertEqual(GlacisController._read_led_temp(d2, "max"), 72.0)
+        self.assertIsNone(AstryxController._read_led_temp(d2, "water"))
+        self.assertEqual(AstryxController._read_led_temp(d2, "max"), 72.0)
 
     def test_controller_water_stale(self):
         class Dummy:
@@ -159,7 +159,7 @@ class TestSourceRead(unittest.TestCase):
             _water_hist = [[time.time() - 11.0, 31.0]]
 
             def _led_water_temp(self):
-                return GlacisController._led_water_temp(self)
+                return AstryxController._led_water_temp(self)
 
         d = Dummy()
         self.assertIsNone(d._led_water_temp())
@@ -380,7 +380,7 @@ class TestRamFollower(unittest.TestCase):
             with lock:
                 calls.append((rgb, time.monotonic()))
 
-        f = glacis_api.RamLedFollower(write, log=lambda _m: None)
+        f = astryx_api.RamLedFollower(write, log=lambda _m: None)
         try:
             f.submit((255, 0, 0))
             self.assertTrue(wait_until(lambda: len(calls) >= 1, 1.0))
@@ -417,7 +417,7 @@ class TestRamFollower(unittest.TestCase):
             if attempts[0] <= 2:
                 raise RuntimeError("SMBus fail")
 
-        f = glacis_api.RamLedFollower(write, log=logs.append)
+        f = astryx_api.RamLedFollower(write, log=logs.append)
         try:
             f.submit((255, 0, 0))
             self.assertTrue(wait_until(lambda: attempts[0] >= 1, 1.0))
@@ -440,10 +440,10 @@ class TestRamFollower(unittest.TestCase):
                 self.ram_follower = types.SimpleNamespace(submit=self.submits.append)
 
             def _ram_led_follow(self, rgb, alarm=False, source=None):
-                return GlacisController._ram_led_follow(self, rgb, alarm=alarm, source=source)
+                return AstryxController._ram_led_follow(self, rgb, alarm=alarm, source=source)
 
             def _on_mb_temp_sample(self, t, ema, rgb, source=None, alarm=False):
-                return GlacisController._on_mb_temp_sample(self, t, ema, rgb,
+                return AstryxController._on_mb_temp_sample(self, t, ema, rgb,
                                                            source=source, alarm=alarm)
 
         d = Dummy()
@@ -483,7 +483,7 @@ class TestPresetsApply(unittest.TestCase):
         d = self.Dummy()
         before = {pid: {k: p[k] for k in ("label", "plug", "ch")}
                   for pid, p in d.cfg["mb_led"]["ports"].items()}
-        res = GlacisController.led_apply_preset(d, "rog_strix")
+        res = AstryxController.led_apply_preset(d, "rog_strix")
         self.assertTrue(res["ok"])
         m = d.cfg["mb_led"]
         self.assertIs(m["sync"], True)
@@ -502,7 +502,7 @@ class TestPresetsApply(unittest.TestCase):
 
     def test_water_preset_sets_source_and_defaults(self):
         d = self.Dummy()
-        res = GlacisController.led_apply_preset(d, "water_temp")
+        res = AstryxController.led_apply_preset(d, "water_temp")
         self.assertTrue(res["ok"])
         m = d.cfg["mb_led"]
         self.assertEqual(m["all"]["mode"], aura_mb.TEMP_MODE)
@@ -513,18 +513,18 @@ class TestPresetsApply(unittest.TestCase):
 
     def test_astral_preset_and_invalid(self):
         d = self.Dummy()
-        res = GlacisController.led_apply_preset(d, "rog_astral")
+        res = AstryxController.led_apply_preset(d, "rog_astral")
         self.assertTrue(res["ok"])
         self.assertEqual(d.cfg["mb_led"]["all"]["mode"], aura_mb.PRISM_MODE)
-        bad = GlacisController.led_apply_preset(d, "khong_co")
+        bad = AstryxController.led_apply_preset(d, "khong_co")
         self.assertFalse(bad["ok"])
 
     def test_led_presets_controller(self):
         d = self.Dummy()
-        res = GlacisController.led_presets(d)
+        res = AstryxController.led_presets(d)
         self.assertTrue(res["ok"])
         self.assertEqual(len(res["presets"]), 6)
-        self.assertEqual(GlacisController.led_temp_defaults(d, "water")["t_low"], 28.0)
+        self.assertEqual(AstryxController.led_temp_defaults(d, "water")["t_low"], 28.0)
 
 
 if __name__ == "__main__":
