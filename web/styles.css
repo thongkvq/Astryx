@@ -3482,6 +3482,7 @@ html.skin-switching .seg-trough button,
 html.skin-switching .editorial-subbar,
 html.skin-switching .editorial-tab,
 html.skin-switching .port-card,
+html.skin-switching .led-preset-card,
 html.skin-switching .fan-card,
 html.skin-switching .ssd-card,
 html.skin-switching .ram-card,
@@ -3503,9 +3504,16 @@ html.skin-switching .skin-opt {
   .toast,
   .pw-veil,
   .smb-st.on i,
-  .water-alarm-banner .dot {
+  .water-alarm-banner .dot,
+  .prism-preview-bar,
+  .mbled-temp-dot.is-alarm,
+  .mbled-temp-alarm {
     animation: none !important;
     transition: none !important;
+  }
+  .prism-preview-bar {
+    background-size: 100% 100% !important;
+    background-position: 0% 50% !important;
   }
 }
 
@@ -3756,6 +3764,7 @@ html[data-skin="rog"] .win-btn,
 html[data-skin="rog"] .seg-trough,
 html[data-skin="rog"] .seg-trough button,
 html[data-skin="rog"] .fan-src-trough,
+html[data-skin="rog"] .mbled-temp-src-trough,
 html[data-skin="rog"] .ram-led-effects,
 html[data-skin="rog"] .upload-inline,
 html[data-skin="rog"] .thumb-frame,
@@ -4252,6 +4261,7 @@ html[data-skin="astral"] .editorial-tab.active::after {
   height: 2.5px;
 }
 html[data-skin="astral"] .port-card.selected,
+html[data-skin="astral"] .led-preset-card.active,
 html[data-skin="astral"] .fan-card.selected,
 html[data-skin="astral"] .ssd-card.selected,
 html[data-skin="astral"] .turzx-lib-card.editing {
@@ -4265,6 +4275,7 @@ html[data-skin="astral"] .glass-sphere,
 html[data-skin="astral"] .seg-trough,
 html[data-skin="astral"] .seg-trough button,
 html[data-skin="astral"] .fan-src-trough,
+html[data-skin="astral"] .mbled-temp-src-trough,
 html[data-skin="astral"] .ram-led-effects {
   border-radius: 6px;
 }
@@ -4296,3 +4307,299 @@ html[data-skin] .ed-stat.ed-alarm .ed-val {
   color: var(--water-hot, var(--danger));
   -webkit-text-fill-color: currentColor;
 }
+
+/* =========================================================================
+   GLACIS LED v2: Presets ROG, Nguon nhiet LED, Lang kinh (Astral), RAM sync
+   ========================================================================= */
+
+/* Hàng thẻ Preset ROG đầu tab LED */
+.led-presets-wrap {
+  margin-bottom: 14px;
+}
+.led-presets-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(148px, 1fr));
+  gap: 8px;
+  margin-top: 8px;
+}
+.led-preset-card {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 10px 12px;
+  border-radius: var(--radius-card);
+  border: 1px solid var(--hairline);
+  background: var(--surface-subtle);
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+  min-width: 0;
+  transition: background 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease, transform 0.14s ease;
+}
+.led-preset-card:hover {
+  background: var(--surface-hover);
+  border-color: var(--glass-edge-hi);
+}
+.led-preset-card:active {
+  transform: scale(0.985);
+}
+.led-preset-card.active {
+  border-color: var(--accent-hi);
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px var(--accent-ring);
+}
+.led-preset-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.led-preset-swatch {
+  width: 24px;
+  height: 12px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--glass-edge-hi);
+  flex-shrink: 0;
+  overflow: hidden;
+  display: inline-flex;
+}
+.led-preset-swatch.is-prism {
+  background: var(--prism-grad);
+}
+.led-preset-swatch.is-multi {
+  gap: 0;
+}
+.led-preset-swatch.is-multi i {
+  flex: 1 1 0;
+  height: 100%;
+  display: block;
+}
+.led-preset-name {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.led-preset-desc {
+  font-size: 11px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.led-preset-card.active .led-preset-desc {
+  color: var(--text-secondary);
+}
+
+/* Khối chỉnh LED theo nhiệt độ (nguồn, số live, thanh gradient, cảnh báo nước) */
+.mbled-temp-box {
+  padding: 12px 14px;
+  border-radius: var(--radius-card);
+  border: 1px solid var(--hairline);
+  background: var(--surface-subtle);
+  gap: 11px;
+}
+.mbled-temp-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.mbled-temp-src-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.mbled-temp-src-trough {
+  display: inline-flex;
+  flex-wrap: wrap;
+}
+.mbled-temp-src-trough button {
+  padding: 5px 11px;
+}
+.mbled-temp-live {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 11px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--hairline);
+  background: var(--input-bg);
+  min-height: 30px;
+}
+.mbled-temp-dot {
+  width: 11px;
+  height: 11px;
+  border-width: 1px;
+}
+.mbled-temp-dot.is-alarm {
+  box-shadow: 0 0 10px var(--danger);
+  animation: smbPulse 0.6s ease-in-out infinite;
+}
+.mbled-temp-val {
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+}
+.mbled-temp-src-lbl {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+.mbled-temp-alarm {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--alarm-border);
+  background: var(--alarm-bg);
+  color: var(--alarm-title);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+  animation: smbPulse 1.1s ease-in-out infinite;
+}
+
+.mbled-temp-grad-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.mbled-temp-grad-bar {
+  position: relative;
+  height: 12px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--glass-edge-hi);
+  background: var(--accent-grad);
+  overflow: visible;
+}
+.mbled-temp-marker {
+  position: absolute;
+  top: -4px;
+  bottom: -4px;
+  width: 3px;
+  transform: translateX(-50%);
+  border-radius: 2px;
+  background: #FFFFFF;
+  box-shadow: 0 0 0 1.5px rgba(10, 12, 18, 0.72), 0 2px 6px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+  transition: left 0.25s ease;
+}
+.mbled-temp-marker::before {
+  content: "";
+  position: absolute;
+  top: -5px;
+  left: 50%;
+  transform: translateX(-50%);
+  border-left: 4px solid transparent;
+  border-right: 4px solid transparent;
+  border-top: 5px solid #FFFFFF;
+  filter: drop-shadow(0 0 1px rgba(10, 12, 18, 0.85));
+}
+.mbled-temp-grad-labels {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 10.5px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.mbled-temp-inputs {
+  margin-top: 2px;
+}
+.mbled-temp-alarm-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--hairline);
+}
+.mbled-temp-alarm-copy {
+  min-width: 0;
+}
+.mbled-temp-alarm-copy strong {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+.mbled-temp-alarm-copy span {
+  display: block;
+  font-size: 11px;
+  color: var(--text-muted);
+  margin-top: 1px;
+}
+
+/* Xem trước hiệu ứng Lăng kính (Astral) */
+.prism-preview-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 11px 13px;
+  border-radius: var(--radius-card);
+  border: 1px solid var(--hairline);
+  background: var(--surface-subtle);
+}
+.prism-preview-bar {
+  height: 14px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--glass-edge-hi);
+  background: var(--prism-grad);
+  background-size: 220% 100%;
+  background-position: 0% 50%;
+  box-shadow: 0 0 14px var(--accent-glow);
+  animation: prismFlow 4s ease-in-out infinite alternate;
+}
+@keyframes prismFlow {
+  0%   { background-position: 0% 50%; }
+  100% { background-position: 100% 50%; }
+}
+.prism-preview-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+/* Trạng thái RAM khi đồng bộ Theo nhiệt độ / Lăng kính */
+.ram-led-sync-state {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-top: 9px;
+  padding: 8px 12px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--hairline);
+  background: var(--surface-subtle);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+.ram-led-live-dot {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  border: 1.5px solid var(--glass-edge-hi);
+  flex-shrink: 0;
+  background: var(--accent-hi);
+  transition: background-color 0.25s ease;
+}
+.ram-led-live-dot.is-prism {
+  background: var(--prism-grad);
+}
+
+/* Nhip RAM khi dong bo theo LED main */
+.ram-led-sync-speed { margin-top: 12px; }
+.ram-led-sync-speed .muted-label { display: block; margin-top: 6px; font-size: 11px; }

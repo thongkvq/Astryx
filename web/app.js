@@ -13,6 +13,22 @@
   ];
 
   const FPS_KEY = "[Tổng hợp] FPS (game đang chạy)";
+  const TEMP_MODE = "Theo nhiệt độ";
+  const PRISM_MODE = "Lăng kính (Astral)";
+  const LED_TEMP_SOURCES = [
+    { key: "cpu", label: "CPU", ramLabel: "CPU" },
+    { key: "gpu", label: "GPU", ramLabel: "GPU" },
+    { key: "water", label: "Nước làm mát", ramLabel: "nước làm mát" },
+    { key: "max", label: "Max CPU/GPU", ramLabel: "Max CPU/GPU" },
+  ];
+  const LED_PRESET_MATCH = {
+    rog_strix: { mode: "Breathing", color: "#ff0a2b" },
+    rog_strix_static: { mode: "Static", color: "#ff0a2b" },
+    rog_glacial: { mode: "Static", color: "#cfefff" },
+    rog_glacial_breath: { mode: "Breathing", color: "#3fb6e8" },
+    rog_astral: { mode: PRISM_MODE },
+    water_temp: { mode: TEMP_MODE, source: "water" },
+  };
   const RAM_LED_NO_COLOR = new Set(["spectrum", "rainbow", "off"]);
   const RAM_LED_SPEED_LABELS = ["Rất nhanh", "Nhanh", "Trung bình", "Chậm", "Rất chậm"];
   const RAM_LED_EFFECTS_FALLBACK = [
@@ -59,6 +75,7 @@
     tel: null,
     sensors: [],           // cached scanned sensors list
     ramLedInfo: null,      // { loading, ok, sticks, error }
+    ledPresets: null,      // null = chua tai / khong ho tro, array = danh sach preset ROG
     mbDraft: null,         // preview draft for Main 5" LCD
     mbDirty: false,
     pollTimer: null,
@@ -279,7 +296,10 @@
       $("mb-sub-ram").classList.toggle("hidden", state.mbSub !== "ram");
 
       renderMbWorkspace();
-      if (state.mbSub === "led") loadRamLedInfo();
+      if (state.mbSub === "led") {
+        loadRamLedInfo();
+        loadLedPresets();
+      }
       if (state.mbSub === "fan") waterEnter();
       renderBoardPins();
       refreshMbLcdPreview(true);
@@ -382,11 +402,13 @@
       });
     }
 
-    // Update Main Fan live cards / curve marker (if not actively dragging a curve node)
+    // Update Main Fan / LED live numbers (if not actively dragging a curve node)
     if (state.view === "mb" && !state.activeDrag) {
       if (state.mbSub === "fan") {
         updateFanLiveNumbers();
         renderBoardPins();
+      } else if (state.mbSub === "led") {
+        updateMbLedLiveTemp();
       }
     }
 
@@ -1088,12 +1110,243 @@
   }
 
   // ------------------------- MB LED -------------------------
+  let ledPresetsBusy = false;
+
+  function ensureMbTempCfg(m) {
+    if (!m.temp || typeof m.temp !== "object") {
+      m.temp = { colors: ["#00a0ff", "#00ff60", "#ff0030"], t_low: 45, t_high: 80, source: "cpu", alarm_flash: true };
+    }
+    if (!Array.isArray(m.temp.colors) || m.temp.colors.length < 3) {
+      m.temp.colors = ["#00a0ff", "#00ff60", "#ff0030"];
+    }
+    if (m.temp.t_low == null || !Number.isFinite(Number(m.temp.t_low))) m.temp.t_low = 45;
+    if (m.temp.t_high == null || !Number.isFinite(Number(m.temp.t_high))) m.temp.t_high = 80;
+    if (!m.temp.source) m.temp.source = "cpu";
+    if (m.temp.alarm_flash === undefined) m.temp.alarm_flash = true;
+    return m.temp;
+  }
+
+  function ledTempSourceLabel(src) {
+    const f = LED_TEMP_SOURCES.find((x) => x.key === src);
+    return f ? f.label : "CPU";
+  }
+
+  function ledTempSourceRamLabel(src) {
+    const f = LED_TEMP_SOURCES.find((x) => x.key === src);
+    return f ? f.ramLabel : "CPU";
+  }
+
+  function getMbLedEffectiveMode(m) {
+    if (!m) return "";
+    if (m.sync) return (m.all && m.all.mode) || "";
+    const ports = Object.values(m.ports || {}).filter((p) => p && !p.off);
+    if (ports.some((p) => p.mode === TEMP_MODE)) return TEMP_MODE;
+    if (ports.some((p) => p.mode === PRISM_MODE)) return PRISM_MODE;
+    const selP = m.ports && m.ports[m.sel];
+    return (selP && selP.mode) || (m.all && m.all.mode) || "";
+  }
+
+  function normHex(c) {
+    return String(c || "").trim().toLowerCase();
+  }
+
+  function isLedPresetActive(preset, m) {
+    if (!preset || !m || !m.sync || !m.all) return false;
+    const spec = LED_PRESET_MATCH[preset.id] || {};
+    const mode = preset.mode || spec.mode;
+    if (!mode || m.all.mode !== mode) return false;
+    const color = preset.color !== undefined ? preset.color : spec.color;
+    if (color && normHex(m.all.color) !== normHex(color)) return false;
+    const source = preset.source !== undefined ? preset.source : spec.source;
+    if (source) {
+      const curSrc = (m.temp && m.temp.source) || "cpu";
+      if (curSrc !== source) return false;
+    }
+    return true;
+  }
+
+  async function loadLedPresets() {
+    if (Array.isArray(state.ledPresets) && state.ledPresets.length) {
+      renderLedPresets();
+      return;
+    }
+    if (ledPresetsBusy) return;
+    if (!api() || typeof api().led_presets !== "function") {
+      state.ledPresets = null;
+      renderLedPresets();
+      return;
+    }
+    ledPresetsBusy = true;
+    try {
+      const res = await api().led_presets();
+      if (res && res.ok && Array.isArray(res.presets) && res.presets.length) {
+        state.ledPresets = res.presets;
+      } else {
+        state.ledPresets = null;
+      }
+    } catch (_) {
+      state.ledPresets = null;
+    } finally {
+      ledPresetsBusy = false;
+      if (state.view === "mb" && state.mbSub === "led") renderLedPresets();
+    }
+  }
+
+  function renderLedPresets() {
+    const wrap = $("mb-led-presets-wrap");
+    const grid = $("mb-led-presets");
+    if (!wrap || !grid) return;
+    const list = state.ledPresets;
+    if (!Array.isArray(list) || !list.length) {
+      wrap.classList.add("hidden");
+      grid.innerHTML = "";
+      return;
+    }
+    wrap.classList.remove("hidden");
+    const m = state.cfg && state.cfg.mb_led;
+    grid.innerHTML = "";
+
+    list.forEach((p) => {
+      const active = isLedPresetActive(p, m);
+      const isAstral = p.id === "rog_astral" || p.mode === PRISM_MODE;
+      const swList = Array.isArray(p.swatch) ? p.swatch.filter(Boolean).slice(0, 3) : [];
+      let swHtml = "";
+      if (isAstral) {
+        swHtml = `<span class="led-preset-swatch is-prism" aria-hidden="true"></span>`;
+      } else if (swList.length === 1) {
+        swHtml = `<span class="led-preset-swatch" style="background:${esc(swList[0])}" aria-hidden="true"></span>`;
+      } else if (swList.length > 1) {
+        swHtml = `<span class="led-preset-swatch is-multi" aria-hidden="true">${swList.map((c) => `<i style="background:${esc(c)}"></i>`).join("")}</span>`;
+      } else {
+        swHtml = `<span class="led-preset-swatch" style="background:var(--accent-hi)" aria-hidden="true"></span>`;
+      }
+
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "led-preset-card" + (active ? " active" : "");
+      btn.dataset.presetId = p.id;
+      btn.innerHTML = `
+        <div class="led-preset-top">
+          ${swHtml}
+          <span class="led-preset-name">${esc(p.name || p.id)}</span>
+        </div>
+        <div class="led-preset-desc">${esc(p.desc || "")}</div>
+      `;
+      btn.addEventListener("click", async () => {
+        try {
+          if (!api() || typeof api().led_apply_preset !== "function") return;
+          const res = await api().led_apply_preset(p.id);
+          if (res && res.ok) {
+            if (res.mb_led) state.cfg.mb_led = res.mb_led;
+            if (res.ram_led) state.cfg.ram_led = res.ram_led;
+            renderMbLedPanel();
+            renderBoardPins();
+            dockSetDirty("mb-sub-led", true);
+          } else {
+            toast((res && res.error) || "Không áp dụng được preset LED.", true);
+          }
+        } catch (e) {
+          toast((e && e.message) || "Không áp dụng được preset LED.", true);
+        }
+      });
+      grid.appendChild(btn);
+    });
+  }
+
+  function updateMbLedTempPreview() {
+    const m = state.cfg && state.cfg.mb_led;
+    if (!m) return;
+    const t = ensureMbTempCfg(m);
+    const bar = $("mb-led-temp-grad");
+    if (bar) {
+      bar.style.background = `linear-gradient(90deg, ${t.colors[0]} 0%, ${t.colors[1]} 50%, ${t.colors[2]} 100%)`;
+    }
+    const loEl = $("mb-led-grad-lo");
+    const hiEl = $("mb-led-grad-hi");
+    if (loEl) loEl.textContent = `${t.t_low}°C`;
+    if (hiEl) hiEl.textContent = `${t.t_high}°C`;
+
+    const sample = (state.tel && state.tel.mb_temp_sample) || null;
+    const hasTemp = sample && sample.temp != null && Number.isFinite(Number(sample.temp));
+    const sampleSrc = (sample && sample.source) || t.source || "cpu";
+    const tempNum = hasTemp ? Number(sample.temp) : null;
+    const marker = $("mb-led-temp-marker");
+    if (marker) {
+      if (hasTemp) {
+        const lo = Number(t.t_low);
+        const hi = Number(t.t_high);
+        const span = Math.max(0.1, hi - lo);
+        const pct = Math.max(0, Math.min(100, ((tempNum - lo) / span) * 100));
+        marker.style.left = `${pct.toFixed(1)}%`;
+        marker.title = `${sampleSrc === "water" ? tempNum.toFixed(1) : Math.round(tempNum)}°C`;
+        marker.classList.remove("hidden");
+      } else {
+        marker.classList.add("hidden");
+      }
+    }
+  }
+
+  function updateMbLedLiveTemp() {
+    const m = state.cfg && state.cfg.mb_led;
+    if (!m) return;
+    const t = ensureMbTempCfg(m);
+    const sample = (state.tel && state.tel.mb_temp_sample) || null;
+    const hasTemp = sample && sample.temp != null && Number.isFinite(Number(sample.temp));
+    const sampleSrc = (sample && sample.source) || t.source || "cpu";
+    const sampleCol = (sample && sample.color) || "";
+    const alarm = !!(sample && sample.alarm);
+
+    const dotEl = $("mb-led-temp-dot");
+    const valEl = $("mb-led-temp-val");
+    const srcEl = $("mb-led-temp-src-lbl");
+    const almEl = $("mb-led-temp-alarm");
+    if (dotEl) {
+      dotEl.style.background = alarm ? "#ff0000" : (sampleCol || t.colors[1] || "transparent");
+      dotEl.classList.toggle("is-alarm", alarm);
+    }
+    if (valEl) {
+      valEl.textContent = hasTemp
+        ? `${sampleSrc === "water" ? Number(sample.temp).toFixed(1) : Math.round(Number(sample.temp))}°C`
+        : "--°C";
+    }
+    if (srcEl) {
+      srcEl.textContent = ledTempSourceLabel(sampleSrc);
+    }
+    if (almEl) {
+      almEl.classList.toggle("hidden", !alarm);
+    }
+    updateMbLedTempPreview();
+
+    // Cap nhat cham mau live tren the RAM khi dang dong bo theo nhiet do
+    const rl = state.cfg && state.cfg.ram_led;
+    if (rl && rl.enabled !== false && rl.sync_mb !== false && getMbLedEffectiveMode(m) === TEMP_MODE) {
+      const liveColor = alarm ? "#ff0000" : (sampleCol || t.colors[1] || "var(--accent-hi)");
+      const ramDot = $("ram-led-sync-dot");
+      const ramTxt = $("ram-led-sync-text");
+      const ramBead = $("ram-led-bead");
+      if (ramDot) ramDot.style.background = liveColor;
+      if (ramTxt) ramTxt.textContent = `RAM đang đổi màu theo nhiệt ${ledTempSourceRamLabel(sampleSrc)}`;
+      if (ramBead) ramBead.style.background = liveColor;
+    }
+
+    // Cap nhat cham mau live tren cac port-card dang dung che do Theo nhiet do
+    if (sampleCol || alarm) {
+      document.querySelectorAll("#mb-led-ports .port-card[data-live-temp='1'] .color-bead").forEach((b) => {
+        b.style.background = alarm ? "#ff0000" : sampleCol;
+      });
+    }
+  }
+
   function renderMbLedPanel() {
     const m = state.cfg.mb_led;
+    const tempCfg = ensureMbTempCfg(m);
     const sync = !!m.sync;
+    const sample = (state.tel && state.tel.mb_temp_sample) || null;
     document.querySelectorAll("#mb-led-sync-seg button").forEach((b) => {
       b.classList.toggle("active", (b.dataset.sync === "1") === sync);
     });
+
+    renderLedPresets();
 
     const grid = $("mb-led-ports");
     grid.innerHTML = "";
@@ -1103,12 +1356,16 @@
       const effColor = sync ? m.all.color : p.color;
       const effMode = sync ? m.all.mode : p.mode;
       const isOff = !!p.off;
+      let beadBg = isOff ? "transparent" : effColor;
+      if (!isOff && effMode === PRISM_MODE) beadBg = "var(--prism-grad)";
+      else if (!isOff && effMode === TEMP_MODE) beadBg = (sample && sample.alarm) ? "#ff0000" : ((sample && sample.color) || tempCfg.colors[1] || effColor);
 
       const card = document.createElement("div");
       card.className = "port-card" + (!sync && m.sel === pid ? " selected" : "");
+      if (!isOff && effMode === TEMP_MODE) card.dataset.liveTemp = "1";
       card.innerHTML = `
         <div class="port-meta">
-          <span class="color-bead" style="background:${isOff ? "transparent" : effColor}"></span>
+          <span class="color-bead" style="background:${beadBg}"></span>
           <div style="min-width:0">
             <div class="port-name">${esc(p.label || metaP.where)}</div>
             <div class="port-where">${esc(metaP.where)} · ${isOff ? "Đang tắt" : esc(effMode)}</div>
@@ -1144,8 +1401,11 @@
     const ed = $("mb-led-editor");
     const target = sync ? m.all : m.ports[m.sel];
     const metaSel = (state.meta.mb_ports || []).find((x) => x.id === m.sel) || {};
-    const effMeta = (state.meta.mb_effects || []).find((x) => x.name === target.mode) || { has_color: true };
-    const isTemp = target.mode === "Theo nhiệt độ";
+    const effMeta = (state.meta.mb_effects || []).find((x) => x.name === target.mode) || { has_color: target.mode !== PRISM_MODE };
+    const isTemp = target.mode === TEMP_MODE;
+    const isPrism = target.mode === PRISM_MODE;
+    const tempSrc = tempCfg.source || "cpu";
+    const alarmFlash = tempCfg.alarm_flash !== false;
 
     ed.innerHTML = `
       <div class="micro-label" style="margin-bottom:12px">${sync ? "CHỈNH ĐỒNG BỘ TẤT CẢ CỔNG" : `CHỈNH CỔNG: ${esc(target.label || metaSel.where || m.sel)}`}</div>
@@ -1178,7 +1438,7 @@
             <input type="range" id="rng-mbled-br" min="5" max="100" value="${target.brightness}" />
           </div>
         </div>
-        ${(!isTemp && effMeta.has_color) ? `
+        ${(!isTemp && !isPrism && effMeta.has_color) ? `
           <div class="field-block span-2">
             <span class="field-label">Màu sắc</span>
             <div class="swatch-row">
@@ -1187,19 +1447,66 @@
             </div>
           </div>
         ` : ""}
-        ${isTemp ? `
+        ${isPrism ? `
           <div class="field-block span-2">
-            <span class="field-label">Dải màu theo nhiệt độ CPU (Mát → Ấm → Nóng)</span>
-            <div class="inline-actions" style="margin-top:4px">
-              <span class="muted-label">Mát:</span><input class="color-input" id="col-mbt-0" type="color" value="${esc(m.temp.colors[0])}" />
-              <span class="muted-label">Ấm:</span><input class="color-input" id="col-mbt-1" type="color" value="${esc(m.temp.colors[1])}" />
-              <span class="muted-label">Nóng:</span><input class="color-input" id="col-mbt-2" type="color" value="${esc(m.temp.colors[2])}" />
+            <span class="field-label">Xem trước hiệu ứng Lăng kính (Astral)</span>
+            <div class="prism-preview-wrap" id="mb-led-prism-preview">
+              <div class="prism-preview-bar" aria-hidden="true"></div>
+              <div class="prism-preview-meta">
+                <span>Dải màu Đỏ → Tím → Xanh chạy dọc dải LED (~4 giây/vòng)</span>
+                <span>Không cần chọn màu thủ công</span>
+              </div>
+            </div>
+          </div>
+        ` : ""}
+        ${isTemp ? `
+          <div class="field-block span-2 mbled-temp-box">
+            <div class="mbled-temp-head">
+              <div class="mbled-temp-src-group">
+                <span class="field-label">Nguồn nhiệt</span>
+                <div class="seg-trough seg-compact mbled-temp-src-trough" id="mb-led-temp-src-seg">
+                  ${LED_TEMP_SOURCES.map((s) => `<button type="button" data-tsrc="${s.key}" class="${s.key === tempSrc ? "active" : ""}">${esc(s.label)}</button>`).join("")}
+                </div>
+              </div>
+              <div class="mbled-temp-live" id="mb-led-temp-live">
+                <span class="color-bead mbled-temp-dot" id="mb-led-temp-dot"></span>
+                <span class="mbled-temp-val" id="mb-led-temp-val">--°C</span>
+                <span class="mbled-temp-src-lbl" id="mb-led-temp-src-lbl">${esc(ledTempSourceLabel(tempSrc))}</span>
+                <span class="mbled-temp-alarm hidden" id="mb-led-temp-alarm">CẢNH BÁO NƯỚC</span>
+              </div>
+            </div>
+
+            <div class="mbled-temp-grad-wrap">
+              <div class="mbled-temp-grad-bar" id="mb-led-temp-grad">
+                <span class="mbled-temp-marker hidden" id="mb-led-temp-marker"></span>
+              </div>
+              <div class="mbled-temp-grad-labels">
+                <span id="mb-led-grad-lo">${tempCfg.t_low}°C</span>
+                <span>Mát → Ấm → Nóng</span>
+                <span id="mb-led-grad-hi">${tempCfg.t_high}°C</span>
+              </div>
+            </div>
+
+            <div class="inline-actions mbled-temp-inputs">
+              <span class="muted-label">Mát:</span><input class="color-input" id="col-mbt-0" type="color" value="${esc(tempCfg.colors[0])}" />
+              <span class="muted-label">Ấm:</span><input class="color-input" id="col-mbt-1" type="color" value="${esc(tempCfg.colors[1])}" />
+              <span class="muted-label">Nóng:</span><input class="color-input" id="col-mbt-2" type="color" value="${esc(tempCfg.colors[2])}" />
               <span class="muted-label" style="margin-left:10px">Từ</span>
-              <input class="glass-input" id="inp-mbt-lo" type="number" style="width:62px" value="${m.temp.t_low}" />
+              <input class="glass-input" id="inp-mbt-lo" type="number" style="width:62px" value="${tempCfg.t_low}" />
               <span class="muted-label">đến</span>
-              <input class="glass-input" id="inp-mbt-hi" type="number" style="width:62px" value="${m.temp.t_high}" />
+              <input class="glass-input" id="inp-mbt-hi" type="number" style="width:62px" value="${tempCfg.t_high}" />
               <span class="muted-label">°C</span>
             </div>
+
+            ${tempSrc === "water" ? `
+              <div class="mbled-temp-alarm-row">
+                <div class="mbled-temp-alarm-copy">
+                  <strong>Nháy đỏ khi cảnh báo nước</strong>
+                  <span>LED main nháy đỏ 2 Hz và RAM chuyển đỏ đứng khi nước vượt ngưỡng cảnh báo</span>
+                </div>
+                <button class="watch-switch" id="sw-mbled-alarm-flash" type="button" role="switch" aria-checked="${alarmFlash}" title="Nháy đỏ khi cảnh báo nước"><span class="knob"></span></button>
+              </div>
+            ` : ""}
           </div>
         ` : ""}
       </div>
@@ -1218,6 +1525,7 @@
       if (sync) api().mb_led_save({ all: m.all, temp: m.temp });
       else api().mb_led_save({ ports: { [m.sel]: m.ports[m.sel] }, temp: m.temp });
       dockSetDirty("mb-sub-led", true);
+      renderLedPresets();
       renderBoardPins();
     };
 
@@ -1269,20 +1577,93 @@
     }
 
     if (isTemp) {
+      ed.querySelectorAll("#mb-led-temp-src-seg button").forEach((b) => {
+        b.addEventListener("click", async () => {
+          const nextSrc = b.dataset.tsrc;
+          if (!nextSrc || nextSrc === tempCfg.source) return;
+          tempCfg.source = nextSrc;
+          persistLed();
+          renderMbLedPanel();
+
+          try {
+            if (api() && typeof api().led_temp_defaults === "function") {
+              const def = await api().led_temp_defaults(nextSrc);
+              if (def && def.ok && state.cfg && state.cfg.mb_led && state.cfg.mb_led.temp && state.cfg.mb_led.temp.source === nextSrc) {
+                const lo = Number(def.t_low);
+                const hi = Number(def.t_high);
+                const cols = Array.isArray(def.colors) && def.colors.length >= 3 ? def.colors.slice(0, 3) : null;
+                const ok = await askConfirm({
+                  eyebrow: "THEO NHIỆT ĐỘ",
+                  title: "Nạp ngưỡng và màu gợi ý cho nguồn này?",
+                  message: (Number.isFinite(lo) && Number.isFinite(hi))
+                    ? `Nguồn ${ledTempSourceLabel(nextSrc)}: ngưỡng ${lo}–${hi} °C cùng dải màu Mát / Ấm / Nóng gợi ý.`
+                    : `Áp dụng ngưỡng nhiệt và màu gợi ý cho nguồn ${ledTempSourceLabel(nextSrc)}.`,
+                  okText: "Đồng ý",
+                  cancelText: "Giữ nguyên",
+                });
+                if (ok && state.cfg && state.cfg.mb_led && state.cfg.mb_led.temp && state.cfg.mb_led.temp.source === nextSrc) {
+                  const curT = ensureMbTempCfg(state.cfg.mb_led);
+                  if (Number.isFinite(lo)) curT.t_low = lo;
+                  if (Number.isFinite(hi)) curT.t_high = hi;
+                  if (cols) curT.colors = cols;
+                  persistLed();
+                  renderMbLedPanel();
+                }
+              }
+            }
+          } catch (_) {}
+        });
+      });
+
+      const alarmSw = ed.querySelector("#sw-mbled-alarm-flash");
+      if (alarmSw) {
+        alarmSw.addEventListener("click", () => {
+          tempCfg.alarm_flash = !(tempCfg.alarm_flash !== false);
+          setSwitch(alarmSw, tempCfg.alarm_flash);
+          persistLed();
+        });
+      }
+
       [0, 1, 2].forEach((idx) => {
-        ed.querySelector(`#col-mbt-${idx}`).addEventListener("change", (e) => {
-          m.temp.colors[idx] = e.target.value;
+        const cEl = ed.querySelector(`#col-mbt-${idx}`);
+        cEl.addEventListener("input", (e) => {
+          tempCfg.colors[idx] = e.target.value;
+          updateMbLedTempPreview();
+        });
+        cEl.addEventListener("change", (e) => {
+          tempCfg.colors[idx] = e.target.value;
+          updateMbLedTempPreview();
           persistLed();
         });
       });
-      ed.querySelector("#inp-mbt-lo").addEventListener("change", (e) => {
-        m.temp.t_low = Number(e.target.value) || 40;
+      const loInp = ed.querySelector("#inp-mbt-lo");
+      const hiInp = ed.querySelector("#inp-mbt-hi");
+      loInp.addEventListener("input", (e) => {
+        const v = Number(e.target.value);
+        if (Number.isFinite(v)) {
+          tempCfg.t_low = v;
+          updateMbLedTempPreview();
+        }
+      });
+      loInp.addEventListener("change", (e) => {
+        tempCfg.t_low = Number(e.target.value) || 40;
+        updateMbLedTempPreview();
         persistLed();
       });
-      ed.querySelector("#inp-mbt-hi").addEventListener("change", (e) => {
-        m.temp.t_high = Number(e.target.value) || 80;
+      hiInp.addEventListener("input", (e) => {
+        const v = Number(e.target.value);
+        if (Number.isFinite(v)) {
+          tempCfg.t_high = v;
+          updateMbLedTempPreview();
+        }
+      });
+      hiInp.addEventListener("change", (e) => {
+        tempCfg.t_high = Number(e.target.value) || 80;
+        updateMbLedTempPreview();
         persistLed();
       });
+
+      updateMbLedLiveTemp();
     }
 
     renderRamLedPanel();
@@ -1395,13 +1776,56 @@
 
     // Mau cham tron xem truoc o tieu de
     const m = state.cfg.mb_led;
+    const mbMode = getMbLedEffectiveMode(m);
+    const mbIsTemp = mbMode === TEMP_MODE;
+    const mbIsPrism = mbMode === PRISM_MODE;
+    const sample = (state.tel && state.tel.mb_temp_sample) || null;
+    const tempSrc = (sample && sample.source) || (m && m.temp && m.temp.source) || "cpu";
+    const tempLiveCol = (sample && sample.alarm)
+      ? "#ff0000"
+      : ((sample && sample.color) || (m && m.temp && m.temp.colors && m.temp.colors[1]) || "var(--accent-hi)");
     const mbColor = m ? (m.sync ? m.all.color : ((m.ports && m.ports[m.sel] && m.ports[m.sel].color) || m.all.color)) : color;
     let beadStyle = "background:transparent";
     if (enabled) {
-      if (syncMb) beadStyle = `background:${esc(mbColor || "#ff0050")}`;
+      if (syncMb) {
+        if (mbIsPrism) beadStyle = "background:var(--prism-grad)";
+        else if (mbIsTemp) beadStyle = `background:${esc(tempLiveCol)}`;
+        else beadStyle = `background:${esc(mbColor || "#ff0050")}`;
+      }
       else if (effect === "spectrum" || effect === "rainbow") beadStyle = "background:conic-gradient(#FF0050,#FF9900,#1FD18B,#00A8FF,#9D4EDD,#FF0050)";
       else if (effect !== "off") beadStyle = `background:${esc(color)}`;
     }
+
+    let syncStateHtml = "";
+    if (syncMb && mbIsTemp) {
+      syncStateHtml = `
+        <div class="ram-led-sync-state" id="ram-led-sync-state">
+          <span class="ram-led-live-dot" id="ram-led-sync-dot" style="background:${esc(tempLiveCol)}"></span>
+          <span id="ram-led-sync-text">RAM đang đổi màu theo nhiệt ${esc(ledTempSourceRamLabel(tempSrc))}</span>
+        </div>
+      `;
+    } else if (syncMb && mbIsPrism) {
+      syncStateHtml = `
+        <div class="ram-led-sync-state is-prism" id="ram-led-sync-state">
+          <span class="ram-led-live-dot is-prism" id="ram-led-sync-dot"></span>
+          <span id="ram-led-sync-text">RAM chạy theo hiệu ứng Lăng kính</span>
+        </div>
+      `;
+    }
+
+    // Dong bo: hieu ung tho/nhay cua main chay theo toc do co dinh cua firmware Aura, con RAM (ENE)
+    // co toc do rieng -> cho chinh "Nhip RAM" de khop voi main (chi hien voi hieu ung co nhip).
+    const mbHasTempo = !!mbMode && !["Static", TEMP_MODE, PRISM_MODE, "off", "Tắt"].includes(mbMode);
+    const syncSpeedHtml = (syncMb && mbHasTempo) ? `
+          <div class="field-block ram-led-sync-speed">
+            <span class="field-label">Nhịp RAM (<span id="ram-led-spd-val">${esc(RAM_LED_SPEED_LABELS[speed] || String(speed))}</span>)</span>
+            <div class="leica-track">
+              <input type="range" id="rng-ram-led-spd" min="0" max="4" step="1" value="${speed}" />
+              <div class="leica-ticks" aria-hidden="true"></div>
+            </div>
+            <div class="ram-led-scale"><span>Nhanh</span><span>Chậm</span></div>
+            <span class="muted-label">Main nhịp cố định theo firmware; kéo cho RAM thở/nháy khớp với main rồi bấm Áp dụng.</span>
+          </div>` : "";
 
     card.innerHTML = `
       <div class="panel-head-row ram-led-head">
@@ -1430,8 +1854,9 @@
           </div>
           <button class="watch-switch sw-emerald" id="sw-ram-led-sync" type="button" role="switch" aria-checked="${syncMb}" title="Đồng bộ theo LED main"><span class="knob"></span></button>
         </div>
+        ${syncStateHtml}
 
-        ${syncMb ? "" : `
+        ${syncMb ? syncSpeedHtml : `
           <div class="hairline hairline-tight"></div>
           <div class="editor-grid ram-led-controls">
             <div class="field-block span-2">
@@ -1530,6 +1955,11 @@
         });
       }
 
+      bindRamSpeed();
+    }
+    if (syncMb) bindRamSpeed();
+
+    function bindRamSpeed() {
       const spdRng = card.querySelector("#rng-ram-led-spd");
       if (spdRng) {
         spdRng.addEventListener("input", () => {
@@ -2680,7 +3110,11 @@
         seenPos.set(posKey, dup + 1);
         const yOff = dup * 32;
         const sel = !m.sync && m.sel === pt.id;
-        const col = p.off ? "#666C7E" : (m.sync ? m.all.color : p.color);
+        const effMode = m.sync ? m.all.mode : p.mode;
+        const sample = (state.tel && state.tel.mb_temp_sample) || null;
+        let col = p.off ? "#666C7E" : (m.sync ? m.all.color : p.color);
+        if (!p.off && effMode === PRISM_MODE) col = "#A855F7";
+        else if (!p.off && effMode === TEMP_MODE) col = (sample && sample.alarm) ? "#FF0000" : ((sample && sample.color) || (m.temp && m.temp.colors && m.temp.colors[1]) || col);
         const label = (p.label || pt.id.toUpperCase()).slice(0, 12);
         const tx = pt.side === "right" ? bx - 118 : bx + (pt.dx || 0) - 55;
         const ty = pt.side === "right" ? by - 14 + yOff : by - 58;
@@ -4892,6 +5326,7 @@
       if (res && res.ok) toast(`Đã kết nối bộ đèn ARGB (${res.n_argb} cổng).`);
       else toast(res?.error || "Không tìm thấy bộ điều khiển đèn main.", true);
       if (state.cfg && state.cfg.ram_led) loadRamLedInfo();
+      loadLedPresets();
     });
 
     // Main Fan actions

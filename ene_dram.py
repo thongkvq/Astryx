@@ -48,6 +48,9 @@ EFFECT_CODES = {"off": 0, "static": 1, "breathing": 2, "flash": 3, "spectrum": 4
 EFFECT_KEYS = tuple(k for k, _ in EFFECTS)
 
 FIELDS = ("enabled", "sync_mb", "effect", "color", "brightness", "speed")
+# Do tren may that (2026-12-19): hieu ung Tho/Nhay cua Aura main (nhip co dinh theo firmware AULA3)
+# khop voi ENE o nac 1 ("Nhanh"); nac mac dinh 2 tho cham hon main.
+SYNC_TEMPO_SPEED = 1
 DEFAULT_RAM_LED = {
     "enabled": True,
     "sync_mb": True,
@@ -161,7 +164,7 @@ def main_led_state(mb_led, temp_color=None):
     mode = str(chosen.get("mode") or "")
     color = chosen.get("color", "#ffffff")
     brightness = _clamp_int(chosen.get("brightness", 100), 0, 100, 100)
-    if mode == aura_mb.TEMP_MODE:
+    if mode == aura_mb.TEMP_MODE or mode == aura_mb.PRISM_MODE:
         c = temp_color
         if not c:
             cols = m.get("temp", {}).get("colors") or []

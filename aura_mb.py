@@ -15,6 +15,7 @@ Slot mau cong ARGB i = so LED on-board + i.
 Khong gui lenh 0x52 (SetGen1 cua OpenRGB) de khong ep cong ve Gen1.
 """
 
+import math
 import threading
 import time
 
@@ -25,12 +26,14 @@ LCD_PIDS = (0x1D93, 0x1C83)          # man LCD - chi thu neu khong co bo Aura ri
 LEDS_PER_PACKET = 20
 
 TEMP_MODE = "Theo nhiệt độ"
+PRISM_MODE = "Lăng kính (Astral)"
 # (ten hien thi, ma Aura, co dung mau)
 EFFECTS = [
     ("Static", 0x01, True), ("Breathing", 0x02, True), ("Flash", 0x03, True),
     ("Color Cycle", 0x04, False), ("Rainbow", 0x05, False), ("Wave", 0x0B, False),
     ("Chase", 0x09, True), ("Chase Fade", 0x07, True), ("Nhấp nháy", 0x0D, True),
     (TEMP_MODE, None, True),
+    (PRISM_MODE, None, False),
 ]
 EFFECT_CODE = {n: c for n, c, _ in EFFECTS}
 EFFECT_COLOR = {n: u for n, _, u in EFFECTS}
@@ -50,8 +53,114 @@ PORTS = [
 ]
 PORT_BY_ID = {p["id"]: p for p in PORTS}
 
+TEMP_SOURCES = ("cpu", "gpu", "water", "max")
+WATER_TEMP_MAX_AGE = 10.0
+
 TEMP_DEFAULT = {"colors": ["#00a0ff", "#00ff60", "#ff0030"], "t_low": 45.0, "t_high": 80.0,
-                "interval": 1.0, "smooth": 0.35}
+                "interval": 1.0, "smooth": 0.35, "source": "cpu", "alarm_flash": True}
+
+# Mau mac dinh goi y theo nguon nhiet cho LED main (led_temp_defaults).
+LED_TEMP_DEFAULTS = {
+    "cpu": {"t_low": 45.0, "t_high": 80.0, "colors": ["#00a0ff", "#00ff60", "#ff0030"]},
+    "gpu": {"t_low": 40.0, "t_high": 80.0, "colors": ["#00a0ff", "#00ff60", "#ff0030"]},
+    "max": {"t_low": 45.0, "t_high": 85.0, "colors": ["#00a0ff", "#00ff60", "#ff0030"]},
+    "water": {"t_low": 28.0, "t_high": 40.0, "colors": ["#3fb6e8", "#ff9a1f", "#ff0a2b"]},
+}
+
+# Lang kinh (Astral): do -> tim -> xanh -> do, chay doc dai LED, mot vong ~4 s.
+PRISM_COLORS = ("#ff0a2b", "#8a2be2", "#00b4ff")
+PRISM_PERIOD = 4.0
+PRISM_FPS = 20
+PRISM_LEDS_MIN = 60
+
+# Preset LED main hien trong UI (led_presets / led_apply_preset).
+LED_PRESETS = [
+    {"id": "rog_strix", "name": "ROG Strix", "desc": "Đỏ thở",
+     "mode": "Breathing", "color": "#ff0a2b", "swatch": ["#ff0a2b"]},
+    {"id": "rog_strix_static", "name": "ROG Strix tĩnh", "desc": "Đỏ tĩnh",
+     "mode": "Static", "color": "#ff0a2b", "swatch": ["#ff0a2b"]},
+    {"id": "rog_glacial", "name": "ROG Glacial", "desc": "Trắng băng",
+     "mode": "Static", "color": "#cfefff", "swatch": ["#cfefff"]},
+    {"id": "rog_glacial_breath", "name": "Glacial thở", "desc": "Xanh băng thở",
+     "mode": "Breathing", "color": "#3fb6e8", "swatch": ["#3fb6e8"]},
+    {"id": "rog_astral", "name": "ROG Astral", "desc": "Lăng kính chạy dọc dải",
+     "mode": PRISM_MODE, "color": None, "swatch": list(PRISM_COLORS)},
+    {"id": "water_temp", "name": "Theo nhiệt nước", "desc": "Gradient theo nhiệt nước",
+     "mode": TEMP_MODE, "color": None,
+     "swatch": ["#3fb6e8", "#ff9a1f", "#ff0a2b"]},
+]
+PRESET_BY_ID = {p["id"]: p for p in LED_PRESETS}
+
+
+def led_temp_defaults(source):
+    """Mac dinh goi y (nguong + 3 mau) khi doi nguon nhiet LED main."""
+    src = str(source or "cpu").strip().lower()
+    d = LED_TEMP_DEFAULTS.get(src) or LED_TEMP_DEFAULTS["cpu"]
+    return {"ok": True, "t_low": d["t_low"], "t_high": d["t_high"],
+            "colors": list(d["colors"])}
+
+
+def led_presets():
+    """Danh sach preset cho UI (chi doc)."""
+    return {"ok": True, "presets": [
+        {"id": p["id"], "name": p["name"], "desc": p["desc"], "swatch": list(p["swatch"])}
+        for p in LED_PRESETS]}
+
+
+def fresh_water_temp(hist, now=None, max_age=WATER_TEMP_MAX_AGE):
+    """Mau nhiet nuoc moi nhat [[ts, temp], ...] neu con <= 10 s, nguoc lai None."""
+    try:
+        last = hist[-1] if hist else None
+        if last is None:
+            return None
+        ts, val = float(last[0]), float(last[1])
+    except (TypeError, ValueError, IndexError, KeyError):
+        return None
+    now = time.time() if now is None else float(now)
+    if not math.isfinite(val) or (now - ts) > float(max_age):
+        return None
+    return val
+
+
+def _lerp_rgb(a, b, k):
+    return tuple(int(round(a[i] + (b[i] - a[i]) * k)) for i in range(3))
+
+
+def _rgb_list(colors, default):
+    out = []
+    for c in (colors or default)[:3]:
+        if isinstance(c, str):
+            out.append(hex2rgb(c))
+        else:
+            try:
+                out.append(tuple(max(0, min(255, int(v))) for v in tuple(c)[:3]))
+            except Exception:
+                pass
+    while len(out) < 3:
+        out.append(out[-1] if out else (255, 0, 0))
+    return out
+
+
+def prism_color(u, colors=None):
+    """Mau gradient lang kinh tai pha u (0..1): do -> tim -> xanh -> do."""
+    cols = _rgb_list(colors, PRISM_COLORS)
+    f = float(u) % 1.0
+    seg = f * 3.0
+    i = min(2, int(seg))
+    k = seg - i
+    stops = (cols[0], cols[1], cols[2], cols[0])
+    return _lerp_rgb(stops[i], stops[i + 1], k)
+
+
+def prism_frame(phase, n, colors=None, brightness=100):
+    """n mau LED o pha phase (0..1), gradient chay doc dai, da nhan do sang."""
+    n = max(1, int(n))
+    cols = _rgb_list(colors, PRISM_COLORS)
+    out = []
+    for j in range(n):
+        u = (float(phase) - j / float(n)) % 1.0
+        out.append(scale(prism_color(u, cols), brightness))
+    return out
 
 
 def default_cfg():
@@ -82,6 +191,9 @@ def fill_cfg(cfg):
             p.setdefault(k, v)
     for k, v in d["temp"].items():
         m["temp"].setdefault(k, v)
+    src = str(m["temp"].get("source") or "cpu").strip().lower()
+    m["temp"]["source"] = src if src in TEMP_SOURCES else "cpu"
+    m["temp"]["alarm_flash"] = bool(m["temp"].get("alarm_flash", True))
     if m.get("sel") not in PORT_BY_ID:
         m["sel"] = "g1"
     return m
@@ -339,8 +451,9 @@ class AuraMainboard:
             any_on = True
             mode = next((e["mode"] for pid, e in on if pid == sel), on[0][1]["mode"])
             temp = mode == TEMP_MODE
-            code = 0x01 if temp else EFFECT_CODE.get(mode, 0x01)
-            use_color = temp or EFFECT_COLOR.get(mode, True)
+            prism = mode == PRISM_MODE
+            code = 0x01 if (temp or prism) else EFFECT_CODE.get(mode, 0x01)
+            use_color = (temp or prism) or EFFECT_COLOR.get(mode, True)
             if target:
                 for e_ in self.effect_channels(eff):
                     self._write([0x35, e_, 0x00, 0x00, code])
@@ -349,6 +462,8 @@ class AuraMainboard:
                     rgb = (0, 0, 0)
                 elif temp:
                     rgb = scale(hex2rgb(m["temp"]["colors"][0]), e["brightness"])
+                elif prism:
+                    rgb = scale(hex2rgb(PRISM_COLORS[0]), e["brightness"])
                 elif use_color:
                     rgb = scale(hex2rgb(e["color"]), e["brightness"])
                 else:
@@ -403,15 +518,33 @@ def temp_ports(m):
     return [p["id"] for p in PORTS if (lambda e: e["mode"] == TEMP_MODE and not e["off"])(effective(m, p["id"]))]
 
 
-class MbTempRunner:
-    """LED main doi mau theo nhiet CPU: EMA -> gradient -> Direct (khong ghi flash)."""
+def prism_ports(m):
+    return [p["id"] for p in PORTS if (lambda e: e["mode"] == PRISM_MODE and not e["off"])(effective(m, p["id"]))]
 
-    def __init__(self, aura, cfg_get, read_temp, log=print, on_sample=None):
+
+def sw_ports(m):
+    """Cong chay hieu ung phan mem (Theo nhiet do hoac Lang kinh), dang bat."""
+    return temp_ports(m) + prism_ports(m)
+
+
+class MbTempRunner:
+    """LED main phan mem: Theo nhiet do (gradient) + Lang kinh (gradient chay doc dai).
+
+    Doc cfg da ap dung moi vong (cfg_get). Cong TEMP_MODE: gradient theo nhiet (EMA,
+    luong tu 6). Cong PRISM_MODE: ~20 khung/giay, mot vong ~4 s. Cung Direct, cung
+    pause_temp (Nhầy thử) va cung refresh 30 s.
+    """
+
+    def __init__(self, aura, cfg_get, read_temp, log=print, on_sample=None,
+                 water_alarm=None, clock=None):
         self.aura, self.cfg_get, self.read_temp, self.log = aura, cfg_get, read_temp, log
         self.on_sample = on_sample
+        self.water_alarm = water_alarm
+        self._clock = clock or time.monotonic
         self.stop_evt = threading.Event()
         self.thread = None
         self.force = False
+        self._sample_arity = None
 
     @property
     def running(self):
@@ -431,50 +564,167 @@ class MbTempRunner:
             self.thread.join(timeout=3)
         self.thread = None
 
+    @staticmethod
+    def _source(m):
+        try:
+            src = str((m.get("temp") or {}).get("source") or "cpu").strip().lower()
+        except Exception:
+            src = "cpu"
+        return src if src in TEMP_SOURCES else "cpu"
+
+    @staticmethod
+    def _no_temp_msg(source):
+        return {
+            "cpu": "không đọc được nhiệt CPU (cần LHM/HWiNFO)",
+            "gpu": "không đọc được nhiệt GPU (cần NVML)",
+            "water": "chưa có nhiệt độ nước (quá 10 s hoặc chưa đọc được)",
+            "max": "không đọc được nhiệt CPU/GPU",
+        }.get(source, "không đọc được nhiệt độ")
+
+    def _read_source(self, source):
+        fn = self.read_temp
+        if fn is None:
+            return None
+        try:
+            v = fn(source)
+        except TypeError:
+            v = fn()
+        if v is None:
+            return None
+        try:
+            v = float(v)
+        except (TypeError, ValueError):
+            return None
+        return v if math.isfinite(v) else None
+
+    def _emit_sample(self, t, ema, rgb, source, alarm):
+        cb = self.on_sample
+        if not cb:
+            return
+        try:
+            n = self._sample_arity
+            if n is None:
+                import inspect
+                try:
+                    params = list(inspect.signature(cb).parameters.values())
+                    if any(p.kind == p.VAR_POSITIONAL for p in params):
+                        n = 5
+                    else:
+                        n = len([p for p in params
+                                 if p.kind in (p.POSITIONAL_ONLY, p.POSITIONAL_OR_KEYWORD)])
+                except (TypeError, ValueError):
+                    n = 5
+                self._sample_arity = n
+            if n >= 5:
+                cb(t, ema, rgb, source, alarm)
+            else:
+                cb(t, ema, rgb)
+        except Exception:
+            pass
+
+    def _darken_pairs(self, m, ids):
+        """Cong tat cung nhom kenh hieu ung (da vao Direct theo) -> den."""
+        try:
+            active_eff = {self.aura.effect_channel(effective(m, i)["ch"]) for i in ids}
+            for p in PORTS:
+                e = effective(m, p["id"])
+                if p["id"] not in ids and e["off"] and \
+                        self.aura.effect_channel(e["ch"]) in active_eff:
+                    self.aura.direct(e["ch"], [(0, 0, 0)] * max(60, e["leds"]))
+        except Exception:
+            pass
+
     def _run(self):
         try:
             self.aura.open()
         except Exception as e:
             self.log(f"LED main theo nhiệt: {e}")
             return
-        self.log("LED main theo nhiệt độ CPU: đang chạy.")
-        ema, last, last_write, errs, entered = None, None, 0.0, 0, set()
+        m0 = self.cfg_get() or {}
+        src0 = self._source(m0)
+        self.log(f"LED main phần mềm (nguồn {src0}): đang chạy.")
+        ema, last_state, last_write = None, None, 0.0
+        last_t, last_src = None, src0
+        errs, entered = 0, set()
+        anchor = self._clock()
         while not self.stop_evt.is_set():
+            t0 = self._clock()
             m = self.cfg_get()
             tc = m["temp"]
-            t0 = time.monotonic()
+            source = self._source(m)
+            if source != last_src:
+                last_src = source
+                self.log(f"LED main theo nhiệt độ: đổi nguồn nhiệt -> {source}.")
+            ids = sw_ports(m)
+            if not ids:
+                break
+            if getattr(self.aura, "pause_temp", False):
+                entered.clear()
+                last_state = None
+                self.stop_evt.wait(0.05)
+                continue
+            temp_ids = [p for p in ids if effective(m, p)["mode"] == TEMP_MODE]
+            prism_ids = [p for p in ids if effective(m, p)["mode"] == PRISM_MODE]
+            force = bool(self.force)
+            if force:
+                self.force = False
+                entered.clear()
+            alarm_on = False
             try:
-                ids = temp_ports(m)
-                if not ids:
-                    break
-                t = self.read_temp()
-                if t is None:
-                    raise RuntimeError("không đọc được nhiệt CPU (cần LHM/HWiNFO)")
-                k = max(0.05, min(1.0, float(tc.get("smooth", 0.35))))
-                ema = t if ema is None else ema + (t - ema) * k
-                base = gradient(ema, float(tc["t_low"]), float(tc["t_high"]), tc["colors"])
-                base = tuple(min(255, (v // 6) * 6) for v in base)
-                state = tuple((pid, effective(m, pid)["ch"], effective(m, pid)["brightness"]) for pid in ids) + (base,)
-                refresh = t0 - last_write > 30
-                if not self.aura.pause_temp and (state != last or self.force or refresh):
-                    self.force = False
-                    for pid in ids:
+                alarm_on = bool(self.water_alarm and self.water_alarm())
+            except Exception:
+                alarm_on = False
+            alarm_active = bool(source == "water" and tc.get("alarm_flash", True) and alarm_on)
+            flash = bool(alarm_active and temp_ids)
+            try:
+                base, t_val, ema_val = None, None, None
+                if temp_ids:
+                    t_new = None
+                    if not flash:
+                        t_new = self._read_source(source)
+                    if t_new is not None:
+                        last_t = t_new
+                    if flash:
+                        on = int((self._clock() - anchor) / 0.25) % 2 == 0
+                        base = (255, 0, 0) if on else (0, 0, 0)
+                        errs = 0
+                    elif t_new is None:
+                        raise RuntimeError(self._no_temp_msg(source))
+                    else:
+                        k = max(0.05, min(1.0, float(tc.get("smooth", 0.35))))
+                        ema = t_new if ema is None else ema + (t_new - ema) * k
+                        base = gradient(ema, float(tc["t_low"]), float(tc["t_high"]), tc["colors"])
+                        base = tuple(min(255, (v // 6) * 6) for v in base)
+                        errs = 0
+                    t_val = last_t if last_t is not None else t_new
+                    ema_val = ema if ema is not None else t_val
+                    state = tuple((pid, effective(m, pid)["ch"], effective(m, pid)["brightness"])
+                                  for pid in temp_ids) + (base,)
+                    refresh = (t0 - last_write) > 30.0
+                    if state != last_state or force or refresh:
+                        for pid in temp_ids:
+                            e = effective(m, pid)
+                            if refresh or force or e["ch"] not in entered:
+                                self.aura.set_effect(e["ch"], MODE_DIRECT)
+                                entered.add(e["ch"])
+                            n = max(60, e["leds"])
+                            self.aura.direct(e["ch"], [scale(base, e["brightness"])] * n)
+                        self._darken_pairs(m, ids)
+                        last_state, last_write = state, t0
+                if prism_ids:
+                    phase = ((self._clock() - anchor) / PRISM_PERIOD) % 1.0
+                    for pid in prism_ids:
                         e = effective(m, pid)
-                        if refresh or e["ch"] not in entered:
-                            self.aura.set_effect(e["ch"], MODE_DIRECT)
-                            entered.add(e["ch"])
-                        n = max(60, e["leds"])
-                        self.aura.direct(e["ch"], [scale(base, e["brightness"])] * n)
-                    # kenh tat cung nhom hieu ung (da vao Direct theo) -> den
-                    for p in PORTS:
-                        e = effective(m, p["id"])
-                        if p["id"] not in ids and e["off"] and \
-                                self.aura.effect_channel(e["ch"]) in {self.aura.effect_channel(effective(m, i)["ch"]) for i in ids}:
-                            self.aura.direct(e["ch"], [(0, 0, 0)] * max(60, e["leds"]))
-                    last, last_write = state, t0
-                errs = 0
-                if self.on_sample:
-                    self.on_sample(t, ema, base)
+                        ch = e["ch"]
+                        if force or ch not in entered:
+                            self.aura.set_effect(ch, MODE_DIRECT)
+                            entered.add(ch)
+                        n = max(PRISM_LEDS_MIN, e["leds"])
+                        self.aura.direct(ch, prism_frame(phase, n, brightness=e["brightness"]))
+                    self._darken_pairs(m, ids)
+                    self._emit_sample(None, None, prism_color(phase), source, alarm_active)
+                elif base is not None:
+                    self._emit_sample(t_val, ema_val, base, source, alarm_active)
             except Exception as ex:
                 errs += 1
                 if errs in (1, 10):
@@ -482,7 +732,11 @@ class MbTempRunner:
                 if errs > 3:
                     self.aura.close()
                     entered.clear()
-            self.stop_evt.wait(max(0.3, float(tc.get("interval", 1.0)) - (time.monotonic() - t0)))
+            if prism_ids or flash:
+                wait = 1.0 / float(PRISM_FPS)
+            else:
+                wait = max(0.3, float(tc.get("interval", 1.0)) - (self._clock() - t0))
+            self.stop_evt.wait(wait)
         self.log("LED main theo nhiệt độ: đã dừng.")
 
 

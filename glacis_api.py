@@ -322,6 +322,102 @@ def _ensure_ssd_cfg(cfg):
     return s
 
 
+class RamLedFollower:
+    """Ghi LED RAM theo mau LED main (nhiệt / Lang kinh): hang doi 1 o, chi giu mau moi nhat.
+
+    - Chi ghi khi mau (da luong tu 6) doi.
+    - Toi da 2 lan/giay (MIN_INTERVAL 0.5 s).
+    - Loi SMBus: log mot lan, khong lam chet runner/goi sample.
+    """
+
+    MIN_INTERVAL = 0.5
+    QUANT = 6
+
+    def __init__(self, write_fn, log=print, clock=None, min_interval=None):
+        self.write_fn = write_fn
+        self.log = log
+        self._clock = clock or time.monotonic
+        if min_interval is not None:
+            self.MIN_INTERVAL = float(min_interval)
+        self._lock = threading.Lock()
+        self._wake = threading.Event()
+        self._stop = threading.Event()
+        self._pending = None
+        self._last = None
+        self._last_t = None
+        self._error = False
+        self._thread = None
+
+    @classmethod
+    def quantize(cls, rgb):
+        vals = tuple(max(0, min(255, int(v))) for v in tuple(rgb)[:3])
+        if len(vals) != 3:
+            raise ValueError("RGB phải có 3 thành phần")
+        return tuple((v // cls.QUANT) * cls.QUANT for v in vals)
+
+    def submit(self, rgb):
+        """Dua mau vao o cho (khong chan luong Direct cua Aura)."""
+        try:
+            q = self.quantize(rgb)
+        except Exception:
+            return
+        with self._lock:
+            if q == self._last:
+                self._pending = None
+                return
+            if q == self._pending:
+                return
+            self._pending = q
+            if self._thread is None or not self._thread.is_alive():
+                self._stop.clear()
+                self._thread = threading.Thread(target=self._run, daemon=True, name="RamLedFollower")
+                self._thread.start()
+        self._wake.set()
+
+    def stop(self):
+        self._stop.set()
+        self._wake.set()
+        t = self._thread
+        if t is not None and t.is_alive() and t is not threading.current_thread():
+            t.join(timeout=2)
+        self._thread = None
+
+    def _run(self):
+        while not self._stop.is_set():
+            with self._lock:
+                item = self._pending
+            if item is None:
+                self._wake.wait(0.2)
+                self._wake.clear()
+                continue
+            with self._lock:
+                item = self._pending
+                self._pending = None
+            if item is None or item == self._last:
+                continue
+            now = self._clock()
+            if self._last_t is not None:
+                wait_s = self.MIN_INTERVAL - (now - self._last_t)
+                if wait_s > 0:
+                    with self._lock:
+                        if self._pending is None:
+                            self._pending = item
+                    self._stop.wait(wait_s)
+                    continue
+            try:
+                self.write_fn(item)
+                self._last = item
+                self._error = False
+            except Exception as e:
+                if not self._error:
+                    self._error = True
+                    try:
+                        self.log(f"LED RAM theo main lỗi: {e}")
+                    except Exception:
+                        pass
+            self._last_t = self._clock()
+
+
 class GlacisController:
     """Central hardware orchestrator + preview renderer for GLACIS."""
 
@@ -417,12 +513,14 @@ class GlacisController:
 
         self.aura = aura_mb.AuraMainboard(log=self._log)
         self.ram_led = ene_dram.EneDram(log=self._log)
+        self.ram_follower = RamLedFollower(self._ram_follow_write, log=self._log)
         self.mb_temp = aura_mb.MbTempRunner(
             self.aura,
             lambda: aura_mb.fill_cfg(self.applied),
-            self._read_cpu_temp,
+            self._read_led_temp,
             log=self._log,
             on_sample=self._on_mb_temp_sample,
+            water_alarm=self._led_water_alarm,
         )
 
         self.fan_ctrl = fan_mb.FanController(log=self._log)
@@ -609,6 +707,53 @@ class GlacisController:
 
     def _temps_fresh(self):
         return (time.monotonic() - self._temp_ts) < TEMP_CACHE_TTL
+
+    def _led_water_temp(self):
+        """Nhiet nuoc moi nhat cho LED (<= 10 s, hop le), nguoc lai None."""
+        try:
+            with self._water_lock:
+                last = self._water_hist[-1] if self._water_hist else None
+            hist = [last] if last is not None else []
+            return aura_mb.fresh_water_temp(hist)
+        except Exception:
+            return None
+
+    def _led_water_alarm(self):
+        """Co canh bao nuoc dang hieu luc khong (dung cho nhay do LED)."""
+        return bool(self._water_alarm)
+
+    def _read_led_temp(self, source=None):
+        """Chon ham doc nhiet theo nguon LED main: cpu | gpu | water | max."""
+        if source is None:
+            try:
+                with self._lock:
+                    source = (aura_mb.fill_cfg(self.applied).get("temp") or {}).get("source") \
+                        or "cpu"
+            except Exception:
+                source = "cpu"
+        src = str(source or "cpu").strip().lower()
+        if src == "water":
+            return self._led_water_temp()
+        if src == "gpu":
+            with self._lock:
+                gs = dict(self._gpu_sample or {})
+            t = gs.get("temp")
+            return float(t) if t is not None else None
+        if src == "max":
+            vals = []
+            try:
+                c = self._read_cpu_temp()
+                if c is not None:
+                    vals.append(float(c))
+            except Exception:
+                pass
+            with self._lock:
+                gs = dict(self._gpu_sample or {})
+            g = gs.get("temp")
+            if g is not None:
+                vals.append(float(g))
+            return max(vals) if vals else None
+        return self._read_cpu_temp()
 
     def _read_cpu_temp(self):
         """Nhiet CPU that (doc thang hub; chi dung cache neu hub loi va cache con moi)."""
@@ -856,10 +1001,54 @@ class GlacisController:
             if temps:
                 self._set_temps(temps.get("cpu"), temps.get("ram"))
 
-    def _on_mb_temp_sample(self, t, ema, rgb):
+    def _on_mb_temp_sample(self, t, ema, rgb, source=None, alarm=False):
+        if source is None:
+            try:
+                with self._lock:
+                    source = (aura_mb.fill_cfg(self.applied).get("temp") or {}).get("source") \
+                        or "cpu"
+            except Exception:
+                source = "cpu"
+        hexc = "#{:02x}{:02x}{:02x}".format(*rgb) if rgb else None
         with self._lock:
-            self._mb_temp_sample = {"temp": round(float(t), 1), "ema": round(float(ema), 1),
-                                    "color": "#{:02x}{:02x}{:02x}".format(*rgb)}
+            self._mb_temp_sample = {
+                "temp": round(float(t), 1) if t is not None else None,
+                "ema": round(float(ema), 1) if ema is not None else None,
+                "color": hexc,
+                "source": str(source or "cpu"),
+                "alarm": bool(alarm),
+            }
+        self._ram_led_follow(rgb, alarm=bool(alarm), source=source)
+
+    def _ram_led_follow(self, rgb, alarm=False, source=None):
+        """RAM dong bo theo mau LED main (chi khi enabled + sync_mb). Khong chan runner."""
+        try:
+            if rgb is None:
+                return
+            with self._lock:
+                rl = ene_dram.fill_cfg(self.applied)
+                tcfg = (aura_mb.fill_cfg(self.applied).get("temp") or {})
+                use = bool(rl.get("enabled")) and bool(rl.get("sync_mb"))
+                alarm_flash = bool(tcfg.get("alarm_flash", True))
+            if not use:
+                return
+            if alarm and str(source or tcfg.get("source") or "cpu") == "water" and alarm_flash:
+                rgb = (255, 0, 0)
+            self.ram_follower.submit(rgb)
+        except Exception:
+            pass
+
+    def _ram_follow_write(self, rgb):
+        """Ghi 1 mau LED RAM (chay trong RamLedFollower, khong trong vong Direct Aura)."""
+        with self._lock:
+            cfg = self.applied
+        res = ene_dram.resolve(cfg, temp_color=ene_dram.rgb2hex(rgb))
+        if not res.get("enabled"):
+            return
+        if res.get("effect") == "off":
+            self.ram_led.off()
+        else:
+            self.ram_led.apply(res["effect"], [res["color"]], res["speed"], res["brightness"])
 
     def _on_vga_temp_sample(self, t, ema, rgbs):
         col = next(iter(rgbs.values()), (0, 160, 255))
@@ -1051,7 +1240,7 @@ class GlacisController:
             has_any = m.get("sync") or any(p.get("plug") != "none" for p in m.get("ports", {}).values())
             if has_any:
                 self.aura.apply_cfg(m)
-            if aura_mb.temp_ports(m):
+            if aura_mb.sw_ports(m):
                 self.mb_temp.start()
         except Exception as e:
             self._log(f"Đèn ARGB main chưa sẵn sàng: {e}")
@@ -1083,7 +1272,7 @@ class GlacisController:
             m = aura_mb.fill_cfg(self.applied)
             if m.get("sync") or any(p.get("plug") != "none" for p in m.get("ports", {}).values()):
                 self.aura.apply_cfg(m)
-                if aura_mb.temp_ports(m):
+                if aura_mb.sw_ports(m):
                     self.mb_temp.start()
         except Exception:
             pass
@@ -1135,6 +1324,10 @@ class GlacisController:
                 runner.stop()
             except Exception:
                 pass
+        try:
+            self.ram_follower.stop()
+        except Exception:
+            pass
         try:
             restore = bool(fan_mb.fill_cfg(self.applied).get("restore_on_exit", True))
             self.fan_runner.stop(restore_bios=restore)
@@ -1798,6 +1991,49 @@ class GlacisController:
         return r.storage_snapshot(with_hist=True)
 
     # ------------------------------------------------------------ actions: Main LED --
+    def led_temp_defaults(self, source):
+        """Mac dinh nguong/mau goi y khi doi nguon nhiet LED main."""
+        try:
+            return aura_mb.led_temp_defaults(source)
+        except Exception as e:
+            return {"ok": False, "error": str(e)}
+
+    def led_presets(self):
+        """Danh sach preset LED main (chi doc)."""
+        try:
+            return aura_mb.led_presets()
+        except Exception as e:
+            return {"ok": False, "presets": [], "error": str(e)}
+
+    def led_apply_preset(self, preset_id):
+        """Ap preset vao ban NHAP (cfg) nhu mb_led_save / ram_led_save; chua ghi phan cung."""
+        p = aura_mb.PRESET_BY_ID.get(str(preset_id or ""))
+        if not p:
+            return {"ok": False, "error": f"Mẫu LED không hợp lệ: {preset_id!r}"}
+        try:
+            with self._lock:
+                m = aura_mb.fill_cfg(self.cfg)
+                rl = ene_dram.fill_cfg(self.cfg)
+                m["sync"] = True
+                m["all"]["mode"] = p["mode"]
+                if p.get("color"):
+                    m["all"]["color"] = p["color"]
+                if p["id"] == "water_temp":
+                    d = aura_mb.led_temp_defaults("water")
+                    m["temp"]["source"] = "water"
+                    m["temp"]["t_low"] = d["t_low"]
+                    m["temp"]["t_high"] = d["t_high"]
+                    m["temp"]["colors"] = list(d["colors"])
+                rl["sync_mb"] = True
+                rl["enabled"] = True
+                rl["speed"] = ene_dram.SYNC_TEMPO_SPEED   # nhip RAM khop main
+                m = aura_mb.fill_cfg(self.cfg)
+                rl = ene_dram.fill_cfg(self.cfg)
+            self._save_cfg()
+            return {"ok": True, "mb_led": copy.deepcopy(m), "ram_led": copy.deepcopy(rl)}
+        except Exception as e:
+            return {"ok": False, "error": str(e)}
+
     def mb_led_save(self, patch):
         with self._lock:
             m = aura_mb.fill_cfg(self.cfg)
@@ -1827,7 +2063,7 @@ class GlacisController:
             m = aura_mb.fill_cfg(self.applied)
             only = [only_id] if only_id else None
             self.aura.apply_cfg(m, only=only)
-            if aura_mb.temp_ports(m):
+            if aura_mb.sw_ports(m):
                 self.mb_temp.start()
             else:
                 self.mb_temp.stop()
@@ -3035,6 +3271,15 @@ class GlacisJsApi:
         return self._c.mb_lcd_clear_slots()
 
     # Main LED
+    def led_temp_defaults(self, source):
+        return self._c.led_temp_defaults(source)
+
+    def led_presets(self):
+        return self._c.led_presets()
+
+    def led_apply_preset(self, preset_id):
+        return self._c.led_apply_preset(preset_id)
+
     def mb_led_save(self, patch):
         return self._c.mb_led_save(patch)
 
