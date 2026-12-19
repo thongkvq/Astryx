@@ -73,20 +73,27 @@ class QuotaTestBase(unittest.TestCase):
 class TestDefaultPath(QuotaTestBase):
     def test_none_off_windows(self):
         with mock.patch.object(quota.os, "name", "posix"), mock.patch.dict(
-            os.environ, {"COMPUTERNAME": "PARODA"}, clear=True
+            os.environ, {"COMPUTERNAME": "TEST-PC"}, clear=True
         ):
             self.assertIsNone(quota.default_state_path())
 
     def test_lowercases_computername_and_unc(self):
         with mock.patch.object(quota.os, "name", "nt"), mock.patch.dict(
-            os.environ, {"COMPUTERNAME": "Paroda-Nitro"}, clear=True
+            os.environ, {"COMPUTERNAME": "Test-PC", quota.STATE_ROOT_ENV: r"\\nas\share\quota-tray\state;Z:\quota-tray\state"}, clear=True
         ):
             path = quota.default_state_path()
             self.assertIsNotNone(path)
-            self.assertTrue(path.startswith(quota.STATE_ROOT + os.sep), path)
-            self.assertTrue(path.endswith(os.sep + "paroda-nitro" + os.sep + "state.json"))
-            self.assertNotIn("Paroda", path)
-            self.assertTrue(path.startswith("\\\\192.168.100.2\\NVME-FAST\\"), path)
+            self.assertTrue(path.startswith("\\\\nas\\share\\"), path)
+            self.assertTrue(path.endswith(os.sep + "test-pc" + os.sep + "state.json"))
+            self.assertNotIn("Test-PC", path)
+
+    def test_no_env_means_no_path(self):
+        # Khong dat ASTRYX_QUOTA_ROOT -> khong doan duong dan nao (khong ghi cung trong code)
+        with mock.patch.object(quota.os, "name", "nt"), mock.patch.dict(
+            os.environ, {"COMPUTERNAME": "Test-PC"}, clear=True
+        ):
+            self.assertIsNone(quota.default_state_path())
+            self.assertEqual(quota.state_paths(), [])
 
     def test_none_without_computername(self):
         with mock.patch.object(quota.os, "name", "nt"), mock.patch.dict(os.environ, {}, clear=True):
@@ -94,13 +101,12 @@ class TestDefaultPath(QuotaTestBase):
 
     def test_state_paths_order_and_override(self):
         with mock.patch.object(quota.os, "name", "nt"), mock.patch.dict(
-            os.environ, {"COMPUTERNAME": "Paroda-Nitro"}, clear=True
+            os.environ, {"COMPUTERNAME": "Test-PC", quota.STATE_ROOT_ENV: r"\\nas\share\quota-tray\state;Z:\quota-tray\state" + ";;Z:\\quota-tray\\state"}, clear=True
         ):
             paths = quota.state_paths()
-            self.assertEqual(len(paths), 2)
-            self.assertTrue(paths[0].startswith(quota.STATE_ROOT + os.sep))
-            self.assertTrue(paths[1].startswith(quota.STATE_ROOT_FALLBACK + os.sep))
-            self.assertIn("x:", paths[1].lower())
+            self.assertEqual(len(paths), 2)          # bo o trong va thu muc trung
+            self.assertTrue(paths[0].startswith("\\\\nas\\share\\"))
+            self.assertIn("z:", paths[1].lower())
             self.assertEqual(quota.state_paths(r"D:\custom\state.json"), [r"D:\custom\state.json"])
 
     def test_load_without_path_does_not_raise(self):

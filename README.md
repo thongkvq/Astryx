@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  Phiên bản <b>1.0.0</b> · <a href="CHANGELOG.md">Lịch sử thay đổi</a> · Windows 11
+  Phiên bản <b>1.0.1</b> · <a href="CHANGELOG.md">Lịch sử thay đổi</a> · Windows 11
 </p>
 
 ---
@@ -97,7 +97,7 @@ Code điều khiển màn Edge View và LED của card AORUS RTX 5090 trong bả
 1. Trong BIOS, **bật LED** và cho phép Windows điều khiển LED. Nếu không bật, LED main sẽ không sáng dù app báo đã áp dụng.
 2. Gỡ Armoury Crate và các app ASUS khác để chúng không tranh quyền điều khiển đèn và quạt: [setup-windows/uninstall-asus.ps1](setup-windows/uninstall-asus.ps1).
 3. Muốn có nhiệt độ nước thì cài **HWiNFO64** và bật đẩy cảm biến T_Sensor ra registry (Gadget / VSB).
-4. Chạy `installer\Astryx_Setup_1.0.0.exe`. Nếu máy thiếu WebView2 hoặc driver PawnIO, bộ cài tự tải đúng phần còn thiếu.
+4. Chạy `installer\Astryx_Setup_<phiên bản>.exe`. Nếu máy thiếu WebView2 hoặc driver PawnIO, bộ cài tự tải đúng phần còn thiếu.
 
 App được cài vào `C:\Program Files\Astryx\`. Tác vụ khởi động cùng Windows tên là `Astryx`.
 
@@ -140,6 +140,7 @@ Icon và ảnh bộ cài được vẽ bằng code: chạy `python tools/make_as
 | Cấu hình máy tự đọc | `%APPDATA%\RogLcdStudio\sysinfo.json` |
 | Nhật ký | `C:\Program Files\Astryx\logs\astryx.log` |
 | Dữ liệu WebView2 | `%LOCALAPPDATA%\Astryx\WebView2` |
+| Quota AI trên màn TURZX (tuỳ chọn) | Biến môi trường `ASTRYX_QUOTA_ROOT`: thư mục gốc của quota-tray, nhiều thư mục cách nhau bằng `;` |
 
 ## Cấu trúc
 

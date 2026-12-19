@@ -482,15 +482,17 @@ class TestConfig(unittest.TestCase):
     def test_quota_default_paths_and_fallback(self):
         with mock.patch.object(quota.os, "name", "posix"):
             self.assertIsNone(quota.default_state_path())
-        with mock.patch.object(quota.os, "name", "nt"), mock.patch.dict(os.environ, {"COMPUTERNAME": "Paroda-Nitro"}):
+        with mock.patch.object(quota.os, "name", "nt"), mock.patch.dict(
+            os.environ, {"COMPUTERNAME": "Test-PC", quota.STATE_ROOT_ENV: r"\\nas\share\quota-tray\state;Z:\quota-tray\state"}
+        ):
             primary = quota.default_state_path()
             self.assertIsNotNone(primary)
-            self.assertTrue(primary.startswith(quota.STATE_ROOT + os.sep), primary)
-            self.assertTrue(primary.endswith(os.sep + "paroda-nitro" + os.sep + "state.json"))
+            self.assertTrue(primary.startswith("\\\\nas\\share\\"), primary)
+            self.assertTrue(primary.endswith(os.sep + "test-pc" + os.sep + "state.json"))
             paths = quota.state_paths()
             self.assertEqual(paths[0], primary)
             self.assertEqual(len(paths), 2)
-            self.assertTrue(paths[1].startswith(quota.STATE_ROOT_FALLBACK + os.sep))
+            self.assertIn("z:", paths[1].lower())
             # override trong cfg
             self.assertEqual(quota.state_paths(r"D:\custom\state.json"), [r"D:\custom\state.json"])
         with mock.patch.object(quota.os, "name", "nt"), mock.patch.dict(os.environ, {}, clear=True):

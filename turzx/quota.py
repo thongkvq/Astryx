@@ -1,13 +1,15 @@
 """Đọc `state.json` của quota-tray và dựng khối `"quota"` cho Metrics.
 
 quota-tray (app riêng của chủ máy) ghi trạng thái quota Claude/Gemini/OpenCode tại
-`\\\\192.168.100.2\\NVME-FAST\\Test AI\\Agent\\tools\\quota-tray\\state\\<COMPUTERNAME>\\state.json`
-(đường UNC: Astryx chạy quyền Admin nên không thấy ổ mạng map `X:`). Nếu UNC không
-đọc được thì thử `X:\\Test AI\\Agent\\tools\\quota-tray\\state\\<COMPUTERNAME>\\state.json`.
-Module này chỉ đọc file đó, không ghi, không gọi mạng, và không bao giờ raise ra vòng lặp chính.
+`<thư mục gốc>\\<COMPUTERNAME>\\state.json`. Module này chỉ đọc file đó, không ghi,
+không gọi mạng, và không bao giờ raise ra vòng lặp chính.
 
-Ứng dụng Astryx có thể truyền đường dẫn trong `cfg["turzx"]["quota_state"]`
-(rỗng -> dùng danh sách mặc định UNC rồi X:).
+Nơi tìm file, theo thứ tự ưu tiên:
+1. `cfg["turzx"]["quota_state"]`: đường dẫn thẳng tới state.json.
+2. Biến môi trường `ASTRYX_QUOTA_ROOT`: một hoặc nhiều thư mục gốc, cách nhau bằng `;`,
+   thử lần lượt. Ví dụ `\\\\nas\\share\\quota-tray\\state;Z:\\quota-tray\\state`. Nên đặt
+   đường UNC trước: Astryx chạy quyền Admin nên không thấy ổ mạng đã map.
+Không có cả hai thì không đọc gì, màn TURZX không hiện quota.
 """
 
 from __future__ import annotations
@@ -18,10 +20,9 @@ import time
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-#: Thư mục gốc quota-tray ghi state (chính: đường UNC — app chạy Admin không thấy ổ map).
-STATE_ROOT = r"\\192.168.100.2\NVME-FAST\Test AI\Agent\tools\quota-tray\state"
-#: Dự phòng: ổ mạng map X: (chỉ dùng khi UNC không đọc được).
-STATE_ROOT_FALLBACK = r"X:\Test AI\Agent\tools\quota-tray\state"
+#: Biến môi trường chứa thư mục gốc quota-tray (nhiều thư mục cách nhau bằng ";").
+#: Không ghi cứng đường dẫn máy riêng trong code (repo public).
+STATE_ROOT_ENV = "ASTRYX_QUOTA_ROOT"
 STATE_FILENAME = "state.json"
 
 #: quota-tray cũ hơn mốc này thì coi là cũ (hiển thị mờ + nhãn "cũ").
@@ -50,30 +51,46 @@ META_POOL_IDS = {"gemini": "gemini", "opencode-go": "opencode"}
 _CACHE: dict[str, dict[str, Any]] = {}
 
 
-def default_state_path() -> str | None:
-    """Đường dẫn chính (UNC) tới state.json; None khi không phải Windows hoặc thiếu COMPUTERNAME."""
+def state_roots() -> list[str]:
+    """Các thư mục gốc lấy từ biến môi trường ASTRYX_QUOTA_ROOT, giữ thứ tự, bỏ trùng và ô trống."""
+    roots: list[str] = []
+    for part in (os.environ.get(STATE_ROOT_ENV) or "").split(";"):
+        part = part.strip().strip('"')
+        if part and part not in roots:
+            roots.append(part)
+    return roots
+
+
+def _candidates() -> list[str]:
     if os.name != "nt":
-        return None
+        return []
     name = (os.environ.get("COMPUTERNAME") or "").strip().lower()
     if not name:
-        return None
-    return os.path.join(STATE_ROOT, name, STATE_FILENAME)
+        return []
+    out: list[str] = []
+    for root in state_roots():
+        p = os.path.join(root, name, STATE_FILENAME)
+        if p not in out:
+            out.append(p)
+    return out
+
+
+def default_state_path() -> str | None:
+    """Đường dẫn chính tới state.json (thư mục gốc đầu tiên); None khi không phải Windows,
+    thiếu COMPUTERNAME hoặc chưa đặt ASTRYX_QUOTA_ROOT."""
+    c = _candidates()
+    return c[0] if c else None
 
 
 def state_paths(override: str | None = None) -> list[str]:
     """Danh sách đường dẫn state.json theo thứ tự thử.
 
     Có `override` (cfg["turzx"]["quota_state"]) thì chỉ thử đúng đường đó.
-    Không có thì UNC trước, ổ X: sau (nếu khác UNC).
+    Không có thì thử từng thư mục gốc trong ASTRYX_QUOTA_ROOT theo thứ tự.
     """
     if override:
         return [os.fspath(override)]
-    primary = default_state_path()
-    if not primary:
-        return []
-    name = (os.environ.get("COMPUTERNAME") or "").strip().lower()
-    fallback = os.path.join(STATE_ROOT_FALLBACK, name, STATE_FILENAME)
-    return [primary] if fallback == primary else [primary, fallback]
+    return _candidates()
 
 
 def clear_cache() -> None:
@@ -115,7 +132,7 @@ def load(path: str | os.PathLike[str] | None = None, now: datetime | None = None
     """Đọc state.json và trả khối `"quota"`; None khi thiếu/hỏng/file không đọc được.
 
     `path` là đường dẫn cụ thể (ví dụ từ cfg["turzx"]["quota_state"]). Bỏ trống thì
-    thử UNC trước rồi X: (xem `state_paths`).
+    thử lần lượt các thư mục gốc trong ASTRYX_QUOTA_ROOT (xem `state_paths`).
     """
     paths = [os.fspath(path)] if path else state_paths()
     for candidate in paths:

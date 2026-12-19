@@ -1,3 +1,8 @@
+# Astryx v1.0.1 (20/12/2026)
+
+- **Bỏ đường dẫn máy riêng khỏi code** (repo đã public): màn TURZX tìm file quota của quota-tray qua biến môi trường `ASTRYX_QUOTA_ROOT` (một hoặc nhiều thư mục gốc cách nhau bằng `;`, thử lần lượt), hoặc `cfg["turzx"]["quota_state"]`. Không đặt thì không hiện quota.
+- Test dùng đường dẫn giả, thêm trường hợp chưa đặt biến môi trường.
+
 # Astryx v1.0.0 (19/12/2026)
 
 Bản riêng cho máy ROG (X870E Glacial, RTX 5080 Astral tản nước), tách từ GLACIS v2.3.4 và đổi tên thành **Astryx**.
