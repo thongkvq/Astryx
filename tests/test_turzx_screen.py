@@ -60,6 +60,7 @@ SAMPLE_DATA = {
     "water_temp": 32.0,
     "water_flow": 45.0,
     "water_delta": 23.4,
+    "leak_pressure": -1.7,
     "disk_temp": 40.0,
     "disk_0_temp": 40.0,
     "disk_1_temp": 37.0,
@@ -981,6 +982,301 @@ class TestApiDraftApply(unittest.TestCase):
         self.assertIn("turzx", tel["status"])
         self.assertFalse(tel["status"]["vga_lcd"]["ok"])
         self.assertFalse(tel["vga_feed_running"])
+
+
+class TestRogSuite(unittest.TestCase):
+    ROG_IDS = (
+        "rog",
+        "rog_strix",
+        "rog_strix_doc",
+        "rog_glacial",
+        "rog_glacial_doc",
+        "rog_astral",
+        "rog_astral_doc",
+    )
+
+    def test_new_props_render_without_error(self):
+        # rect: chamfer_corners, skew, fill2+gradient, pattern, glow, accent_line, prism
+        for corners in ("all", "tl_br", "tr_bl", "tr", "bl"):
+            w = {
+                "id": "r",
+                "type": "rect",
+                "x": 30,
+                "y": 30,
+                "w": 260,
+                "h": 120,
+                "props": {
+                    "fill": "#120a0e",
+                    "fill2": "#1f1018",
+                    "gradient": "diagonal",
+                    "alpha": 220,
+                    "chamfer": 16,
+                    "chamfer_corners": corners,
+                    "outline": "#ff0a2b",
+                    "border_width": 2,
+                    "glow": 3,
+                    "accent_line": "top",
+                    "accent_color": "#ff0a2b",
+                },
+            }
+            img = TS.render(_layout_with(w), SAMPLE_DATA, SAMPLE_HISTORY, (1280, 720), t=0.0)
+            self.assertEqual(img.size, (1280, 720))
+
+        for pat in ("stripes", "hex", "grid", "brushed"):
+            for grad in ("horizontal", "vertical", "diagonal"):
+                for aline in ("top", "bottom", "left"):
+                    w = {
+                        "id": "rp",
+                        "type": "rect",
+                        "x": 40,
+                        "y": 40,
+                        "w": 220,
+                        "h": 90,
+                        "props": {
+                            "fill": "#13151c",
+                            "fill2": "#202430",
+                            "gradient": grad,
+                            "skew": 12,
+                            "pattern": pat,
+                            "pattern_color": "#ffffff",
+                            "pattern_alpha": 24,
+                            "pattern_spacing": 12,
+                            "outline": "prism",
+                            "border_width": 2,
+                            "glow": 2,
+                            "accent_line": aline,
+                            "accent_color": "prism",
+                        },
+                    }
+                    img = TS.render(_layout_with(w), SAMPLE_DATA, SAMPLE_HISTORY, (1280, 720), t=0.0)
+                    self.assertEqual(img.size, (1280, 720))
+
+        # text: glow + glow_color + letter_spacing + prism
+        wt = {
+            "id": "t",
+            "type": "text",
+            "x": 40,
+            "y": 40,
+            "w": 360,
+            "h": 64,
+            "props": {
+                "text": "ROG // ASTRAL",
+                "size": 32,
+                "font": "ChakraPetch-Bold",
+                "color": "#ffffff",
+                "glow": 3,
+                "glow_color": "#ff0a2b",
+                "letter_spacing": 4,
+            },
+        }
+        img_t = TS.render(_layout_with(wt), SAMPLE_DATA, SAMPLE_HISTORY, (1280, 720), t=0.0)
+        self.assertNotEqual(img_t.tobytes(), Image.new("RGB", (1280, 720), (5, 7, 12)).tobytes())
+
+        # gauge: style=segments, segments, glow, prism & color="prism"
+        for gprops in (
+            {"source": "cpu_temp", "style": "segments", "segments": 24, "glow": 3, "color": "#ff0a2b"},
+            {"source": "gpu_temp", "style": "segments", "segments": 20, "glow": 2, "prism": True},
+            {"source": "gpu_temp", "style": "arc", "glow": 3, "color": "prism"},
+        ):
+            wg = {"id": "g", "type": "gauge", "x": 40, "y": 40, "w": 200, "h": 200, "props": gprops}
+            im = TS.render(_layout_with(wg), SAMPLE_DATA, SAMPLE_HISTORY, (1280, 720), t=0.0)
+            self.assertEqual(im.size, (1280, 720))
+
+        # bar: segments + skew + prism + vertical segments
+        for bprops in (
+            {"source": "cpu_load", "style": "segments", "segments": 16, "skew": 8, "color": "#ff0a2b"},
+            {"source": "gpu_load", "style": "segments", "segments": 12, "skew": -6, "prism": True},
+            {"source": "ram_load", "style": "solid", "skew": 8, "color": "prism"},
+            {"source": "ram_load", "direction": "vertical", "style": "segments", "segments": 10, "prism": True},
+        ):
+            bw, bh = (80, 220) if bprops.get("direction") == "vertical" else (320, 64)
+            wb = {"id": "b", "type": "bar", "x": 40, "y": 40, "w": bw, "h": bh, "props": bprops}
+            im = TS.render(_layout_with(wb), SAMPLE_DATA, SAMPLE_HISTORY, (1280, 720), t=0.0)
+            self.assertEqual(im.size, (1280, 720))
+
+        # value: prism + glow; vuot nguong hot doi sang mau hot
+        wv = {
+            "id": "v",
+            "type": "value",
+            "x": 40,
+            "y": 40,
+            "w": 260,
+            "h": 110,
+            "props": {"source": "cpu_temp", "size": 60, "prism": True, "glow": 2, "warn": 80, "hot": 90},
+        }
+        im_norm = TS.render(_layout_with(wv), {"cpu_temp": 55.0}, {}, (1280, 720), t=0.0)
+        im_hot = TS.render(_layout_with(wv), {"cpu_temp": 95.0}, {}, (1280, 720), t=0.0)
+        self.assertNotEqual(im_norm.tobytes(), im_hot.tobytes())
+
+    def test_legacy_plain_rect_pixel_identical(self):
+        from PIL import ImageDraw
+
+        # So sanh tung pixel giua TS.render cho rect tron cu va reference PIL thu cong
+        TS.clear_rect_cache()
+        rect = {
+            "id": "r_old",
+            "type": "rect",
+            "x": 50,
+            "y": 60,
+            "w": 300,
+            "h": 140,
+            "z": 0,
+            "props": {"fill": "#102030", "alpha": 180, "radius": 16, "outline": "#3e495e", "border_width": 2},
+        }
+        got = TS.render(_layout_with(rect), {}, {}, (640, 360), t=0.0)
+
+        ref = Image.new("RGBA", (640, 360), (5, 7, 12, 255))
+        layer = Image.new("RGBA", (300, 140), (0, 0, 0, 0))
+        d = ImageDraw.Draw(layer, "RGBA")
+        d.rounded_rectangle((0, 0, 299, 139), radius=16, fill=(16, 32, 48, 180))
+        d.rounded_rectangle((0, 0, 299, 139), radius=16, outline=(62, 73, 94, 255), width=2)
+        ref.alpha_composite(layer, (50, 60))
+        self.assertEqual(got.tobytes(), ref.convert("RGB").tobytes())
+
+    def test_rog_templates_render_sizes_bg_sources_and_no_overlap(self):
+        by_id = {t["id"]: t for t in TS.templates()}
+        required_sources = {
+            "cpu_temp",
+            "cpu_load",
+            "cpu_power",
+            "cpu_clock",
+            "gpu_temp",
+            "gpu_load",
+            "gpu_power",
+            "gpu_vram",
+            "ram_temp",
+            "water_temp",
+            "leak_pressure",
+            "pump_rpm",
+            "fps",
+            "quota_claude_5h",
+            "quota_claude_tuan",
+            "quota_gemini_5h",
+            "quota_gemini_tuan",
+            "quota_opencode_5h",
+            "quota_opencode_tuan",
+        }
+        for tid in self.ROG_IDS:
+            with self.subTest(template=tid):
+                self.assertIn(tid, by_id)
+                t = by_id[tid]
+                lay = t["layout"]
+                expected_orient = "portrait" if tid.endswith("_doc") else "landscape"
+                self.assertEqual(lay["orient"], expected_orient)
+                size = TS.CANVAS_SIZES[expected_orient]
+                cw, ch = size
+
+                # Anh nen ROG phai ton tai trong turzx/assets/bg/ va <= 400 KB
+                bg = lay["background"]
+                self.assertEqual(bg["type"], "image")
+                bg_path = TS.resolve_path(bg["value"])
+                self.assertIsNotNone(bg_path, f"{tid}: khong tim thay anh nen {bg['value']}")
+                self.assertLessEqual(os.path.getsize(bg_path), 400 * 1024, f"{tid}: anh nen > 400 KB")
+
+                # Nguon bat buoc + nhan GPU ROG ASTRAL RTX 5080 + dong ho (+ ngay o ban doc)
+                srcs = set(TS.layout_sources(lay))
+                self.assertTrue(required_sources <= srcs, f"{tid} thieu nguon: {required_sources - srcs}")
+                self.assertTrue(
+                    "ram_used_gb" in srcs or "ram_load" in srcs,
+                    f"{tid} thieu ram_used_gb/ram_load",
+                )
+                texts = " ".join(str(w["props"].get("text") or "") for w in lay["widgets"] if w["type"] == "text")
+                self.assertIn("ROG ASTRAL RTX 5080", texts.upper())
+                clocks = [w for w in lay["widgets"] if w["type"] == "clock"]
+                self.assertTrue(clocks, f"{tid} thieu dong ho")
+                if expected_orient == "portrait":
+                    self.assertTrue(
+                        any("%d" in str(w["props"].get("format") or "") for w in clocks),
+                        f"{tid} ban doc thieu ngay",
+                    )
+
+                # Le >= 16 px va KHONG chong cheo giua moi widget khong phai rect
+                for w in lay["widgets"]:
+                    self.assertGreaterEqual(w["x"], 16, f"{tid}.{w['id']} le trai < 16")
+                    self.assertGreaterEqual(w["y"], 16, f"{tid}.{w['id']} le tren < 16")
+                    self.assertLessEqual(w["x"] + w["w"], cw - 16, f"{tid}.{w['id']} le phai < 16")
+                    self.assertLessEqual(w["y"] + w["h"], ch - 16, f"{tid}.{w['id']} le duoi < 16")
+                non_rects = [w for w in lay["widgets"] if w["type"] != "rect"]
+                for i in range(len(non_rects)):
+                    a = non_rects[i]
+                    for j in range(i + 1, len(non_rects)):
+                        b = non_rects[j]
+                        ox = a["x"] < b["x"] + b["w"] and b["x"] < a["x"] + a["w"]
+                        oy = a["y"] < b["y"] + b["h"] and b["y"] < a["y"] + a["h"]
+                        self.assertFalse(
+                            ox and oy,
+                            f"{tid}: {a['id']} chong {b['id']}",
+                        )
+
+                # Render dung kich thuoc
+                img = TS.render(lay, SAMPLE_DATA, SAMPLE_HISTORY, size, overlay=False, t=1766000000.0)
+                self.assertEqual(img.size, size)
+                self.assertEqual(img.mode, "RGB")
+
+    def test_template_rev_3_upgrades_unmodified_rog_and_keeps_edited(self):
+        self.assertGreaterEqual(TS.TEMPLATE_REV, 3)
+        old_rog = {
+            "name": "ROG Đỏ Đen",
+            "orient": "landscape",
+            "template": "rog",
+            "rev": 2,
+            "background": {"type": "color", "value": "#080608"},
+            "widgets": [{"id": "old", "type": "text", "x": 16, "y": 16, "w": 120, "h": 40, "props": {"text": "OLD"}}],
+        }
+        edited_rog = {
+            "name": "ROG đã sửa",
+            "orient": "landscape",
+            "template": "rog",
+            "rev": 2,
+            "edited": True,
+            "background": {"type": "color", "value": "#080608"},
+            "widgets": [{"id": "mine", "type": "text", "x": 16, "y": 16, "w": 120, "h": 40, "props": {"text": "MINE"}}],
+        }
+        cfg = {"turzx": {"active": "rog", "layouts": {"rog": old_rog, "rog_edit": edited_rog}}}
+        t = TS.fill_cfg(cfg)
+        self.assertEqual(t["layouts"]["rog"]["rev"], TS.TEMPLATE_REV)
+        self.assertEqual(t["layouts"]["rog"]["background"]["type"], "image")
+        self.assertIn("leak_pressure", TS.layout_sources(t["layouts"]["rog"]))
+        self.assertEqual(t["layouts"]["rog_edit"]["name"], "ROG đã sửa")
+        self.assertEqual(t["layouts"]["rog_edit"]["widgets"][0]["id"], "mine")
+        self.assertTrue(t["layouts"]["rog_edit"]["edited"])
+
+    def test_rect_cache_avoids_redrawing_pattern(self):
+        TS.clear_rect_cache()
+        rect = {
+            "id": "rc",
+            "type": "rect",
+            "x": 20,
+            "y": 20,
+            "w": 360,
+            "h": 180,
+            "props": {
+                "fill": "#120a0e",
+                "alpha": 220,
+                "chamfer": 16,
+                "chamfer_corners": "tl_br",
+                "pattern": "stripes",
+                "pattern_color": "#ff0a2b",
+                "pattern_alpha": 20,
+                "pattern_spacing": 14,
+                "outline": "#ff0a2b",
+                "border_width": 2,
+                "glow": 3,
+            },
+        }
+        lay = _layout_with(rect)
+        with mock.patch.object(TS, "_draw_rect_pattern", wraps=TS._draw_rect_pattern) as spy:
+            img1 = TS.render(lay, {}, {}, (1280, 720), t=0.0)
+            self.assertEqual(spy.call_count, 1)
+            img2 = TS.render(lay, {}, {}, (1280, 720), t=1.0)
+            # Lan render thu 2 dung cache rect -> khong ve lai hoa tiet
+            self.assertEqual(spy.call_count, 1)
+            self.assertEqual(img1.tobytes(), img2.tobytes())
+            # Doi prop -> cache miss -> ve lai
+            lay2 = copy.deepcopy(lay)
+            lay2["widgets"][0]["props"]["pattern"] = "hex"
+            TS.render(lay2, {}, {}, (1280, 720), t=2.0)
+            self.assertEqual(spy.call_count, 2)
 
 
 if __name__ == "__main__":

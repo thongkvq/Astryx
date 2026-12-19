@@ -863,7 +863,14 @@ html[data-theme="light"] .brand-icon-light { display: block; }
 /* Trang chu: 6 so (CPU, RAM, GPU / power, nuoc, ap suat) xep 3 x 2 cho khoi tran ngang */
 .editorial-stats.ed-six {
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  row-gap: 18px;
+  row-gap: 10px;
+}
+/* 2 hang nen so nho hon ban 1 hang (52px) de anh card VGA khong bi day xuong */
+.editorial-stats.ed-six .ed-val {
+  font-size: clamp(24px, 2.4vw, 34px);
+}
+.editorial-stats.ed-six .ed-lbl {
+  margin-top: 5px;
 }
 .ed-unit {
   font-size: 0.38em;
@@ -954,7 +961,7 @@ html[data-theme="light"] .brand-icon-light { display: block; }
   width: 88%;
   max-width: 620px;
   /* anh Astral goc nghieng 3:2: cao toi da 270px, co lai khi cua so thap de khong de len console */
-  max-height: min(270px, calc(100vh - 520px));
+  max-height: min(270px, calc(100vh - 560px)); /* khoi so lieu 3 x 2 cao hon ~40px */
   object-fit: contain;
   filter: var(--hw-shadow);
   transition: transform 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);

@@ -31,6 +31,11 @@ from typing import Any
 
 from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont, ImageOps
 
+try:
+    import numpy as _np
+except Exception:  # pragma: no cover
+    _np = None
+
 import turzx.quota as quota
 
 # ---------------------------------------------------------------- duong dan --
@@ -201,6 +206,118 @@ def _color_rgba(value: Any, default_hex: str = "#f4f7fc", alpha: int | None = No
     return c
 
 
+# Gradient lang kinh ROG Astral: do -> tim -> xanh duong
+_PRISM_STOPS = ((255, 10, 43), (138, 43, 226), (0, 180, 255))
+
+
+def _is_prism_str(value: Any) -> bool:
+    return isinstance(value, str) and value.strip().lower() == "prism"
+
+
+def _is_prism(props: dict[str, Any], color_key: str = "color") -> bool:
+    return bool(props.get("prism")) or _is_prism_str(props.get(color_key))
+
+
+def _prism_color_at(t: float, alpha: int = 255) -> tuple[int, int, int, int]:
+    t = max(0.0, min(1.0, float(t)))
+    if t <= 0.5:
+        u = t * 2.0
+        c0, c1 = _PRISM_STOPS[0], _PRISM_STOPS[1]
+    else:
+        u = (t - 0.5) * 2.0
+        c0, c1 = _PRISM_STOPS[1], _PRISM_STOPS[2]
+    return (
+        int(round(c0[0] + (c1[0] - c0[0]) * u)),
+        int(round(c0[1] + (c1[1] - c0[1]) * u)),
+        int(round(c0[2] + (c1[2] - c0[2]) * u)),
+        max(0, min(255, int(alpha))),
+    )
+
+
+def _make_prism_image(w: int, h: int, direction: str = "horizontal", alpha: int = 255) -> Image.Image:
+    """Tao anh RGBA gradient lang kinh Astral (#FF0A2B -> #8A2BE2 -> #00B4FF)."""
+    w = max(1, int(w))
+    h = max(1, int(h))
+    a = max(0, min(255, int(alpha)))
+    if _np is not None:
+        if direction == "vertical":
+            t = _np.linspace(0.0, 1.0, h, dtype=_np.float32)[:, None]
+            t = _np.broadcast_to(t, (h, w))
+        elif direction == "diagonal":
+            xs = _np.linspace(0.0, 1.0, w, dtype=_np.float32)[None, :]
+            ys = _np.linspace(0.0, 1.0, h, dtype=_np.float32)[:, None]
+            t = (xs + ys) * 0.5
+        else:
+            t = _np.linspace(0.0, 1.0, w, dtype=_np.float32)[None, :]
+            t = _np.broadcast_to(t, (h, w))
+        u1 = _np.clip(t * 2.0, 0.0, 1.0)
+        u2 = _np.clip((t - 0.5) * 2.0, 0.0, 1.0)
+        lo = t <= 0.5
+        out = _np.empty((h, w, 4), dtype=_np.uint8)
+        for ch in range(3):
+            c0, c1, c2 = float(_PRISM_STOPS[0][ch]), float(_PRISM_STOPS[1][ch]), float(_PRISM_STOPS[2][ch])
+            v = _np.where(lo, c0 + (c1 - c0) * u1, c1 + (c2 - c1) * u2)
+            out[:, :, ch] = _np.clip(v + 0.5, 0, 255).astype(_np.uint8)
+        out[:, :, 3] = a
+        return Image.fromarray(out, "RGBA")
+    img = Image.new("RGBA", (w, h), (0, 0, 0, a))
+    d = ImageDraw.Draw(img, "RGBA")
+    if direction == "vertical":
+        for y in range(h):
+            d.line((0, y, w - 1, y), fill=_prism_color_at(y / max(1, h - 1), a))
+    else:
+        for x in range(w):
+            d.line((x, 0, x, h - 1), fill=_prism_color_at(x / max(1, w - 1), a))
+    return img
+
+
+def _make_linear_gradient(
+    w: int,
+    h: int,
+    c1: tuple[int, int, int, int],
+    c2: tuple[int, int, int, int],
+    direction: str = "horizontal",
+    alpha: int = 255,
+) -> Image.Image:
+    """Tao anh RGBA gradient tuyen tinh tu c1 -> c2."""
+    w = max(1, int(w))
+    h = max(1, int(h))
+    a = max(0, min(255, int(alpha)))
+    if _np is not None:
+        if direction == "vertical":
+            t = _np.linspace(0.0, 1.0, h, dtype=_np.float32)[:, None]
+            t = _np.broadcast_to(t, (h, w))
+        elif direction == "diagonal":
+            xs = _np.linspace(0.0, 1.0, w, dtype=_np.float32)[None, :]
+            ys = _np.linspace(0.0, 1.0, h, dtype=_np.float32)[:, None]
+            t = (xs + ys) * 0.5
+        else:
+            t = _np.linspace(0.0, 1.0, w, dtype=_np.float32)[None, :]
+            t = _np.broadcast_to(t, (h, w))
+        out = _np.empty((h, w, 4), dtype=_np.uint8)
+        for ch in range(3):
+            v = c1[ch] + (c2[ch] - c1[ch]) * t
+            out[:, :, ch] = _np.clip(v + 0.5, 0, 255).astype(_np.uint8)
+        out[:, :, 3] = a
+        return Image.fromarray(out, "RGBA")
+    img = Image.new("RGBA", (w, h), (c1[0], c1[1], c1[2], a))
+    d = ImageDraw.Draw(img, "RGBA")
+    steps = h if direction == "vertical" else w
+    for i in range(steps):
+        u = i / max(1, steps - 1)
+        col = (
+            int(round(c1[0] + (c2[0] - c1[0]) * u)),
+            int(round(c1[1] + (c2[1] - c1[1]) * u)),
+            int(round(c1[2] + (c2[2] - c1[2]) * u)),
+            a,
+        )
+        if direction == "vertical":
+            d.line((0, i, w - 1, i), fill=col)
+        else:
+            d.line((i, 0, i, h - 1), fill=col)
+    return img
+
+
 # ---------------------------------------------------------------- nguon du lieu --
 # key -> (nhan, don vi, nhom). Cac key dong (fan/disk/quota/LEAKSHIELD) bo sung luc doc.
 _SOURCE_BASE: OrderedDict[str, tuple[str, str, str]] = OrderedDict(
@@ -365,6 +482,9 @@ WIDGET_TYPES: list[dict[str, Any]] = [
             _prop("color", "Màu", "color", "#f4f7fc"),
             _prop("align", "Căn ngang", "select", "left", _ALIGN_OPTS),
             _prop("valign", "Căn dọc", "select", "middle", _VALIGN_OPTS),
+            _prop("glow", "Phát sáng (px)", "number", 0),
+            _prop("glow_color", "Màu phát sáng", "color", ""),
+            _prop("letter_spacing", "Giãn chữ (px)", "number", 0),
         ],
     },
     {
@@ -389,6 +509,8 @@ WIDGET_TYPES: list[dict[str, Any]] = [
             _prop("warn_color", "Màu cảnh báo", "color", "#ffb826"),
             _prop("hot_color", "Màu nóng", "color", "#ff2a5c"),
             _prop("invert_threshold", "Đảo ngưỡng (thấp là xấu)", "bool", False),
+            _prop("prism", "Lăng kính Astral", "bool", False),
+            _prop("glow", "Phát sáng (px)", "number", 0),
         ],
     },
     {
@@ -403,6 +525,10 @@ WIDGET_TYPES: list[dict[str, Any]] = [
             _prop("min", "Nhỏ nhất", "number", 0),
             _prop("max", "Lớn nhất", "number", 100),
             _prop("thickness", "Độ dày", "number", 18),
+            _prop("style", "Kiểu vòng", "select", "arc", ["arc", "segments"]),
+            _prop("segments", "Số đoạn", "number", 24),
+            _prop("glow", "Phát sáng (px)", "number", 0),
+            _prop("prism", "Lăng kính Astral", "bool", False),
             _prop("color", "Màu", "color", "#00e5ff"),
             _prop("track", "Màu nền vòng", "color", "#1c222f"),
             _prop("warn", "Ngưỡng cảnh báo", "number", 0),
@@ -431,6 +557,10 @@ WIDGET_TYPES: list[dict[str, Any]] = [
             _prop("min", "Nhỏ nhất", "number", 0),
             _prop("max", "Lớn nhất", "number", 100),
             _prop("direction", "Hướng", "select", "horizontal", ["horizontal", "vertical"]),
+            _prop("style", "Kiểu thanh", "select", "solid", ["solid", "segments"]),
+            _prop("segments", "Số đoạn", "number", 16),
+            _prop("skew", "Xô ngang (px)", "number", 0),
+            _prop("prism", "Lăng kính Astral", "bool", False),
             _prop("thickness", "Độ dày (0 = tự)", "number", 0),
             _prop("color", "Màu", "color", "#00e5ff"),
             _prop("track", "Màu nền", "color", "#1c222f"),
@@ -510,11 +640,22 @@ WIDGET_TYPES: list[dict[str, Any]] = [
         "default_size": [300, 150],
         "props": [
             _prop("fill", "Màu nền", "color", "#0b0e15"),
+            _prop("fill2", "Màu nền 2", "color", ""),
+            _prop("gradient", "Chuyển sắc", "select", "none", ["none", "horizontal", "vertical", "diagonal"]),
             _prop("alpha", "Độ đục nền (0-255)", "number", 180),
             _prop("radius", "Bo góc", "number", 16),
             _prop("chamfer", "Vát góc", "number", 0),
+            _prop("chamfer_corners", "Góc vát", "select", "all", ["all", "tl_br", "tr_bl", "tr", "bl"]),
+            _prop("skew", "Xô ngang (px)", "number", 0),
             _prop("outline", "Màu viền", "color", "#3e495e"),
             _prop("border_width", "Dày viền", "number", 1),
+            _prop("glow", "Phát sáng viền (px)", "number", 0),
+            _prop("pattern", "Hoạ tiết", "select", "none", ["none", "stripes", "hex", "grid", "brushed"]),
+            _prop("pattern_color", "Màu hoạ tiết", "color", "#ffffff"),
+            _prop("pattern_alpha", "Độ đục hoạ tiết (0-255)", "number", 18),
+            _prop("pattern_spacing", "Khoảng cách hoạ tiết", "number", 14),
+            _prop("accent_line", "Vạch nhấn", "select", "none", ["none", "top", "bottom", "left"]),
+            _prop("accent_color", "Màu vạch nhấn", "color", "#ff0a2b"),
             _prop("blur", "Làm mờ nền phía sau", "number", 0),
         ],
     },
@@ -630,7 +771,7 @@ def _blank_layout(name="Bố cục mới", orient="landscape") -> dict[str, Any]
     }
 
 
-TEMPLATE_REV = 2
+TEMPLATE_REV = 3
 LEGACY_TEMPLATE_IDS = ("goc", "tongquan", "game", "doc")
 
 _QUOTA_THRESH = {
@@ -643,7 +784,27 @@ _QUOTA_THRESH = {
 }
 
 
-def _qbar(wid, x, y, w, h, src, label, *, label_size=14, value_size=20, thickness=12, track="#1c222f", z=1):
+def _qbar(
+    wid,
+    x,
+    y,
+    w,
+    h,
+    src,
+    label,
+    *,
+    label_size=14,
+    value_size=20,
+    thickness=12,
+    track="#1c222f",
+    z=1,
+    style="solid",
+    segments=16,
+    skew=0,
+    radius=6,
+    label_font=DEFAULT_FONT,
+    label_color="#8491a6",
+):
     props = {
         "source": src,
         "label": label,
@@ -652,7 +813,12 @@ def _qbar(wid, x, y, w, h, src, label, *, label_size=14, value_size=20, thicknes
         "value_size": value_size,
         "thickness": thickness,
         "track": track,
-        "radius": 6,
+        "radius": radius,
+        "style": style,
+        "segments": segments,
+        "skew": skew,
+        "label_font": label_font,
+        "label_color": label_color,
     }
     props.update(_QUOTA_THRESH)
     return _widget(wid, "bar", x, y, w, h, props, z)
@@ -875,49 +1041,443 @@ def _layout_templates() -> OrderedDict[str, dict[str, Any]]:
         },
     )
 
-    # 5) ROG do den (ngang): vien goc vat, diem nhan do #ff0033, CPU/GPU lon
+    # 5) ROG do den (ngang, ban moi rev 3 phong cach Strix): nen chem do, thanh tieu de xo cheo,
+    # goc vat lech, gauge chia doan, vach tech, du CPU/GPU/RAM/Nuoc/LEAKSHIELD/AI Quota
     _add(
         "rog",
         {
             "name": "ROG Đỏ Đen",
             "orient": "landscape",
-            "background": {"type": "color", "value": "#080608", "fit": "cover"},
+            "background": {"type": "image", "value": "bg/rog_strix_l.png", "fit": "cover"},
             "widgets": [
-                _widget("hdr_bg", "rect", 16, 16, 1248, 64, {"fill": "#130a0d", "alpha": 240, "chamfer": 14, "outline": "#ff0033", "border_width": 2}, 0),
-                _widget("rog_brand", "text", 40, 24, 480, 48, {"text": "ROG // GLACIS", "size": 30, "font": "ChakraPetch-Bold", "color": "#ff0033"}, 1),
-                _widget("rog_fps", "value", 536, 24, 208, 48, {"source": "fps", "label": "FPS", "show_label": False, "size": 34, "decimals": 0, "color": "#ffffff", "align": "center"}, 1),
-                _widget("rog_clock", "clock", 960, 24, 280, 48, {"format": "%H:%M:%S", "size": 38, "font": "ChakraPetch-Bold", "color": "#f4f7fc", "align": "right"}, 1),
-                # CPU Hero
-                _widget("cpu_bg", "rect", 16, 96, 616, 384, {"fill": "#130a0d", "alpha": 235, "chamfer": 20, "outline": "#ff0033", "border_width": 2}, 0),
-                _widget("cpu_hdr", "text", 40, 112, 344, 32, {"text": "CPU · RYZEN 9 9950X3D", "size": 20, "font": "ChakraPetch-Bold", "color": "#ff3355"}, 1),
-                _widget("cpu_temp", "value", 40, 152, 328, 144, {"source": "cpu_temp", "label": "NHIỆT ĐỘ", "size": 96, "label_size": 16, "decimals": 1, "color": "#ffffff", "warn": 80, "hot": 90, "hot_color": "#ff0033"}, 1),
-                _widget("cpu_gauge", "gauge", 392, 128, 216, 216, {"source": "cpu_temp", "label": "TEMP", "min": 0, "max": 100, "thickness": 22, "color": "#ff0033", "track": "#2a1218", "warn": 80, "hot": 90, "decimals": 0}, 1),
-                _widget("cpu_load", "bar", 40, 304, 336, 64, {"source": "cpu_load", "label": "TẢI CPU", "decimals": 1, "color": "#ff0033", "track": "#2a1218", "thickness": 14, "label_size": 15, "value_size": 22}, 1),
-                _widget("cpu_power", "value", 40, 384, 184, 80, {"source": "cpu_power", "label": "CÔNG SUẤT", "size": 40, "label_size": 14, "decimals": 1, "color": "#f4f7fc"}, 1),
-                _widget("cpu_clock", "value", 232, 384, 200, 80, {"source": "cpu_clock", "label": "XUNG NHỊP", "size": 40, "label_size": 14, "decimals": 0, "color": "#f4f7fc"}, 1),
-                _widget("water_t", "value", 448, 384, 160, 80, {"source": "water_temp", "label": "NƯỚC", "size": 40, "label_size": 14, "decimals": 1, "color": "#ff6680", "warn": 38, "hot": 42, "align": "right"}, 1),
-                # GPU Hero
-                _widget("gpu_bg", "rect", 648, 96, 616, 384, {"fill": "#130a0d", "alpha": 235, "chamfer": 20, "outline": "#ff0033", "border_width": 2}, 0),
-                _widget("gpu_hdr", "text", 672, 112, 344, 32, {"text": "GPU · ROG ASTRAL RTX 5080", "size": 20, "font": "ChakraPetch-Bold", "color": "#ff3355"}, 1),
-                _widget("gpu_temp", "value", 672, 152, 328, 144, {"source": "gpu_temp", "label": "NHIỆT ĐỘ", "size": 96, "label_size": 16, "decimals": 1, "color": "#ffffff", "warn": 75, "hot": 83, "hot_color": "#ff0033"}, 1),
-                _widget("gpu_gauge", "gauge", 1024, 128, 216, 216, {"source": "gpu_temp", "label": "TEMP", "min": 0, "max": 100, "thickness": 22, "color": "#ff0033", "track": "#2a1218", "warn": 75, "hot": 83, "decimals": 0}, 1),
-                _widget("gpu_load", "bar", 672, 304, 336, 64, {"source": "gpu_load", "label": "TẢI GPU", "decimals": 1, "color": "#ff0033", "track": "#2a1218", "thickness": 14, "label_size": 15, "value_size": 22}, 1),
-                _widget("gpu_power", "value", 672, 384, 184, 80, {"source": "gpu_power", "label": "CÔNG SUẤT", "size": 40, "label_size": 14, "decimals": 1, "color": "#f4f7fc"}, 1),
-                _widget("gpu_vram", "value", 864, 384, 168, 80, {"source": "gpu_vram", "label": "VRAM", "size": 40, "label_size": 14, "decimals": 0, "color": "#f4f7fc"}, 1),
-                _widget("ram_used", "value", 1048, 384, 192, 80, {"source": "ram_used_gb", "label": "RAM DÙNG", "size": 40, "label_size": 14, "decimals": 1, "color": "#ff6680", "align": "right"}, 1),
-                # Bottom graphs + AI Quota
-                _widget("gr_cpu_bg", "rect", 16, 496, 400, 208, {"fill": "#130a0d", "alpha": 235, "chamfer": 14, "outline": "#6e1428", "border_width": 1}, 0),
-                _widget("gr_cpu", "graph", 32, 512, 368, 176, {"source": "cpu_temp", "label": "CPU 60s", "color": "#ff0033", "fill_alpha": 70, "line_width": 3, "seconds": 60, "decimals": 1}, 1),
-                _widget("gr_gpu_bg", "rect", 432, 496, 400, 208, {"fill": "#130a0d", "alpha": 235, "chamfer": 14, "outline": "#6e1428", "border_width": 1}, 0),
-                _widget("gr_gpu", "graph", 448, 512, 368, 176, {"source": "gpu_temp", "label": "GPU 60s", "color": "#ff4d6d", "fill_alpha": 70, "line_width": 3, "seconds": 60, "decimals": 1}, 1),
-                _widget("quota_bg", "rect", 848, 496, 416, 208, {"fill": "#130a0d", "alpha": 235, "chamfer": 14, "outline": "#ff0033", "border_width": 1}, 0),
-                _widget("q_hdr", "text", 864, 504, 240, 24, {"text": "AI QUOTA · 5H & TUẦN", "size": 15, "font": "ChakraPetch-Bold", "color": "#ff3355"}, 1),
-                _qbar("quota_claude_5h", 864, 536, 184, 48, "quota_claude_5h", "Claude 5h", label_size=13, value_size=18, thickness=10, track="#26141a"),
-                _qbar("quota_claude_tuan", 1064, 536, 184, 48, "quota_claude_tuan", "Tuần", label_size=13, value_size=18, thickness=10, track="#26141a"),
-                _qbar("quota_gemini_5h", 864, 592, 184, 48, "quota_gemini_5h", "Gemini 5h", label_size=13, value_size=18, thickness=10, track="#26141a"),
-                _qbar("quota_gemini_tuan", 1064, 592, 184, 48, "quota_gemini_tuan", "Tuần", label_size=13, value_size=18, thickness=10, track="#26141a"),
-                _qbar("quota_opencode_5h", 864, 648, 184, 48, "quota_opencode_5h", "OpenCode 5h", label_size=12, value_size=18, thickness=10, track="#26141a"),
-                _qbar("quota_opencode_tuan", 1064, 648, 184, 48, "quota_opencode_tuan", "Tuần", label_size=13, value_size=18, thickness=10, track="#26141a"),
+                # Header xo cheo kieu Strix
+                _widget("hdr_tag", "rect", 16, 16, 336, 60, {"fill": "#e30019", "fill2": "#8f0012", "gradient": "horizontal", "alpha": 238, "skew": 18, "outline": "#ff3b52", "border_width": 1, "glow": 3}, 0),
+                _widget("rog_brand", "text", 38, 22, 290, 48, {"text": "ROG // GLACIS", "size": 26, "font": "ChakraPetch-Bold", "color": "#ffffff", "letter_spacing": 3, "glow": 2, "glow_color": "#ff0a2b"}, 1),
+                _widget("hdr_mid", "rect", 368, 16, 616, 60, {"fill": "#120a0d", "fill2": "#1c0e14", "gradient": "horizontal", "alpha": 225, "chamfer": 12, "chamfer_corners": "tr_bl", "outline": "#6e1424", "border_width": 1, "accent_line": "bottom", "accent_color": "#ff0a2b"}, 0),
+                _widget("rog_rig", "text", 388, 24, 380, 44, {"text": "X870E GLACIAL | ASTRAL 5080", "size": 15, "font": "ChakraPetch-SemiBold", "color": "#c9b3b8", "letter_spacing": 2}, 1),
+                _widget("rog_fps", "value", 784, 20, 180, 52, {"source": "fps", "label": "FPS", "size": 30, "label_size": 11, "decimals": 0, "color": "#ff0a2b", "label_color": "#a38d93", "align": "right", "glow": 2}, 1),
+                _widget("hdr_clk", "rect", 1000, 16, 264, 60, {"fill": "#140b0e", "alpha": 232, "skew": 18, "outline": "#ff0a2b", "border_width": 2, "glow": 3}, 0),
+                _widget("rog_clock", "clock", 1020, 20, 224, 52, {"format": "%H:%M", "size": 42, "font": "ChakraPetch-Bold", "color": "#f8fafc", "align": "center"}, 1),
+                # CPU Hero (trai)
+                _widget("cpu_bg", "rect", 16, 92, 616, 352, {"fill": "#120a0e", "fill2": "#1c0d14", "gradient": "diagonal", "alpha": 228, "chamfer": 20, "chamfer_corners": "tl_br", "outline": "#ff0a2b", "border_width": 2, "glow": 3, "pattern": "stripes", "pattern_color": "#ff0a2b", "pattern_alpha": 13, "pattern_spacing": 16, "accent_line": "top", "accent_color": "#ff0a2b"}, 0),
+                _widget("cpu_hdr", "text", 40, 108, 420, 26, {"text": "CPU // RYZEN 9 9950X3D", "size": 17, "font": "ChakraPetch-Bold", "color": "#ff3b52", "letter_spacing": 2}, 1),
+                _widget("cpu_temp", "value", 40, 142, 336, 126, {"source": "cpu_temp", "label": "NHIỆT ĐỘ CPU", "size": 86, "label_size": 14, "decimals": 1, "color": "#ffffff", "label_color": "#a89298", "warn": 80, "hot": 90, "hot_color": "#ff0a2b", "glow": 2}, 1),
+                _widget("cpu_gauge", "gauge", 404, 138, 200, 200, {"source": "cpu_temp", "label": "CPU °C", "min": 20, "max": 100, "thickness": 18, "style": "segments", "segments": 24, "glow": 3, "color": "#ff0a2b", "track": "#2c141c", "warn": 80, "hot": 90, "decimals": 0}, 1),
+                _widget("cpu_load", "bar", 40, 276, 340, 62, {"source": "cpu_load", "label": "TẢI CPU", "decimals": 1, "style": "segments", "segments": 18, "skew": 8, "color": "#ff0a2b", "track": "#2c141c", "warn": 85, "hot": 95, "thickness": 14, "label_size": 13, "value_size": 20, "label_font": "ChakraPetch-SemiBold", "label_color": "#b8a0a6"}, 1),
+                _widget("cpu_power", "value", 40, 350, 140, 78, {"source": "cpu_power", "label": "CÔNG SUẤT", "size": 30, "label_size": 12, "decimals": 1, "color": "#f4f7fc", "label_color": "#a89298"}, 1),
+                _widget("cpu_clock", "value", 188, 350, 152, 78, {"source": "cpu_clock", "label": "XUNG NHỊP", "size": 28, "label_size": 12, "decimals": 0, "color": "#f4f7fc", "label_color": "#a89298"}, 1),
+                _widget("ram_used", "value", 348, 350, 132, 78, {"source": "ram_used_gb", "label": "RAM DÙNG", "size": 28, "label_size": 12, "decimals": 1, "color": "#e2e8f0", "label_color": "#a89298", "align": "right"}, 1),
+                _widget("ram_temp", "value", 488, 350, 120, 78, {"source": "ram_temp", "label": "NHIỆT RAM", "size": 28, "label_size": 12, "decimals": 1, "color": "#ff6b7d", "label_color": "#a89298", "warn": 55, "hot": 70, "align": "right"}, 1),
+                # GPU Hero (phai)
+                _widget("gpu_bg", "rect", 648, 92, 616, 352, {"fill": "#120a0e", "fill2": "#1c0d14", "gradient": "diagonal", "alpha": 228, "chamfer": 20, "chamfer_corners": "tr_bl", "outline": "#ff0a2b", "border_width": 2, "glow": 3, "pattern": "stripes", "pattern_color": "#ff0a2b", "pattern_alpha": 13, "pattern_spacing": 16, "accent_line": "top", "accent_color": "#ff0a2b"}, 0),
+                _widget("gpu_hdr", "text", 672, 108, 440, 26, {"text": "GPU // ROG ASTRAL RTX 5080", "size": 17, "font": "ChakraPetch-Bold", "color": "#ff3b52", "letter_spacing": 2}, 1),
+                _widget("gpu_temp", "value", 672, 142, 336, 126, {"source": "gpu_temp", "label": "NHIỆT ĐỘ GPU", "size": 86, "label_size": 14, "decimals": 1, "color": "#ffffff", "label_color": "#a89298", "warn": 75, "hot": 83, "hot_color": "#ff0a2b", "glow": 2}, 1),
+                _widget("gpu_gauge", "gauge", 1036, 138, 200, 200, {"source": "gpu_temp", "label": "GPU °C", "min": 20, "max": 100, "thickness": 18, "style": "segments", "segments": 24, "glow": 3, "color": "#ff0a2b", "track": "#2c141c", "warn": 75, "hot": 83, "decimals": 0}, 1),
+                _widget("gpu_load", "bar", 672, 276, 166, 62, {"source": "gpu_load", "label": "TẢI GPU", "decimals": 0, "style": "segments", "segments": 10, "skew": 6, "color": "#ff0a2b", "track": "#2c141c", "warn": 95, "thickness": 14, "label_size": 12, "value_size": 18, "label_font": "ChakraPetch-SemiBold", "label_color": "#b8a0a6"}, 1),
+                _widget("gpu_vram", "bar", 848, 276, 166, 62, {"source": "gpu_vram", "label": "VRAM", "decimals": 0, "style": "segments", "segments": 10, "skew": 6, "color": "#ff5c72", "track": "#2c141c", "thickness": 14, "label_size": 12, "value_size": 18, "label_font": "ChakraPetch-SemiBold", "label_color": "#b8a0a6"}, 1),
+                _widget("gpu_power", "value", 672, 350, 180, 78, {"source": "gpu_power", "label": "CÔNG SUẤT", "size": 30, "label_size": 12, "decimals": 1, "color": "#f4f7fc", "label_color": "#a89298"}, 1),
+                _widget("gpu_clock", "value", 864, 350, 180, 78, {"source": "gpu_clock", "label": "XUNG GPU", "size": 28, "label_size": 12, "decimals": 0, "color": "#f4f7fc", "label_color": "#a89298"}, 1),
+                _widget("ram_load", "bar", 1052, 358, 188, 62, {"source": "ram_load", "label": "TẢI RAM", "decimals": 0, "style": "segments", "segments": 10, "skew": 6, "color": "#ff3b52", "track": "#2c141c", "thickness": 12, "label_size": 12, "value_size": 18, "label_font": "ChakraPetch-SemiBold", "label_color": "#b8a0a6"}, 1),
+                # Bottom Left: Nuoc + LEAKSHIELD
+                _widget("wat_bg", "rect", 16, 460, 312, 244, {"fill": "#120a0e", "alpha": 228, "chamfer": 14, "chamfer_corners": "bl", "outline": "#7d1828", "border_width": 1, "accent_line": "left", "accent_color": "#ff0a2b"}, 0),
+                _widget("wat_hdr", "text", 34, 472, 276, 24, {"text": "LOOP // LEAKSHIELD", "size": 14, "font": "ChakraPetch-Bold", "color": "#ff3b52", "letter_spacing": 2}, 1),
+                _widget("water_t", "value", 34, 504, 148, 86, {"source": "water_temp", "label": "NHIỆT NƯỚC", "size": 44, "label_size": 12, "decimals": 1, "color": "#3fb6e8", "label_color": "#a89298", "warn": 38, "hot": 42}, 1),
+                _widget("pump_rpm", "value", 188, 504, 122, 86, {"source": "pump_rpm", "label": "BƠM", "size": 24, "label_size": 12, "decimals": 0, "color": "#f4f7fc", "label_color": "#a89298", "align": "right"}, 1),
+                _widget("leak_p", "value", 34, 602, 276, 86, {"source": "leak_pressure", "label": "ÁP SUẤT LEAKSHIELD", "size": 36, "label_size": 12, "decimals": 1, "color": "#ff6b7d", "label_color": "#a89298"}, 1),
+                # Bottom Mid: Graphs
+                _widget("gr_bg", "rect", 344, 460, 368, 244, {"fill": "#120a0e", "alpha": 228, "chamfer": 14, "chamfer_corners": "tr_bl", "outline": "#6e1424", "border_width": 1}, 0),
+                _widget("gr_cpu", "graph", 360, 474, 336, 102, {"source": "cpu_temp", "label": "CPU 60s", "color": "#ff0a2b", "fill_alpha": 65, "line_width": 3, "glow": 3, "seconds": 60, "decimals": 1}, 1),
+                _widget("gr_gpu", "graph", 360, 586, 336, 102, {"source": "gpu_temp", "label": "GPU 60s", "color": "#ff5c72", "fill_alpha": 65, "line_width": 3, "glow": 3, "seconds": 60, "decimals": 1}, 1),
+                # Bottom Right: AI Quota 5h & Tuan
+                _widget("quota_bg", "rect", 728, 460, 536, 244, {"fill": "#120a0e", "alpha": 228, "chamfer": 14, "chamfer_corners": "tr_bl", "outline": "#ff0a2b", "border_width": 1, "accent_line": "bottom", "accent_color": "#ff0a2b"}, 0),
+                _widget("q_hdr", "text", 748, 472, 340, 24, {"text": "AI QUOTA // 5H & TUẦN", "size": 15, "font": "ChakraPetch-Bold", "color": "#ff3b52", "letter_spacing": 2}, 1),
+                _qbar("quota_claude_5h", 748, 504, 240, 58, "quota_claude_5h", "Claude 5h", label_size=13, value_size=18, thickness=12, track="#28141a", style="segments", segments=12, skew=6, label_font="ChakraPetch-SemiBold", label_color="#c4b0b6"),
+                _qbar("quota_claude_tuan", 1004, 504, 240, 58, "quota_claude_tuan", "Claude tuần", label_size=13, value_size=18, thickness=12, track="#28141a", style="segments", segments=12, skew=6, label_font="ChakraPetch-SemiBold", label_color="#c4b0b6"),
+                _qbar("quota_gemini_5h", 748, 568, 240, 58, "quota_gemini_5h", "Gemini 5h", label_size=13, value_size=18, thickness=12, track="#28141a", style="segments", segments=12, skew=6, label_font="ChakraPetch-SemiBold", label_color="#c4b0b6"),
+                _qbar("quota_gemini_tuan", 1004, 568, 240, 58, "quota_gemini_tuan", "Gemini tuần", label_size=13, value_size=18, thickness=12, track="#28141a", style="segments", segments=12, skew=6, label_font="ChakraPetch-SemiBold", label_color="#c4b0b6"),
+                _qbar("quota_opencode_5h", 748, 632, 240, 58, "quota_opencode_5h", "OpenCode 5h", label_size=12, value_size=18, thickness=12, track="#28141a", style="segments", segments=12, skew=6, label_font="ChakraPetch-SemiBold", label_color="#c4b0b6"),
+                _qbar("quota_opencode_tuan", 1004, 632, 240, 58, "quota_opencode_tuan", "OpenCode tuần", label_size=12, value_size=18, thickness=12, track="#28141a", style="segments", segments=12, skew=6, label_font="ChakraPetch-SemiBold", label_color="#c4b0b6"),
+            ],
+        },
+    )
+
+    # 5b) ROG Strix (ngang): 3 cot chien thuat CPU / GPU / Loop+RAM + Graph & AI Quota
+    _add(
+        "rog_strix",
+        {
+            "name": "ROG Strix",
+            "orient": "landscape",
+            "background": {"type": "image", "value": "bg/rog_strix_l.png", "fit": "cover"},
+            "widgets": [
+                # Header
+                _widget("hdr_tag", "rect", 16, 16, 336, 60, {"fill": "#e30019", "fill2": "#8a0010", "gradient": "horizontal", "alpha": 240, "skew": 18, "outline": "#ff3b52", "border_width": 1, "glow": 3}, 0),
+                _widget("stx_brand", "text", 38, 22, 290, 48, {"text": "ROG // STRIX", "size": 28, "font": "ChakraPetch-Bold", "color": "#ffffff", "letter_spacing": 4, "glow": 2, "glow_color": "#ff0a2b"}, 1),
+                _widget("hdr_mid", "rect", 368, 16, 624, 60, {"fill": "#110a0d", "alpha": 225, "chamfer": 12, "chamfer_corners": "tr_bl", "outline": "#661422", "border_width": 1, "accent_line": "bottom", "accent_color": "#ff0a2b"}, 0),
+                _widget("stx_rig", "text", 388, 24, 384, 44, {"text": "CYBER HUD | X870E GLACIAL", "size": 15, "font": "ChakraPetch-SemiBold", "color": "#c2acb2", "letter_spacing": 2}, 1),
+                _widget("stx_fps", "value", 788, 20, 184, 52, {"source": "fps", "label": "FPS", "size": 30, "label_size": 11, "decimals": 0, "color": "#ff0a2b", "label_color": "#9a868c", "align": "right", "glow": 2}, 1),
+                _widget("hdr_clk", "rect", 1008, 16, 256, 60, {"fill": "#140a0e", "alpha": 235, "skew": 18, "outline": "#ff0a2b", "border_width": 2, "glow": 3}, 0),
+                _widget("stx_clk", "clock", 1028, 20, 216, 52, {"format": "%H:%M", "size": 42, "font": "ChakraPetch-Bold", "color": "#f8fafc", "align": "center"}, 1),
+                # Col 1: CPU
+                _widget("cpu_bg", "rect", 16, 90, 468, 372, {"fill": "#120a0e", "fill2": "#1c0d14", "gradient": "diagonal", "alpha": 228, "chamfer": 18, "chamfer_corners": "tl_br", "outline": "#ff0a2b", "border_width": 2, "glow": 3, "pattern": "stripes", "pattern_color": "#ff0a2b", "pattern_alpha": 14, "pattern_spacing": 16, "accent_line": "top", "accent_color": "#ff0a2b"}, 0),
+                _widget("cpu_hdr", "text", 38, 106, 424, 26, {"text": "CPU // RYZEN 9 9950X3D", "size": 16, "font": "ChakraPetch-Bold", "color": "#ff3b52", "letter_spacing": 2}, 1),
+                _widget("cpu_gauge", "gauge", 36, 144, 212, 212, {"source": "cpu_temp", "label": "CPU °C", "min": 20, "max": 100, "thickness": 18, "style": "segments", "segments": 24, "glow": 3, "color": "#ff0a2b", "track": "#2c141c", "warn": 80, "hot": 90, "decimals": 1}, 1),
+                _widget("cpu_temp", "value", 258, 144, 206, 112, {"source": "cpu_temp", "label": "NHIỆT ĐỘ", "size": 62, "label_size": 13, "decimals": 1, "color": "#ffffff", "label_color": "#a89298", "warn": 80, "hot": 90, "hot_color": "#ff0a2b", "align": "right", "glow": 2}, 1),
+                _widget("cpu_power", "value", 258, 268, 100, 88, {"source": "cpu_power", "label": "CÔNG SUẤT", "size": 24, "label_size": 11, "decimals": 0, "color": "#f4f7fc", "label_color": "#a89298"}, 1),
+                _widget("cpu_clock", "value", 364, 268, 100, 88, {"source": "cpu_clock", "label": "XUNG NHỊP", "size": 22, "label_size": 11, "decimals": 0, "color": "#f4f7fc", "label_color": "#a89298", "align": "right"}, 1),
+                _widget("cpu_load", "bar", 38, 374, 426, 70, {"source": "cpu_load", "label": "TẢI CPU", "decimals": 1, "style": "segments", "segments": 20, "skew": 8, "color": "#ff0a2b", "track": "#2c141c", "warn": 85, "hot": 95, "thickness": 14, "label_size": 13, "value_size": 20, "label_font": "ChakraPetch-SemiBold", "label_color": "#b8a0a6"}, 1),
+                # Col 2: GPU
+                _widget("gpu_bg", "rect", 500, 90, 468, 372, {"fill": "#120a0e", "fill2": "#1c0d14", "gradient": "diagonal", "alpha": 228, "chamfer": 18, "chamfer_corners": "tr_bl", "outline": "#ff0a2b", "border_width": 2, "glow": 3, "pattern": "stripes", "pattern_color": "#ff0a2b", "pattern_alpha": 14, "pattern_spacing": 16, "accent_line": "top", "accent_color": "#ff0a2b"}, 0),
+                _widget("gpu_hdr", "text", 522, 106, 424, 26, {"text": "GPU // ROG ASTRAL RTX 5080", "size": 16, "font": "ChakraPetch-Bold", "color": "#ff3b52", "letter_spacing": 2}, 1),
+                _widget("gpu_gauge", "gauge", 520, 144, 212, 212, {"source": "gpu_temp", "label": "GPU °C", "min": 20, "max": 100, "thickness": 18, "style": "segments", "segments": 24, "glow": 3, "color": "#ff0a2b", "track": "#2c141c", "warn": 75, "hot": 83, "decimals": 1}, 1),
+                _widget("gpu_temp", "value", 742, 144, 206, 112, {"source": "gpu_temp", "label": "NHIỆT ĐỘ", "size": 62, "label_size": 13, "decimals": 1, "color": "#ffffff", "label_color": "#a89298", "warn": 75, "hot": 83, "hot_color": "#ff0a2b", "align": "right", "glow": 2}, 1),
+                _widget("gpu_power", "value", 742, 268, 100, 88, {"source": "gpu_power", "label": "CÔNG SUẤT", "size": 24, "label_size": 11, "decimals": 0, "color": "#f4f7fc", "label_color": "#a89298"}, 1),
+                _widget("gpu_clock", "value", 848, 268, 100, 88, {"source": "gpu_clock", "label": "XUNG GPU", "size": 22, "label_size": 11, "decimals": 0, "color": "#f4f7fc", "label_color": "#a89298", "align": "right"}, 1),
+                _widget("gpu_load", "bar", 522, 374, 206, 70, {"source": "gpu_load", "label": "TẢI GPU", "decimals": 0, "style": "segments", "segments": 12, "skew": 6, "color": "#ff0a2b", "track": "#2c141c", "warn": 95, "thickness": 14, "label_size": 12, "value_size": 18, "label_font": "ChakraPetch-SemiBold", "label_color": "#b8a0a6"}, 1),
+                _widget("gpu_vram", "bar", 742, 374, 206, 70, {"source": "gpu_vram", "label": "VRAM", "decimals": 0, "style": "segments", "segments": 12, "skew": 6, "color": "#ff5c72", "track": "#2c141c", "thickness": 14, "label_size": 12, "value_size": 18, "label_font": "ChakraPetch-SemiBold", "label_color": "#b8a0a6"}, 1),
+                # Col 3 Top: Water & LEAKSHIELD
+                _widget("wat_bg", "rect", 984, 90, 280, 206, {"fill": "#120a0e", "alpha": 228, "chamfer": 14, "chamfer_corners": "tr", "outline": "#8a182b", "border_width": 1, "accent_line": "left", "accent_color": "#ff0a2b"}, 0),
+                _widget("wat_hdr", "text", 1002, 102, 244, 24, {"text": "LOOP // LEAKSHIELD", "size": 14, "font": "ChakraPetch-Bold", "color": "#ff3b52", "letter_spacing": 2}, 1),
+                _widget("water_temp", "value", 1002, 132, 136, 78, {"source": "water_temp", "label": "NƯỚC", "size": 40, "label_size": 11, "decimals": 1, "color": "#3fb6e8", "label_color": "#a89298", "warn": 38, "hot": 42}, 1),
+                _widget("pump_rpm", "value", 1144, 132, 102, 78, {"source": "pump_rpm", "label": "BƠM", "size": 22, "label_size": 11, "decimals": 0, "color": "#f4f7fc", "label_color": "#a89298", "align": "right"}, 1),
+                _widget("leak_pressure", "value", 1002, 218, 244, 66, {"source": "leak_pressure", "label": "ÁP SUẤT LEAKSHIELD", "size": 32, "label_size": 11, "decimals": 1, "color": "#ff6b7d", "label_color": "#a89298"}, 1),
+                # Col 3 Bottom: RAM
+                _widget("ram_bg", "rect", 984, 310, 280, 152, {"fill": "#120a0e", "alpha": 228, "chamfer": 14, "chamfer_corners": "bl", "outline": "#661422", "border_width": 1}, 0),
+                _widget("ram_hdr", "text", 1002, 320, 244, 22, {"text": "MEMORY // DDR5", "size": 13, "font": "ChakraPetch-Bold", "color": "#ff3b52", "letter_spacing": 2}, 1),
+                _widget("ram_used", "value", 1002, 346, 134, 54, {"source": "ram_used_gb", "label": "ĐÃ DÙNG", "size": 26, "label_size": 11, "decimals": 1, "color": "#f4f7fc", "label_color": "#a89298"}, 1),
+                _widget("ram_temp", "value", 1142, 346, 104, 54, {"source": "ram_temp", "label": "NHIỆT", "size": 26, "label_size": 11, "decimals": 1, "color": "#ff6b7d", "label_color": "#a89298", "warn": 55, "hot": 70, "align": "right"}, 1),
+                _widget("ram_load", "bar", 1002, 406, 244, 46, {"source": "ram_load", "label": "RAM", "decimals": 0, "style": "segments", "segments": 14, "skew": 6, "color": "#ff3b52", "track": "#2c141c", "thickness": 10, "label_size": 12, "value_size": 16, "label_font": "ChakraPetch-SemiBold", "label_color": "#b8a0a6"}, 1),
+                # Bottom Left: Graphs
+                _widget("gr_bg", "rect", 16, 476, 500, 228, {"fill": "#120a0e", "alpha": 228, "chamfer": 14, "chamfer_corners": "bl", "outline": "#6e1424", "border_width": 1}, 0),
+                _widget("gr_cpu", "graph", 32, 492, 226, 196, {"source": "cpu_temp", "label": "CPU 60s", "color": "#ff0a2b", "fill_alpha": 65, "line_width": 3, "glow": 4, "seconds": 60, "decimals": 1}, 1),
+                _widget("gr_gpu", "graph", 274, 492, 226, 196, {"source": "gpu_temp", "label": "GPU 60s", "color": "#ff5c72", "fill_alpha": 65, "line_width": 3, "glow": 4, "seconds": 60, "decimals": 1}, 1),
+                # Bottom Right: AI Quota
+                _widget("quota_bg", "rect", 532, 476, 732, 228, {"fill": "#120a0e", "alpha": 228, "chamfer": 14, "chamfer_corners": "tr_bl", "outline": "#ff0a2b", "border_width": 1, "accent_line": "left", "accent_color": "#ff0a2b"}, 0),
+                _widget("q_hdr", "text", 554, 490, 420, 24, {"text": "AI QUOTA // 5H & TUẦN", "size": 15, "font": "ChakraPetch-Bold", "color": "#ff3b52", "letter_spacing": 2}, 1),
+                _widget("qc_lbl", "text", 554, 522, 218, 22, {"text": "CLAUDE", "size": 15, "font": "ChakraPetch-Bold", "color": "#f4f7fc", "letter_spacing": 2}, 1),
+                _qbar("quota_claude_5h", 554, 550, 218, 66, "quota_claude_5h", "5h", label_size=13, value_size=18, thickness=12, track="#28141a", style="segments", segments=14, skew=6, label_font="ChakraPetch-SemiBold", label_color="#b8a0a6"),
+                _qbar("quota_claude_tuan", 554, 622, 218, 66, "quota_claude_tuan", "Tuần", label_size=13, value_size=18, thickness=12, track="#28141a", style="segments", segments=14, skew=6, label_font="ChakraPetch-SemiBold", label_color="#b8a0a6"),
+                _widget("qg_lbl", "text", 791, 522, 218, 22, {"text": "GEMINI", "size": 15, "font": "ChakraPetch-Bold", "color": "#f4f7fc", "letter_spacing": 2}, 1),
+                _qbar("quota_gemini_5h", 791, 550, 218, 66, "quota_gemini_5h", "5h", label_size=13, value_size=18, thickness=12, track="#28141a", style="segments", segments=14, skew=6, label_font="ChakraPetch-SemiBold", label_color="#b8a0a6"),
+                _qbar("quota_gemini_tuan", 791, 622, 218, 66, "quota_gemini_tuan", "Tuần", label_size=13, value_size=18, thickness=12, track="#28141a", style="segments", segments=14, skew=6, label_font="ChakraPetch-SemiBold", label_color="#b8a0a6"),
+                _widget("qo_lbl", "text", 1028, 522, 218, 22, {"text": "OPENCODE", "size": 15, "font": "ChakraPetch-Bold", "color": "#f4f7fc", "letter_spacing": 2}, 1),
+                _qbar("quota_opencode_5h", 1028, 550, 218, 66, "quota_opencode_5h", "5h", label_size=13, value_size=18, thickness=12, track="#28141a", style="segments", segments=14, skew=6, label_font="ChakraPetch-SemiBold", label_color="#b8a0a6"),
+                _qbar("quota_opencode_tuan", 1028, 622, 218, 66, "quota_opencode_tuan", "Tuần", label_size=13, value_size=18, thickness=12, track="#28141a", style="segments", segments=14, skew=6, label_font="ChakraPetch-SemiBold", label_color="#b8a0a6"),
+            ],
+        },
+    )
+
+    # 5c) ROG Strix doc (720x1280)
+    _add(
+        "rog_strix_doc",
+        {
+            "name": "ROG Strix dọc",
+            "orient": "portrait",
+            "background": {"type": "image", "value": "bg/rog_strix_p.png", "fit": "cover"},
+            "widgets": [
+                # Header
+                _widget("hdr_bg", "rect", 16, 16, 688, 112, {"fill": "#140a0e", "fill2": "#1f0e15", "gradient": "horizontal", "alpha": 232, "chamfer": 16, "chamfer_corners": "tr_bl", "outline": "#ff0a2b", "border_width": 2, "glow": 3, "accent_line": "top", "accent_color": "#ff0a2b"}, 0),
+                _widget("hdr_tag", "rect", 32, 26, 286, 44, {"fill": "#e30019", "fill2": "#8f0012", "gradient": "horizontal", "alpha": 240, "skew": 14}, 0),
+                _widget("stx_brand", "text", 48, 30, 252, 36, {"text": "ROG // STRIX", "size": 24, "font": "ChakraPetch-Bold", "color": "#ffffff", "letter_spacing": 3}, 1),
+                _widget("stx_date", "clock", 36, 78, 220, 36, {"format": "%d/%m/%Y", "size": 20, "font": "ChakraPetch-SemiBold", "color": "#c9b3b8"}, 1),
+                _widget("stx_fps", "value", 268, 72, 160, 46, {"source": "fps", "label": "FPS", "size": 26, "label_size": 11, "decimals": 0, "color": "#ff0a2b", "label_color": "#a89298", "align": "right", "glow": 2}, 1),
+                _widget("stx_clk", "clock", 444, 26, 240, 92, {"format": "%H:%M", "size": 68, "font": "ChakraPetch-Bold", "color": "#ffffff", "align": "right"}, 1),
+                # CPU
+                _widget("cpu_bg", "rect", 16, 144, 688, 244, {"fill": "#120a0e", "fill2": "#1c0d14", "gradient": "diagonal", "alpha": 228, "chamfer": 18, "chamfer_corners": "tl_br", "outline": "#ff0a2b", "border_width": 2, "glow": 3, "pattern": "stripes", "pattern_color": "#ff0a2b", "pattern_alpha": 13, "pattern_spacing": 16, "accent_line": "left", "accent_color": "#ff0a2b"}, 0),
+                _widget("cpu_hdr", "text", 36, 156, 648, 24, {"text": "CPU // RYZEN 9 9950X3D", "size": 16, "font": "ChakraPetch-Bold", "color": "#ff3b52", "letter_spacing": 2}, 1),
+                _widget("cpu_gauge", "gauge", 36, 190, 184, 184, {"source": "cpu_temp", "label": "CPU °C", "min": 20, "max": 100, "thickness": 16, "style": "segments", "segments": 24, "glow": 3, "color": "#ff0a2b", "track": "#2c141c", "warn": 80, "hot": 90, "decimals": 1}, 1),
+                _widget("cpu_temp", "value", 236, 190, 218, 108, {"source": "cpu_temp", "label": "NHIỆT ĐỘ", "size": 68, "label_size": 13, "decimals": 1, "color": "#ffffff", "label_color": "#a89298", "warn": 80, "hot": 90, "hot_color": "#ff0a2b", "glow": 2}, 1),
+                _widget("cpu_power", "value", 468, 190, 216, 50, {"source": "cpu_power", "label": "CÔNG SUẤT", "size": 24, "label_size": 11, "decimals": 1, "color": "#f4f7fc", "label_color": "#a89298", "align": "right"}, 1),
+                _widget("cpu_clock", "value", 468, 248, 216, 50, {"source": "cpu_clock", "label": "XUNG NHỊP", "size": 22, "label_size": 11, "decimals": 0, "color": "#f4f7fc", "label_color": "#a89298", "align": "right"}, 1),
+                _widget("cpu_load", "bar", 236, 310, 448, 64, {"source": "cpu_load", "label": "TẢI CPU", "decimals": 1, "style": "segments", "segments": 20, "skew": 8, "color": "#ff0a2b", "track": "#2c141c", "warn": 85, "hot": 95, "thickness": 14, "label_size": 13, "value_size": 20, "label_font": "ChakraPetch-SemiBold", "label_color": "#b8a0a6"}, 1),
+                # GPU
+                _widget("gpu_bg", "rect", 16, 404, 688, 256, {"fill": "#120a0e", "fill2": "#1c0d14", "gradient": "diagonal", "alpha": 228, "chamfer": 18, "chamfer_corners": "tr_bl", "outline": "#ff0a2b", "border_width": 2, "glow": 3, "pattern": "stripes", "pattern_color": "#ff0a2b", "pattern_alpha": 13, "pattern_spacing": 16, "accent_line": "left", "accent_color": "#ff0a2b"}, 0),
+                _widget("gpu_hdr", "text", 36, 416, 648, 24, {"text": "GPU // ROG ASTRAL RTX 5080", "size": 16, "font": "ChakraPetch-Bold", "color": "#ff3b52", "letter_spacing": 2}, 1),
+                _widget("gpu_gauge", "gauge", 36, 452, 192, 192, {"source": "gpu_temp", "label": "GPU °C", "min": 20, "max": 100, "thickness": 16, "style": "segments", "segments": 24, "glow": 3, "color": "#ff0a2b", "track": "#2c141c", "warn": 75, "hot": 83, "decimals": 1}, 1),
+                _widget("gpu_temp", "value", 244, 452, 212, 112, {"source": "gpu_temp", "label": "NHIỆT ĐỘ", "size": 68, "label_size": 13, "decimals": 1, "color": "#ffffff", "label_color": "#a89298", "warn": 75, "hot": 83, "hot_color": "#ff0a2b", "glow": 2}, 1),
+                _widget("gpu_power", "value", 472, 452, 212, 52, {"source": "gpu_power", "label": "CÔNG SUẤT", "size": 24, "label_size": 11, "decimals": 1, "color": "#f4f7fc", "label_color": "#a89298", "align": "right"}, 1),
+                _widget("gpu_clock", "value", 472, 512, 212, 52, {"source": "gpu_clock", "label": "XUNG GPU", "size": 22, "label_size": 11, "decimals": 0, "color": "#f4f7fc", "label_color": "#a89298", "align": "right"}, 1),
+                _widget("gpu_load", "bar", 244, 576, 216, 68, {"source": "gpu_load", "label": "TẢI GPU", "decimals": 0, "style": "segments", "segments": 12, "skew": 6, "color": "#ff0a2b", "track": "#2c141c", "warn": 95, "thickness": 14, "label_size": 12, "value_size": 18, "label_font": "ChakraPetch-SemiBold", "label_color": "#b8a0a6"}, 1),
+                _widget("gpu_vram", "bar", 472, 576, 212, 68, {"source": "gpu_vram", "label": "VRAM", "decimals": 0, "style": "segments", "segments": 12, "skew": 6, "color": "#ff5c72", "track": "#2c141c", "thickness": 14, "label_size": 12, "value_size": 18, "label_font": "ChakraPetch-SemiBold", "label_color": "#b8a0a6"}, 1),
+                # Water + RAM
+                _widget("wat_bg", "rect", 16, 676, 380, 188, {"fill": "#120a0e", "alpha": 228, "chamfer": 14, "chamfer_corners": "tl_br", "outline": "#8a182b", "border_width": 1, "accent_line": "top", "accent_color": "#ff0a2b"}, 0),
+                _widget("wat_hdr", "text", 34, 688, 344, 22, {"text": "LOOP // LEAKSHIELD", "size": 14, "font": "ChakraPetch-Bold", "color": "#ff3b52", "letter_spacing": 2}, 1),
+                _widget("water_temp", "value", 34, 718, 168, 72, {"source": "water_temp", "label": "NHIỆT NƯỚC", "size": 40, "label_size": 11, "decimals": 1, "color": "#3fb6e8", "label_color": "#a89298", "warn": 38, "hot": 42}, 1),
+                _widget("pump_rpm", "value", 210, 718, 168, 72, {"source": "pump_rpm", "label": "BƠM", "size": 24, "label_size": 11, "decimals": 0, "color": "#f4f7fc", "label_color": "#a89298", "align": "right"}, 1),
+                _widget("leak_pressure", "value", 34, 796, 344, 56, {"source": "leak_pressure", "label": "ÁP SUẤT LEAKSHIELD", "size": 30, "label_size": 11, "decimals": 1, "color": "#ff6b7d", "label_color": "#a89298"}, 1),
+                _widget("ram_bg", "rect", 412, 676, 292, 188, {"fill": "#120a0e", "alpha": 228, "chamfer": 14, "chamfer_corners": "tr_bl", "outline": "#6e1424", "border_width": 1}, 0),
+                _widget("ram_hdr", "text", 430, 688, 256, 22, {"text": "MEMORY // DDR5", "size": 14, "font": "ChakraPetch-Bold", "color": "#ff3b52", "letter_spacing": 2}, 1),
+                _widget("ram_used", "value", 430, 718, 128, 72, {"source": "ram_used_gb", "label": "ĐÃ DÙNG", "size": 28, "label_size": 11, "decimals": 1, "color": "#f4f7fc", "label_color": "#a89298"}, 1),
+                _widget("ram_temp", "value", 564, 718, 122, 72, {"source": "ram_temp", "label": "NHIỆT", "size": 28, "label_size": 11, "decimals": 1, "color": "#ff6b7d", "label_color": "#a89298", "warn": 55, "hot": 70, "align": "right"}, 1),
+                _widget("ram_load", "bar", 430, 798, 256, 54, {"source": "ram_load", "label": "TẢI RAM", "decimals": 0, "style": "segments", "segments": 14, "skew": 6, "color": "#ff3b52", "track": "#2c141c", "thickness": 12, "label_size": 12, "value_size": 17, "label_font": "ChakraPetch-SemiBold", "label_color": "#b8a0a6"}, 1),
+                # Graphs
+                _widget("gr_bg", "rect", 16, 880, 688, 136, {"fill": "#120a0e", "alpha": 228, "chamfer": 12, "chamfer_corners": "bl", "outline": "#6e1424", "border_width": 1}, 0),
+                _widget("gr_cpu", "graph", 34, 892, 318, 112, {"source": "cpu_temp", "label": "CPU 60s", "color": "#ff0a2b", "fill_alpha": 65, "line_width": 3, "glow": 3, "seconds": 60, "decimals": 1}, 1),
+                _widget("gr_gpu", "graph", 368, 892, 318, 112, {"source": "gpu_temp", "label": "GPU 60s", "color": "#ff5c72", "fill_alpha": 65, "line_width": 3, "glow": 3, "seconds": 60, "decimals": 1}, 1),
+                # AI Quota
+                _widget("quota_bg", "rect", 16, 1032, 688, 232, {"fill": "#120a0e", "alpha": 228, "chamfer": 16, "chamfer_corners": "tr_bl", "outline": "#ff0a2b", "border_width": 1, "accent_line": "bottom", "accent_color": "#ff0a2b"}, 0),
+                _widget("q_hdr", "text", 36, 1044, 360, 24, {"text": "AI QUOTA // 5H & TUẦN", "size": 15, "font": "ChakraPetch-Bold", "color": "#ff3b52", "letter_spacing": 2}, 1),
+                _widget("qc_lbl", "text", 36, 1076, 204, 22, {"text": "CLAUDE", "size": 15, "font": "ChakraPetch-Bold", "color": "#f4f7fc", "letter_spacing": 2}, 1),
+                _qbar("quota_claude_5h", 36, 1104, 204, 68, "quota_claude_5h", "5h", label_size=13, value_size=18, thickness=12, track="#28141a", style="segments", segments=12, skew=6, label_font="ChakraPetch-SemiBold", label_color="#b8a0a6"),
+                _qbar("quota_claude_tuan", 36, 1178, 204, 68, "quota_claude_tuan", "Tuần", label_size=13, value_size=18, thickness=12, track="#28141a", style="segments", segments=12, skew=6, label_font="ChakraPetch-SemiBold", label_color="#b8a0a6"),
+                _widget("qg_lbl", "text", 258, 1076, 204, 22, {"text": "GEMINI", "size": 15, "font": "ChakraPetch-Bold", "color": "#f4f7fc", "letter_spacing": 2}, 1),
+                _qbar("quota_gemini_5h", 258, 1104, 204, 68, "quota_gemini_5h", "5h", label_size=13, value_size=18, thickness=12, track="#28141a", style="segments", segments=12, skew=6, label_font="ChakraPetch-SemiBold", label_color="#b8a0a6"),
+                _qbar("quota_gemini_tuan", 258, 1178, 204, 68, "quota_gemini_tuan", "Tuần", label_size=13, value_size=18, thickness=12, track="#28141a", style="segments", segments=12, skew=6, label_font="ChakraPetch-SemiBold", label_color="#b8a0a6"),
+                _widget("qo_lbl", "text", 480, 1076, 204, 22, {"text": "OPENCODE", "size": 15, "font": "ChakraPetch-Bold", "color": "#f4f7fc", "letter_spacing": 2}, 1),
+                _qbar("quota_opencode_5h", 480, 1104, 204, 68, "quota_opencode_5h", "5h", label_size=13, value_size=18, thickness=12, track="#28141a", style="segments", segments=12, skew=6, label_font="ChakraPetch-SemiBold", label_color="#b8a0a6"),
+                _qbar("quota_opencode_tuan", 480, 1178, 204, 68, "quota_opencode_tuan", "Tuần", label_size=13, value_size=18, thickness=12, track="#28141a", style="segments", segments=12, skew=6, label_font="ChakraPetch-SemiBold", label_color="#b8a0a6"),
+            ],
+        },
+    )
+
+    # 5d) ROG Glacial (ngang): xanh den tinh the bang, vien bac, nhan #3FB6E8 + chut do ROG
+    _add(
+        "rog_glacial",
+        {
+            "name": "ROG Glacial",
+            "orient": "landscape",
+            "background": {"type": "image", "value": "bg/rog_glacial_l.png", "fit": "cover"},
+            "widgets": [
+                # Header
+                _widget("hdr_tag", "rect", 16, 16, 356, 60, {"fill": "#0f2030", "fill2": "#19354d", "gradient": "horizontal", "alpha": 225, "skew": 14, "outline": "#62cefa", "border_width": 1, "glow": 3, "accent_line": "bottom", "accent_color": "#e30019"}, 0),
+                _widget("glc_brand", "text", 38, 22, 310, 48, {"text": "ROG // GLACIAL", "size": 26, "font": "ChakraPetch-Bold", "color": "#edf6fc", "letter_spacing": 3, "glow": 2, "glow_color": "#3fb6e8"}, 1),
+                _widget("hdr_mid", "rect", 388, 16, 584, 60, {"fill": "#0d1824", "alpha": 212, "chamfer": 12, "chamfer_corners": "tr_bl", "outline": "#4e92b5", "border_width": 1, "accent_line": "bottom", "accent_color": "#3fb6e8"}, 0),
+                _widget("glc_rig", "text", 408, 24, 368, 44, {"text": "CROSSHAIR X870E GLACIAL", "size": 15, "font": "ChakraPetch-SemiBold", "color": "#9fd3ee", "letter_spacing": 2}, 1),
+                _widget("glc_fps", "value", 784, 20, 168, 52, {"source": "fps", "label": "FPS", "size": 30, "label_size": 11, "decimals": 0, "color": "#62cefa", "label_color": "#8cb6ce", "align": "right", "glow": 2}, 1),
+                _widget("hdr_clk", "rect", 988, 16, 276, 60, {"fill": "#0f1e2e", "alpha": 222, "skew": 14, "outline": "#9ad2f5", "border_width": 1, "glow": 2}, 0),
+                _widget("glc_clk", "clock", 1008, 20, 236, 52, {"format": "%H:%M", "size": 42, "font": "ChakraPetch-Bold", "color": "#edf6fc", "align": "center"}, 1),
+                # Left Pillar: Custom Loop Water + LEAKSHIELD + RAM
+                _widget("wat_bg", "rect", 16, 92, 304, 224, {"fill": "#0d1926", "fill2": "#142a3d", "gradient": "diagonal", "alpha": 218, "chamfer": 16, "chamfer_corners": "tl_br", "outline": "#3fb6e8", "border_width": 2, "glow": 3, "pattern": "hex", "pattern_color": "#9ad2f5", "pattern_alpha": 12, "pattern_spacing": 20, "accent_line": "top", "accent_color": "#3fb6e8"}, 0),
+                _widget("wat_hdr", "text", 34, 104, 268, 22, {"text": "CRYOGEN // LEAKSHIELD", "size": 13, "font": "ChakraPetch-Bold", "color": "#62cefa", "letter_spacing": 2}, 1),
+                _widget("wat_gauge", "gauge", 32, 132, 126, 126, {"source": "water_temp", "label": "NƯỚC", "min": 20, "max": 50, "thickness": 12, "style": "segments", "segments": 24, "glow": 3, "color": "#3fb6e8", "track": "#162d40", "warn": 38, "hot": 42, "decimals": 1}, 1),
+                _widget("pump_rpm", "value", 166, 136, 136, 56, {"source": "pump_rpm", "label": "BƠM", "size": 24, "label_size": 11, "decimals": 0, "color": "#edf6fc", "label_color": "#8cb6ce", "align": "right"}, 1),
+                _widget("leak_pressure", "value", 166, 198, 136, 58, {"source": "leak_pressure", "label": "LEAKSHIELD", "size": 22, "label_size": 11, "decimals": 1, "color": "#62cefa", "label_color": "#8cb6ce", "align": "right"}, 1),
+                _widget("water_temp", "value", 34, 262, 268, 44, {"source": "water_temp", "label": "T_SENSOR", "size": 26, "label_size": 10, "decimals": 1, "color": "#9ee2fd", "label_color": "#8cb6ce", "warn": 38, "hot": 42}, 1),
+                _widget("ram_bg", "rect", 16, 330, 304, 138, {"fill": "#0d1926", "fill2": "#132638", "gradient": "vertical", "alpha": 218, "chamfer": 14, "chamfer_corners": "bl", "outline": "#6eb4d6", "border_width": 1, "pattern": "grid", "pattern_color": "#9ad2f5", "pattern_alpha": 10, "pattern_spacing": 18}, 0),
+                _widget("ram_hdr", "text", 34, 340, 268, 20, {"text": "MEMORY // DDR5", "size": 13, "font": "ChakraPetch-Bold", "color": "#62cefa", "letter_spacing": 2}, 1),
+                _widget("ram_used", "value", 34, 364, 140, 48, {"source": "ram_used_gb", "label": "ĐÃ DÙNG", "size": 24, "label_size": 10, "decimals": 1, "color": "#edf6fc", "label_color": "#8cb6ce"}, 1),
+                _widget("ram_temp", "value", 180, 364, 122, 48, {"source": "ram_temp", "label": "NHIỆT", "size": 24, "label_size": 10, "decimals": 1, "color": "#9ee2fd", "label_color": "#8cb6ce", "warn": 55, "hot": 70, "align": "right"}, 1),
+                _widget("ram_load", "bar", 34, 416, 268, 42, {"source": "ram_load", "label": "RAM", "decimals": 0, "style": "segments", "segments": 16, "radius": 2, "color": "#3fb6e8", "track": "#162d40", "thickness": 10, "label_size": 11, "value_size": 15, "label_font": "ChakraPetch-SemiBold", "label_color": "#8cb6ce"}, 1),
+                # Center: CPU
+                _widget("cpu_bg", "rect", 336, 92, 456, 376, {"fill": "#0d1926", "fill2": "#152b3f", "gradient": "diagonal", "alpha": 218, "chamfer": 16, "chamfer_corners": "tr_bl", "outline": "#7cc6e8", "border_width": 2, "glow": 3, "pattern": "hex", "pattern_color": "#9ad2f5", "pattern_alpha": 12, "pattern_spacing": 22, "accent_line": "top", "accent_color": "#3fb6e8"}, 0),
+                _widget("cpu_hdr", "text", 358, 108, 412, 24, {"text": "CPU // RYZEN 9 9950X3D", "size": 16, "font": "ChakraPetch-Bold", "color": "#62cefa", "letter_spacing": 2}, 1),
+                _widget("cpu_gauge", "gauge", 356, 144, 204, 204, {"source": "cpu_temp", "label": "CPU °C", "min": 20, "max": 100, "thickness": 16, "style": "segments", "segments": 28, "glow": 3, "color": "#3fb6e8", "track": "#162d40", "warn": 80, "hot": 90, "hot_color": "#e30019", "decimals": 1}, 1),
+                _widget("cpu_temp", "value", 570, 144, 200, 110, {"source": "cpu_temp", "label": "NHIỆT ĐỘ", "size": 60, "label_size": 12, "decimals": 1, "color": "#edf6fc", "label_color": "#8cb6ce", "warn": 80, "hot": 90, "hot_color": "#ff2442", "align": "right", "glow": 2}, 1),
+                _widget("cpu_power", "value", 570, 266, 96, 82, {"source": "cpu_power", "label": "CÔNG SUẤT", "size": 22, "label_size": 10, "decimals": 0, "color": "#edf6fc", "label_color": "#8cb6ce"}, 1),
+                _widget("cpu_clock", "value", 672, 266, 98, 82, {"source": "cpu_clock", "label": "XUNG NHỊP", "size": 21, "label_size": 10, "decimals": 0, "color": "#edf6fc", "label_color": "#8cb6ce", "align": "right"}, 1),
+                _widget("cpu_load", "bar", 358, 374, 412, 74, {"source": "cpu_load", "label": "TẢI CPU", "decimals": 1, "style": "segments", "segments": 20, "radius": 2, "color": "#3fb6e8", "track": "#162d40", "warn": 85, "hot": 95, "hot_color": "#ff2442", "thickness": 14, "label_size": 13, "value_size": 20, "label_font": "ChakraPetch-SemiBold", "label_color": "#8cb6ce"}, 1),
+                # Right: GPU
+                _widget("gpu_bg", "rect", 808, 92, 456, 376, {"fill": "#0d1926", "fill2": "#152b3f", "gradient": "diagonal", "alpha": 218, "chamfer": 16, "chamfer_corners": "tr_bl", "outline": "#7cc6e8", "border_width": 2, "glow": 3, "pattern": "hex", "pattern_color": "#9ad2f5", "pattern_alpha": 12, "pattern_spacing": 22, "accent_line": "top", "accent_color": "#3fb6e8"}, 0),
+                _widget("gpu_hdr", "text", 830, 108, 412, 24, {"text": "GPU // ROG ASTRAL RTX 5080", "size": 16, "font": "ChakraPetch-Bold", "color": "#62cefa", "letter_spacing": 2}, 1),
+                _widget("gpu_gauge", "gauge", 828, 144, 204, 204, {"source": "gpu_temp", "label": "GPU °C", "min": 20, "max": 100, "thickness": 16, "style": "segments", "segments": 28, "glow": 3, "color": "#62cefa", "track": "#162d40", "warn": 75, "hot": 83, "hot_color": "#e30019", "decimals": 1}, 1),
+                _widget("gpu_temp", "value", 1042, 144, 200, 110, {"source": "gpu_temp", "label": "NHIỆT ĐỘ", "size": 60, "label_size": 12, "decimals": 1, "color": "#edf6fc", "label_color": "#8cb6ce", "warn": 75, "hot": 83, "hot_color": "#ff2442", "align": "right", "glow": 2}, 1),
+                _widget("gpu_power", "value", 1042, 266, 96, 82, {"source": "gpu_power", "label": "CÔNG SUẤT", "size": 22, "label_size": 10, "decimals": 0, "color": "#edf6fc", "label_color": "#8cb6ce"}, 1),
+                _widget("gpu_clock", "value", 1144, 266, 98, 82, {"source": "gpu_clock", "label": "XUNG GPU", "size": 21, "label_size": 10, "decimals": 0, "color": "#edf6fc", "label_color": "#8cb6ce", "align": "right"}, 1),
+                _widget("gpu_load", "bar", 830, 374, 198, 74, {"source": "gpu_load", "label": "TẢI GPU", "decimals": 0, "style": "segments", "segments": 12, "radius": 2, "color": "#3fb6e8", "track": "#162d40", "warn": 95, "hot_color": "#ff2442", "thickness": 14, "label_size": 12, "value_size": 18, "label_font": "ChakraPetch-SemiBold", "label_color": "#8cb6ce"}, 1),
+                _widget("gpu_vram", "bar", 1044, 374, 198, 74, {"source": "gpu_vram", "label": "VRAM", "decimals": 0, "style": "segments", "segments": 12, "radius": 2, "color": "#9ee2fd", "track": "#162d40", "thickness": 14, "label_size": 12, "value_size": 18, "label_font": "ChakraPetch-SemiBold", "label_color": "#8cb6ce"}, 1),
+                # Bottom Left: Thermal Graphs
+                _widget("gr_bg", "rect", 16, 484, 464, 220, {"fill": "#0d1926", "alpha": 218, "chamfer": 14, "chamfer_corners": "bl", "outline": "#4e92b5", "border_width": 1}, 0),
+                _widget("gr_cpu", "graph", 32, 498, 208, 192, {"source": "cpu_temp", "label": "CPU 60s", "color": "#3fb6e8", "fill_alpha": 60, "line_width": 3, "glow": 3, "seconds": 60, "decimals": 1}, 1),
+                _widget("gr_gpu", "graph", 256, 498, 208, 192, {"source": "gpu_temp", "label": "GPU 60s", "color": "#9ee2fd", "fill_alpha": 60, "line_width": 3, "glow": 3, "seconds": 60, "decimals": 1}, 1),
+                # Bottom Right: AI Quota
+                _widget("quota_bg", "rect", 496, 484, 768, 220, {"fill": "#0d1926", "alpha": 218, "chamfer": 14, "chamfer_corners": "tr_bl", "outline": "#62cefa", "border_width": 1, "accent_line": "left", "accent_color": "#e30019"}, 0),
+                _widget("q_hdr", "text", 518, 496, 420, 24, {"text": "AI QUOTA // 5H & TUẦN", "size": 15, "font": "ChakraPetch-Bold", "color": "#62cefa", "letter_spacing": 2}, 1),
+                _widget("qc_lbl", "text", 518, 526, 232, 22, {"text": "CLAUDE", "size": 15, "font": "ChakraPetch-Bold", "color": "#edf6fc", "letter_spacing": 2}, 1),
+                _qbar("quota_claude_5h", 518, 554, 232, 64, "quota_claude_5h", "5h", label_size=13, value_size=18, thickness=12, track="#162d40", style="segments", segments=14, radius=2, label_font="ChakraPetch-SemiBold", label_color="#8cb6ce"),
+                _qbar("quota_claude_tuan", 518, 624, 232, 64, "quota_claude_tuan", "Tuần", label_size=13, value_size=18, thickness=12, track="#162d40", style="segments", segments=14, radius=2, label_font="ChakraPetch-SemiBold", label_color="#8cb6ce"),
+                _widget("qg_lbl", "text", 766, 526, 232, 22, {"text": "GEMINI", "size": 15, "font": "ChakraPetch-Bold", "color": "#edf6fc", "letter_spacing": 2}, 1),
+                _qbar("quota_gemini_5h", 766, 554, 232, 64, "quota_gemini_5h", "5h", label_size=13, value_size=18, thickness=12, track="#162d40", style="segments", segments=14, radius=2, label_font="ChakraPetch-SemiBold", label_color="#8cb6ce"),
+                _qbar("quota_gemini_tuan", 766, 624, 232, 64, "quota_gemini_tuan", "Tuần", label_size=13, value_size=18, thickness=12, track="#162d40", style="segments", segments=14, radius=2, label_font="ChakraPetch-SemiBold", label_color="#8cb6ce"),
+                _widget("qo_lbl", "text", 1014, 526, 232, 22, {"text": "OPENCODE", "size": 15, "font": "ChakraPetch-Bold", "color": "#edf6fc", "letter_spacing": 2}, 1),
+                _qbar("quota_opencode_5h", 1014, 554, 232, 64, "quota_opencode_5h", "5h", label_size=13, value_size=18, thickness=12, track="#162d40", style="segments", segments=14, radius=2, label_font="ChakraPetch-SemiBold", label_color="#8cb6ce"),
+                _qbar("quota_opencode_tuan", 1014, 624, 232, 64, "quota_opencode_tuan", "Tuần", label_size=13, value_size=18, thickness=12, track="#162d40", style="segments", segments=14, radius=2, label_font="ChakraPetch-SemiBold", label_color="#8cb6ce"),
+            ],
+        },
+    )
+
+    # 5e) ROG Glacial doc (720x1280)
+    _add(
+        "rog_glacial_doc",
+        {
+            "name": "ROG Glacial dọc",
+            "orient": "portrait",
+            "background": {"type": "image", "value": "bg/rog_glacial_p.png", "fit": "cover"},
+            "widgets": [
+                # Header
+                _widget("hdr_bg", "rect", 16, 16, 688, 112, {"fill": "#0d1926", "fill2": "#162d42", "gradient": "horizontal", "alpha": 225, "chamfer": 16, "chamfer_corners": "tr_bl", "outline": "#62cefa", "border_width": 2, "glow": 3, "accent_line": "left", "accent_color": "#e30019"}, 0),
+                _widget("glc_brand", "text", 36, 28, 340, 40, {"text": "ROG // GLACIAL", "size": 26, "font": "ChakraPetch-Bold", "color": "#edf6fc", "letter_spacing": 3, "glow": 2, "glow_color": "#3fb6e8"}, 1),
+                _widget("glc_date", "clock", 36, 76, 220, 36, {"format": "%d/%m/%Y", "size": 20, "font": "ChakraPetch-SemiBold", "color": "#9fd3ee"}, 1),
+                _widget("glc_fps", "value", 268, 72, 160, 44, {"source": "fps", "label": "FPS", "size": 26, "label_size": 11, "decimals": 0, "color": "#62cefa", "label_color": "#8cb6ce", "align": "right", "glow": 2}, 1),
+                _widget("glc_clk", "clock", 444, 26, 240, 92, {"format": "%H:%M", "size": 68, "font": "ChakraPetch-Bold", "color": "#edf6fc", "align": "right"}, 1),
+                # CPU
+                _widget("cpu_bg", "rect", 16, 144, 688, 244, {"fill": "#0d1926", "fill2": "#152b3f", "gradient": "diagonal", "alpha": 218, "chamfer": 16, "chamfer_corners": "tl_br", "outline": "#7cc6e8", "border_width": 2, "glow": 3, "pattern": "hex", "pattern_color": "#9ad2f5", "pattern_alpha": 12, "pattern_spacing": 22, "accent_line": "top", "accent_color": "#3fb6e8"}, 0),
+                _widget("cpu_hdr", "text", 36, 156, 648, 24, {"text": "CPU // RYZEN 9 9950X3D", "size": 16, "font": "ChakraPetch-Bold", "color": "#62cefa", "letter_spacing": 2}, 1),
+                _widget("cpu_gauge", "gauge", 36, 190, 184, 184, {"source": "cpu_temp", "label": "CPU °C", "min": 20, "max": 100, "thickness": 16, "style": "segments", "segments": 28, "glow": 3, "color": "#3fb6e8", "track": "#162d40", "warn": 80, "hot": 90, "hot_color": "#ff2442", "decimals": 1}, 1),
+                _widget("cpu_temp", "value", 236, 190, 218, 108, {"source": "cpu_temp", "label": "NHIỆT ĐỘ", "size": 68, "label_size": 13, "decimals": 1, "color": "#edf6fc", "label_color": "#8cb6ce", "warn": 80, "hot": 90, "hot_color": "#ff2442", "glow": 2}, 1),
+                _widget("cpu_power", "value", 468, 190, 216, 50, {"source": "cpu_power", "label": "CÔNG SUẤT", "size": 24, "label_size": 11, "decimals": 1, "color": "#edf6fc", "label_color": "#8cb6ce", "align": "right"}, 1),
+                _widget("cpu_clock", "value", 468, 248, 216, 50, {"source": "cpu_clock", "label": "XUNG NHỊP", "size": 22, "label_size": 11, "decimals": 0, "color": "#edf6fc", "label_color": "#8cb6ce", "align": "right"}, 1),
+                _widget("cpu_load", "bar", 236, 310, 448, 64, {"source": "cpu_load", "label": "TẢI CPU", "decimals": 1, "style": "segments", "segments": 20, "radius": 2, "color": "#3fb6e8", "track": "#162d40", "warn": 85, "hot": 95, "hot_color": "#ff2442", "thickness": 14, "label_size": 13, "value_size": 20, "label_font": "ChakraPetch-SemiBold", "label_color": "#8cb6ce"}, 1),
+                # GPU
+                _widget("gpu_bg", "rect", 16, 404, 688, 256, {"fill": "#0d1926", "fill2": "#152b3f", "gradient": "diagonal", "alpha": 218, "chamfer": 16, "chamfer_corners": "tr_bl", "outline": "#7cc6e8", "border_width": 2, "glow": 3, "pattern": "hex", "pattern_color": "#9ad2f5", "pattern_alpha": 12, "pattern_spacing": 22, "accent_line": "top", "accent_color": "#3fb6e8"}, 0),
+                _widget("gpu_hdr", "text", 36, 416, 648, 24, {"text": "GPU // ROG ASTRAL RTX 5080", "size": 16, "font": "ChakraPetch-Bold", "color": "#62cefa", "letter_spacing": 2}, 1),
+                _widget("gpu_gauge", "gauge", 36, 452, 192, 192, {"source": "gpu_temp", "label": "GPU °C", "min": 20, "max": 100, "thickness": 16, "style": "segments", "segments": 28, "glow": 3, "color": "#62cefa", "track": "#162d40", "warn": 75, "hot": 83, "hot_color": "#ff2442", "decimals": 1}, 1),
+                _widget("gpu_temp", "value", 244, 452, 212, 112, {"source": "gpu_temp", "label": "NHIỆT ĐỘ", "size": 68, "label_size": 13, "decimals": 1, "color": "#edf6fc", "label_color": "#8cb6ce", "warn": 75, "hot": 83, "hot_color": "#ff2442", "glow": 2}, 1),
+                _widget("gpu_power", "value", 472, 452, 212, 52, {"source": "gpu_power", "label": "CÔNG SUẤT", "size": 24, "label_size": 11, "decimals": 1, "color": "#edf6fc", "label_color": "#8cb6ce", "align": "right"}, 1),
+                _widget("gpu_clock", "value", 472, 512, 212, 52, {"source": "gpu_clock", "label": "XUNG GPU", "size": 22, "label_size": 11, "decimals": 0, "color": "#edf6fc", "label_color": "#8cb6ce", "align": "right"}, 1),
+                _widget("gpu_load", "bar", 244, 576, 216, 68, {"source": "gpu_load", "label": "TẢI GPU", "decimals": 0, "style": "segments", "segments": 12, "radius": 2, "color": "#3fb6e8", "track": "#162d40", "warn": 95, "hot_color": "#ff2442", "thickness": 14, "label_size": 12, "value_size": 18, "label_font": "ChakraPetch-SemiBold", "label_color": "#8cb6ce"}, 1),
+                _widget("gpu_vram", "bar", 472, 576, 212, 68, {"source": "gpu_vram", "label": "VRAM", "decimals": 0, "style": "segments", "segments": 12, "radius": 2, "color": "#9ee2fd", "track": "#162d40", "thickness": 14, "label_size": 12, "value_size": 18, "label_font": "ChakraPetch-SemiBold", "label_color": "#8cb6ce"}, 1),
+                # Water + RAM
+                _widget("wat_bg", "rect", 16, 676, 380, 188, {"fill": "#0d1926", "alpha": 220, "chamfer": 14, "chamfer_corners": "tl_br", "outline": "#3fb6e8", "border_width": 2, "glow": 2, "accent_line": "top", "accent_color": "#3fb6e8"}, 0),
+                _widget("wat_hdr", "text", 34, 688, 344, 22, {"text": "CRYOGEN // LEAKSHIELD", "size": 14, "font": "ChakraPetch-Bold", "color": "#62cefa", "letter_spacing": 2}, 1),
+                _widget("water_temp", "value", 34, 718, 168, 72, {"source": "water_temp", "label": "NHIỆT NƯỚC", "size": 40, "label_size": 11, "decimals": 1, "color": "#3fb6e8", "label_color": "#8cb6ce", "warn": 38, "hot": 42, "hot_color": "#ff2442"}, 1),
+                _widget("pump_rpm", "value", 210, 718, 168, 72, {"source": "pump_rpm", "label": "BƠM", "size": 24, "label_size": 11, "decimals": 0, "color": "#edf6fc", "label_color": "#8cb6ce", "align": "right"}, 1),
+                _widget("leak_pressure", "value", 34, 796, 344, 56, {"source": "leak_pressure", "label": "ÁP SUẤT LEAKSHIELD", "size": 30, "label_size": 11, "decimals": 1, "color": "#9ee2fd", "label_color": "#8cb6ce"}, 1),
+                _widget("ram_bg", "rect", 412, 676, 292, 188, {"fill": "#0d1926", "alpha": 220, "chamfer": 14, "chamfer_corners": "tr_bl", "outline": "#4e92b5", "border_width": 1, "pattern": "grid", "pattern_color": "#9ad2f5", "pattern_alpha": 10, "pattern_spacing": 18}, 0),
+                _widget("ram_hdr", "text", 430, 688, 256, 22, {"text": "MEMORY // DDR5", "size": 14, "font": "ChakraPetch-Bold", "color": "#62cefa", "letter_spacing": 2}, 1),
+                _widget("ram_used", "value", 430, 718, 128, 72, {"source": "ram_used_gb", "label": "ĐÃ DÙNG", "size": 28, "label_size": 11, "decimals": 1, "color": "#edf6fc", "label_color": "#8cb6ce"}, 1),
+                _widget("ram_temp", "value", 564, 718, 122, 72, {"source": "ram_temp", "label": "NHIỆT", "size": 28, "label_size": 11, "decimals": 1, "color": "#9ee2fd", "label_color": "#8cb6ce", "warn": 55, "hot": 70, "align": "right"}, 1),
+                _widget("ram_load", "bar", 430, 798, 256, 54, {"source": "ram_load", "label": "TẢI RAM", "decimals": 0, "style": "segments", "segments": 14, "radius": 2, "color": "#3fb6e8", "track": "#162d40", "thickness": 12, "label_size": 12, "value_size": 17, "label_font": "ChakraPetch-SemiBold", "label_color": "#8cb6ce"}, 1),
+                # Graphs
+                _widget("gr_bg", "rect", 16, 880, 688, 136, {"fill": "#0d1926", "alpha": 218, "chamfer": 12, "chamfer_corners": "bl", "outline": "#4e92b5", "border_width": 1}, 0),
+                _widget("gr_cpu", "graph", 34, 892, 318, 112, {"source": "cpu_temp", "label": "CPU 60s", "color": "#3fb6e8", "fill_alpha": 60, "line_width": 3, "glow": 3, "seconds": 60, "decimals": 1}, 1),
+                _widget("gr_gpu", "graph", 368, 892, 318, 112, {"source": "gpu_temp", "label": "GPU 60s", "color": "#9ee2fd", "fill_alpha": 60, "line_width": 3, "glow": 3, "seconds": 60, "decimals": 1}, 1),
+                # AI Quota
+                _widget("quota_bg", "rect", 16, 1032, 688, 232, {"fill": "#0d1926", "alpha": 220, "chamfer": 16, "chamfer_corners": "tr_bl", "outline": "#62cefa", "border_width": 1, "accent_line": "bottom", "accent_color": "#3fb6e8"}, 0),
+                _widget("q_hdr", "text", 36, 1044, 360, 24, {"text": "AI QUOTA // 5H & TUẦN", "size": 15, "font": "ChakraPetch-Bold", "color": "#62cefa", "letter_spacing": 2}, 1),
+                _widget("qc_lbl", "text", 36, 1076, 204, 22, {"text": "CLAUDE", "size": 15, "font": "ChakraPetch-Bold", "color": "#edf6fc", "letter_spacing": 2}, 1),
+                _qbar("quota_claude_5h", 36, 1104, 204, 68, "quota_claude_5h", "5h", label_size=13, value_size=18, thickness=12, track="#162d40", style="segments", segments=12, radius=2, label_font="ChakraPetch-SemiBold", label_color="#8cb6ce"),
+                _qbar("quota_claude_tuan", 36, 1178, 204, 68, "quota_claude_tuan", "Tuần", label_size=13, value_size=18, thickness=12, track="#162d40", style="segments", segments=12, radius=2, label_font="ChakraPetch-SemiBold", label_color="#8cb6ce"),
+                _widget("qg_lbl", "text", 258, 1076, 204, 22, {"text": "GEMINI", "size": 15, "font": "ChakraPetch-Bold", "color": "#edf6fc", "letter_spacing": 2}, 1),
+                _qbar("quota_gemini_5h", 258, 1104, 204, 68, "quota_gemini_5h", "5h", label_size=13, value_size=18, thickness=12, track="#162d40", style="segments", segments=12, radius=2, label_font="ChakraPetch-SemiBold", label_color="#8cb6ce"),
+                _qbar("quota_gemini_tuan", 258, 1178, 204, 68, "quota_gemini_tuan", "Tuần", label_size=13, value_size=18, thickness=12, track="#162d40", style="segments", segments=12, radius=2, label_font="ChakraPetch-SemiBold", label_color="#8cb6ce"),
+                _widget("qo_lbl", "text", 480, 1076, 204, 22, {"text": "OPENCODE", "size": 15, "font": "ChakraPetch-Bold", "color": "#edf6fc", "letter_spacing": 2}, 1),
+                _qbar("quota_opencode_5h", 480, 1104, 204, 68, "quota_opencode_5h", "5h", label_size=13, value_size=18, thickness=12, track="#162d40", style="segments", segments=12, radius=2, label_font="ChakraPetch-SemiBold", label_color="#8cb6ce"),
+                _qbar("quota_opencode_tuan", 480, 1178, 204, 68, "quota_opencode_tuan", "Tuần", label_size=13, value_size=18, thickness=12, track="#162d40", style="segments", segments=12, radius=2, label_font="ChakraPetch-SemiBold", label_color="#8cb6ce"),
+            ],
+        },
+    )
+
+    # 5f) ROG Astral (ngang): than chi kim loai xuoc ngang, lăng kính do->tim->xanh, GPU trung tam
+    _add(
+        "rog_astral",
+        {
+            "name": "ROG Astral",
+            "orient": "landscape",
+            "background": {"type": "image", "value": "bg/rog_astral_l.png", "fit": "cover"},
+            "widgets": [
+                # Header
+                _widget("hdr_tag", "rect", 16, 16, 360, 60, {"fill": "#151720", "fill2": "#212432", "gradient": "horizontal", "alpha": 235, "skew": 14, "outline": "prism", "border_width": 2, "glow": 3, "accent_line": "bottom", "accent_color": "prism"}, 0),
+                _widget("ast_brand", "text", 38, 22, 312, 48, {"text": "ROG // ASTRAL", "size": 26, "font": "ChakraPetch-Bold", "color": "prism", "letter_spacing": 3, "glow": 2}, 1),
+                _widget("hdr_mid", "rect", 392, 16, 568, 60, {"fill": "#12141b", "alpha": 225, "chamfer": 10, "chamfer_corners": "tl_br", "outline": "#747d94", "border_width": 1, "pattern": "brushed", "pattern_color": "#dce4f4", "pattern_alpha": 12, "pattern_spacing": 12, "accent_line": "top", "accent_color": "prism"}, 0),
+                _widget("ast_rig", "text", 412, 24, 356, 44, {"text": "ROG ASTRAL RTX 5080 | EDITION", "size": 15, "font": "ChakraPetch-SemiBold", "color": "#c6cddc", "letter_spacing": 2}, 1),
+                _widget("ast_fps", "value", 776, 20, 168, 52, {"source": "fps", "label": "FPS", "size": 30, "label_size": 11, "decimals": 0, "prism": True, "label_color": "#9ca4b8", "align": "right", "glow": 2}, 1),
+                _widget("hdr_clk", "rect", 976, 16, 288, 60, {"fill": "#151720", "alpha": 232, "skew": 14, "outline": "#9aa4bc", "border_width": 1, "glow": 2}, 0),
+                _widget("ast_clk", "clock", 996, 20, 248, 52, {"format": "%H:%M", "size": 42, "font": "ChakraPetch-Bold", "color": "#f2f4f8", "align": "center"}, 1),
+                # Col 1: GPU Astral Hero (trai)
+                _widget("gpu_bg", "rect", 16, 92, 472, 376, {"fill": "#13151c", "fill2": "#1d202b", "gradient": "vertical", "alpha": 228, "chamfer": 12, "chamfer_corners": "tl_br", "outline": "#9ba4bc", "border_width": 2, "glow": 2, "pattern": "brushed", "pattern_color": "#e2e8f6", "pattern_alpha": 14, "pattern_spacing": 12, "accent_line": "top", "accent_color": "prism"}, 0),
+                _widget("gpu_hdr", "text", 38, 108, 428, 24, {"text": "GPU // ROG ASTRAL RTX 5080", "size": 16, "font": "ChakraPetch-Bold", "color": "#e2e8f6", "letter_spacing": 2}, 1),
+                _widget("gpu_gauge", "gauge", 36, 144, 212, 212, {"source": "gpu_temp", "label": "GPU °C", "min": 20, "max": 100, "thickness": 18, "style": "segments", "segments": 24, "prism": True, "glow": 3, "track": "#222532", "warn": 75, "hot": 83, "decimals": 1}, 1),
+                _widget("gpu_temp", "value", 258, 144, 208, 112, {"source": "gpu_temp", "label": "NHIỆT ĐỘ", "size": 62, "label_size": 12, "decimals": 1, "prism": True, "label_color": "#9ca4b8", "warn": 75, "hot": 83, "align": "right", "glow": 2}, 1),
+                _widget("gpu_power", "value", 258, 266, 100, 84, {"source": "gpu_power", "label": "CÔNG SUẤT", "size": 24, "label_size": 10, "decimals": 0, "color": "#f2f4f8", "label_color": "#9ca4b8"}, 1),
+                _widget("gpu_clock", "value", 366, 266, 100, 84, {"source": "gpu_clock", "label": "XUNG GPU", "size": 22, "label_size": 10, "decimals": 0, "color": "#f2f4f8", "label_color": "#9ca4b8", "align": "right"}, 1),
+                _widget("gpu_load", "bar", 38, 374, 206, 74, {"source": "gpu_load", "label": "TẢI GPU", "decimals": 0, "style": "segments", "segments": 12, "skew": 6, "prism": True, "track": "#222532", "warn": 95, "thickness": 14, "label_size": 12, "value_size": 18, "label_font": "ChakraPetch-SemiBold", "label_color": "#a8b0c4"}, 1),
+                _widget("gpu_vram", "bar", 260, 374, 206, 74, {"source": "gpu_vram", "label": "VRAM", "decimals": 0, "style": "segments", "segments": 12, "skew": 6, "prism": True, "track": "#222532", "thickness": 14, "label_size": 12, "value_size": 18, "label_font": "ChakraPetch-SemiBold", "label_color": "#a8b0c4"}, 1),
+                # Col 2: CPU
+                _widget("cpu_bg", "rect", 504, 92, 456, 376, {"fill": "#13151c", "fill2": "#1d202b", "gradient": "vertical", "alpha": 228, "chamfer": 12, "chamfer_corners": "tr_bl", "outline": "#8b94ab", "border_width": 2, "glow": 2, "pattern": "brushed", "pattern_color": "#e2e8f6", "pattern_alpha": 14, "pattern_spacing": 12, "accent_line": "top", "accent_color": "prism"}, 0),
+                _widget("cpu_hdr", "text", 526, 108, 412, 24, {"text": "CPU // RYZEN 9 9950X3D", "size": 16, "font": "ChakraPetch-Bold", "color": "#e2e8f6", "letter_spacing": 2}, 1),
+                _widget("cpu_gauge", "gauge", 524, 144, 204, 204, {"source": "cpu_temp", "label": "CPU °C", "min": 20, "max": 100, "thickness": 18, "style": "segments", "segments": 24, "prism": True, "glow": 3, "track": "#222532", "warn": 80, "hot": 90, "decimals": 1}, 1),
+                _widget("cpu_temp", "value", 738, 144, 200, 112, {"source": "cpu_temp", "label": "NHIỆT ĐỘ", "size": 60, "label_size": 12, "decimals": 1, "prism": True, "label_color": "#9ca4b8", "warn": 80, "hot": 90, "align": "right", "glow": 2}, 1),
+                _widget("cpu_power", "value", 738, 266, 96, 84, {"source": "cpu_power", "label": "CÔNG SUẤT", "size": 24, "label_size": 10, "decimals": 0, "color": "#f2f4f8", "label_color": "#9ca4b8"}, 1),
+                _widget("cpu_clock", "value", 840, 266, 98, 84, {"source": "cpu_clock", "label": "XUNG NHỊP", "size": 21, "label_size": 10, "decimals": 0, "color": "#f2f4f8", "label_color": "#9ca4b8", "align": "right"}, 1),
+                _widget("cpu_load", "bar", 526, 374, 412, 74, {"source": "cpu_load", "label": "TẢI CPU", "decimals": 1, "style": "segments", "segments": 20, "skew": 6, "prism": True, "track": "#222532", "warn": 85, "hot": 95, "thickness": 14, "label_size": 13, "value_size": 20, "label_font": "ChakraPetch-SemiBold", "label_color": "#a8b0c4"}, 1),
+                # Col 3: Water + RAM
+                _widget("wat_bg", "rect", 976, 92, 288, 204, {"fill": "#13151c", "fill2": "#1b1e28", "gradient": "vertical", "alpha": 228, "chamfer": 10, "chamfer_corners": "tr", "outline": "#7b849b", "border_width": 1, "pattern": "brushed", "pattern_color": "#e2e8f6", "pattern_alpha": 12, "pattern_spacing": 12, "accent_line": "left", "accent_color": "prism"}, 0),
+                _widget("wat_hdr", "text", 994, 104, 252, 22, {"text": "LOOP // LEAKSHIELD", "size": 13, "font": "ChakraPetch-Bold", "color": "#c792ff", "letter_spacing": 2}, 1),
+                _widget("water_temp", "value", 994, 134, 140, 76, {"source": "water_temp", "label": "NHIỆT NƯỚC", "size": 38, "label_size": 11, "decimals": 1, "color": "#38bdf8", "label_color": "#9ca4b8", "warn": 38, "hot": 42}, 1),
+                _widget("pump_rpm", "value", 1140, 134, 106, 76, {"source": "pump_rpm", "label": "BƠM", "size": 22, "label_size": 11, "decimals": 0, "color": "#f2f4f8", "label_color": "#9ca4b8", "align": "right"}, 1),
+                _widget("leak_pressure", "value", 994, 218, 252, 64, {"source": "leak_pressure", "label": "ÁP SUẤT LEAKSHIELD", "size": 30, "label_size": 11, "decimals": 1, "color": "#c792ff", "label_color": "#9ca4b8"}, 1),
+                _widget("ram_bg", "rect", 976, 310, 288, 158, {"fill": "#13151c", "alpha": 228, "chamfer": 10, "chamfer_corners": "bl", "outline": "#747d94", "border_width": 1, "pattern": "brushed", "pattern_color": "#e2e8f6", "pattern_alpha": 12, "pattern_spacing": 12}, 0),
+                _widget("ram_hdr", "text", 994, 320, 252, 22, {"text": "MEMORY // DDR5", "size": 13, "font": "ChakraPetch-Bold", "color": "#7dd3fc", "letter_spacing": 2}, 1),
+                _widget("ram_used", "value", 994, 346, 138, 56, {"source": "ram_used_gb", "label": "ĐÃ DÙNG", "size": 26, "label_size": 11, "decimals": 1, "color": "#f2f4f8", "label_color": "#9ca4b8"}, 1),
+                _widget("ram_temp", "value", 1138, 346, 108, 56, {"source": "ram_temp", "label": "NHIỆT", "size": 26, "label_size": 11, "decimals": 1, "color": "#c792ff", "label_color": "#9ca4b8", "warn": 55, "hot": 70, "align": "right"}, 1),
+                _widget("ram_load", "bar", 994, 408, 252, 48, {"source": "ram_load", "label": "RAM", "decimals": 0, "style": "segments", "segments": 14, "skew": 6, "prism": True, "track": "#222532", "thickness": 10, "label_size": 12, "value_size": 16, "label_font": "ChakraPetch-SemiBold", "label_color": "#a8b0c4"}, 1),
+                # Bottom Left: Graphs
+                _widget("gr_bg", "rect", 16, 484, 480, 220, {"fill": "#13151c", "alpha": 228, "chamfer": 10, "chamfer_corners": "bl", "outline": "#747d94", "border_width": 1, "pattern": "brushed", "pattern_color": "#e2e8f6", "pattern_alpha": 10, "pattern_spacing": 12}, 0),
+                _widget("gr_gpu", "graph", 32, 498, 216, 192, {"source": "gpu_temp", "label": "GPU 60s", "color": "#a855f7", "fill_alpha": 65, "line_width": 3, "glow": 4, "seconds": 60, "decimals": 1}, 1),
+                _widget("gr_cpu", "graph", 264, 498, 216, 192, {"source": "cpu_temp", "label": "CPU 60s", "color": "#38bdf8", "fill_alpha": 65, "line_width": 3, "glow": 4, "seconds": 60, "decimals": 1}, 1),
+                # Bottom Right: AI Quota
+                _widget("quota_bg", "rect", 512, 484, 752, 220, {"fill": "#13151c", "alpha": 228, "chamfer": 10, "chamfer_corners": "tr_bl", "outline": "#8b94ab", "border_width": 1, "pattern": "brushed", "pattern_color": "#e2e8f6", "pattern_alpha": 10, "pattern_spacing": 12, "accent_line": "bottom", "accent_color": "prism"}, 0),
+                _widget("q_hdr", "text", 534, 496, 420, 24, {"text": "AI QUOTA // 5H & TUẦN", "size": 15, "font": "ChakraPetch-Bold", "color": "#e2e8f6", "letter_spacing": 2}, 1),
+                _widget("qc_lbl", "text", 534, 526, 224, 22, {"text": "CLAUDE", "size": 15, "font": "ChakraPetch-Bold", "color": "#f2f4f8", "letter_spacing": 2}, 1),
+                _qbar("quota_claude_5h", 534, 554, 224, 64, "quota_claude_5h", "5h", label_size=13, value_size=18, thickness=12, track="#222532", style="segments", segments=14, skew=6, label_font="ChakraPetch-SemiBold", label_color="#a8b0c4"),
+                _qbar("quota_claude_tuan", 534, 624, 224, 64, "quota_claude_tuan", "Tuần", label_size=13, value_size=18, thickness=12, track="#222532", style="segments", segments=14, skew=6, label_font="ChakraPetch-SemiBold", label_color="#a8b0c4"),
+                _widget("qg_lbl", "text", 776, 526, 224, 22, {"text": "GEMINI", "size": 15, "font": "ChakraPetch-Bold", "color": "#f2f4f8", "letter_spacing": 2}, 1),
+                _qbar("quota_gemini_5h", 776, 554, 224, 64, "quota_gemini_5h", "5h", label_size=13, value_size=18, thickness=12, track="#222532", style="segments", segments=14, skew=6, label_font="ChakraPetch-SemiBold", label_color="#a8b0c4"),
+                _qbar("quota_gemini_tuan", 776, 624, 224, 64, "quota_gemini_tuan", "Tuần", label_size=13, value_size=18, thickness=12, track="#222532", style="segments", segments=14, skew=6, label_font="ChakraPetch-SemiBold", label_color="#a8b0c4"),
+                _widget("qo_lbl", "text", 1018, 526, 224, 22, {"text": "OPENCODE", "size": 15, "font": "ChakraPetch-Bold", "color": "#f2f4f8", "letter_spacing": 2}, 1),
+                _qbar("quota_opencode_5h", 1018, 554, 224, 64, "quota_opencode_5h", "5h", label_size=13, value_size=18, thickness=12, track="#222532", style="segments", segments=14, skew=6, label_font="ChakraPetch-SemiBold", label_color="#a8b0c4"),
+                _qbar("quota_opencode_tuan", 1018, 624, 224, 64, "quota_opencode_tuan", "Tuần", label_size=13, value_size=18, thickness=12, track="#222532", style="segments", segments=14, skew=6, label_font="ChakraPetch-SemiBold", label_color="#a8b0c4"),
+            ],
+        },
+    )
+
+    # 5g) ROG Astral doc (720x1280): GPU Astral len dau + CPU + Loop/LEAKSHIELD/RAM + Graph + Quota
+    _add(
+        "rog_astral_doc",
+        {
+            "name": "ROG Astral dọc",
+            "orient": "portrait",
+            "background": {"type": "image", "value": "bg/rog_astral_p.png", "fit": "cover"},
+            "widgets": [
+                # Header
+                _widget("hdr_bg", "rect", 16, 16, 688, 112, {"fill": "#14161e", "fill2": "#1f2230", "gradient": "horizontal", "alpha": 232, "chamfer": 12, "chamfer_corners": "tl_br", "outline": "prism", "border_width": 2, "glow": 3, "pattern": "brushed", "pattern_color": "#e2e8f6", "pattern_alpha": 12, "pattern_spacing": 12, "accent_line": "bottom", "accent_color": "prism"}, 0),
+                _widget("ast_brand", "text", 36, 26, 350, 42, {"text": "ROG // ASTRAL", "size": 26, "font": "ChakraPetch-Bold", "color": "prism", "letter_spacing": 3, "glow": 2}, 1),
+                _widget("ast_date", "clock", 36, 76, 220, 36, {"format": "%d/%m/%Y", "size": 20, "font": "ChakraPetch-SemiBold", "color": "#c6cddc"}, 1),
+                _widget("ast_fps", "value", 268, 72, 160, 44, {"source": "fps", "label": "FPS", "size": 26, "label_size": 11, "decimals": 0, "prism": True, "label_color": "#9ca4b8", "align": "right", "glow": 2}, 1),
+                _widget("ast_clk", "clock", 444, 26, 240, 92, {"format": "%H:%M", "size": 68, "font": "ChakraPetch-Bold", "color": "#f2f4f8", "align": "right"}, 1),
+                # GPU First (Astral spotlight)
+                _widget("gpu_bg", "rect", 16, 144, 688, 256, {"fill": "#13151c", "fill2": "#1d202b", "gradient": "vertical", "alpha": 228, "chamfer": 12, "chamfer_corners": "tl_br", "outline": "#9ba4bc", "border_width": 2, "glow": 2, "pattern": "brushed", "pattern_color": "#e2e8f6", "pattern_alpha": 14, "pattern_spacing": 12, "accent_line": "top", "accent_color": "prism"}, 0),
+                _widget("gpu_hdr", "text", 36, 156, 648, 24, {"text": "GPU // ROG ASTRAL RTX 5080", "size": 16, "font": "ChakraPetch-Bold", "color": "#e2e8f6", "letter_spacing": 2}, 1),
+                _widget("gpu_gauge", "gauge", 36, 192, 192, 192, {"source": "gpu_temp", "label": "GPU °C", "min": 20, "max": 100, "thickness": 16, "style": "segments", "segments": 24, "prism": True, "glow": 3, "track": "#222532", "warn": 75, "hot": 83, "decimals": 1}, 1),
+                _widget("gpu_temp", "value", 244, 192, 212, 112, {"source": "gpu_temp", "label": "NHIỆT ĐỘ", "size": 68, "label_size": 13, "decimals": 1, "prism": True, "label_color": "#9ca4b8", "warn": 75, "hot": 83, "glow": 2}, 1),
+                _widget("gpu_power", "value", 472, 192, 212, 52, {"source": "gpu_power", "label": "CÔNG SUẤT", "size": 24, "label_size": 11, "decimals": 1, "color": "#f2f4f8", "label_color": "#9ca4b8", "align": "right"}, 1),
+                _widget("gpu_clock", "value", 472, 252, 212, 52, {"source": "gpu_clock", "label": "XUNG GPU", "size": 22, "label_size": 11, "decimals": 0, "color": "#f2f4f8", "label_color": "#9ca4b8", "align": "right"}, 1),
+                _widget("gpu_load", "bar", 244, 316, 216, 68, {"source": "gpu_load", "label": "TẢI GPU", "decimals": 0, "style": "segments", "segments": 12, "skew": 6, "prism": True, "track": "#222532", "warn": 95, "thickness": 14, "label_size": 12, "value_size": 18, "label_font": "ChakraPetch-SemiBold", "label_color": "#a8b0c4"}, 1),
+                _widget("gpu_vram", "bar", 472, 316, 212, 68, {"source": "gpu_vram", "label": "VRAM", "decimals": 0, "style": "segments", "segments": 12, "skew": 6, "prism": True, "track": "#222532", "thickness": 14, "label_size": 12, "value_size": 18, "label_font": "ChakraPetch-SemiBold", "label_color": "#a8b0c4"}, 1),
+                # CPU Second
+                _widget("cpu_bg", "rect", 16, 416, 688, 244, {"fill": "#13151c", "fill2": "#1d202b", "gradient": "vertical", "alpha": 228, "chamfer": 12, "chamfer_corners": "tr_bl", "outline": "#8b94ab", "border_width": 2, "glow": 2, "pattern": "brushed", "pattern_color": "#e2e8f6", "pattern_alpha": 14, "pattern_spacing": 12, "accent_line": "top", "accent_color": "prism"}, 0),
+                _widget("cpu_hdr", "text", 36, 428, 648, 24, {"text": "CPU // RYZEN 9 9950X3D", "size": 16, "font": "ChakraPetch-Bold", "color": "#e2e8f6", "letter_spacing": 2}, 1),
+                _widget("cpu_gauge", "gauge", 36, 462, 184, 184, {"source": "cpu_temp", "label": "CPU °C", "min": 20, "max": 100, "thickness": 16, "style": "segments", "segments": 24, "prism": True, "glow": 3, "track": "#222532", "warn": 80, "hot": 90, "decimals": 1}, 1),
+                _widget("cpu_temp", "value", 236, 462, 218, 108, {"source": "cpu_temp", "label": "NHIỆT ĐỘ", "size": 68, "label_size": 13, "decimals": 1, "prism": True, "label_color": "#9ca4b8", "warn": 80, "hot": 90, "glow": 2}, 1),
+                _widget("cpu_power", "value", 468, 462, 216, 50, {"source": "cpu_power", "label": "CÔNG SUẤT", "size": 24, "label_size": 11, "decimals": 1, "color": "#f2f4f8", "label_color": "#9ca4b8", "align": "right"}, 1),
+                _widget("cpu_clock", "value", 468, 520, 216, 50, {"source": "cpu_clock", "label": "XUNG NHỊP", "size": 22, "label_size": 11, "decimals": 0, "color": "#f2f4f8", "label_color": "#9ca4b8", "align": "right"}, 1),
+                _widget("cpu_load", "bar", 236, 582, 448, 64, {"source": "cpu_load", "label": "TẢI CPU", "decimals": 1, "style": "segments", "segments": 20, "skew": 6, "prism": True, "track": "#222532", "warn": 85, "hot": 95, "thickness": 14, "label_size": 13, "value_size": 20, "label_font": "ChakraPetch-SemiBold", "label_color": "#a8b0c4"}, 1),
+                # Water + RAM
+                _widget("wat_bg", "rect", 16, 676, 380, 188, {"fill": "#13151c", "alpha": 228, "chamfer": 10, "chamfer_corners": "tl_br", "outline": "#7b849b", "border_width": 1, "pattern": "brushed", "pattern_color": "#e2e8f6", "pattern_alpha": 12, "pattern_spacing": 12, "accent_line": "left", "accent_color": "prism"}, 0),
+                _widget("wat_hdr", "text", 34, 688, 344, 22, {"text": "LOOP // LEAKSHIELD", "size": 14, "font": "ChakraPetch-Bold", "color": "#c792ff", "letter_spacing": 2}, 1),
+                _widget("water_temp", "value", 34, 718, 168, 72, {"source": "water_temp", "label": "NHIỆT NƯỚC", "size": 40, "label_size": 11, "decimals": 1, "color": "#38bdf8", "label_color": "#9ca4b8", "warn": 38, "hot": 42}, 1),
+                _widget("pump_rpm", "value", 210, 718, 168, 72, {"source": "pump_rpm", "label": "BƠM", "size": 24, "label_size": 11, "decimals": 0, "color": "#f2f4f8", "label_color": "#9ca4b8", "align": "right"}, 1),
+                _widget("leak_pressure", "value", 34, 796, 344, 56, {"source": "leak_pressure", "label": "ÁP SUẤT LEAKSHIELD", "size": 30, "label_size": 11, "decimals": 1, "color": "#c792ff", "label_color": "#9ca4b8"}, 1),
+                _widget("ram_bg", "rect", 412, 676, 292, 188, {"fill": "#13151c", "alpha": 228, "chamfer": 10, "chamfer_corners": "tr_bl", "outline": "#747d94", "border_width": 1, "pattern": "brushed", "pattern_color": "#e2e8f6", "pattern_alpha": 12, "pattern_spacing": 12}, 0),
+                _widget("ram_hdr", "text", 430, 688, 256, 22, {"text": "MEMORY // DDR5", "size": 14, "font": "ChakraPetch-Bold", "color": "#7dd3fc", "letter_spacing": 2}, 1),
+                _widget("ram_used", "value", 430, 718, 128, 72, {"source": "ram_used_gb", "label": "ĐÃ DÙNG", "size": 28, "label_size": 11, "decimals": 1, "color": "#f2f4f8", "label_color": "#9ca4b8"}, 1),
+                _widget("ram_temp", "value", 564, 718, 122, 72, {"source": "ram_temp", "label": "NHIỆT", "size": 28, "label_size": 11, "decimals": 1, "color": "#c792ff", "label_color": "#9ca4b8", "warn": 55, "hot": 70, "align": "right"}, 1),
+                _widget("ram_load", "bar", 430, 798, 256, 54, {"source": "ram_load", "label": "TẢI RAM", "decimals": 0, "style": "segments", "segments": 14, "skew": 6, "prism": True, "track": "#222532", "thickness": 12, "label_size": 12, "value_size": 17, "label_font": "ChakraPetch-SemiBold", "label_color": "#a8b0c4"}, 1),
+                # Graphs
+                _widget("gr_bg", "rect", 16, 880, 688, 136, {"fill": "#13151c", "alpha": 228, "chamfer": 10, "chamfer_corners": "bl", "outline": "#747d94", "border_width": 1, "pattern": "brushed", "pattern_color": "#e2e8f6", "pattern_alpha": 10, "pattern_spacing": 12}, 0),
+                _widget("gr_gpu", "graph", 34, 892, 318, 112, {"source": "gpu_temp", "label": "GPU 60s", "color": "#a855f7", "fill_alpha": 65, "line_width": 3, "glow": 3, "seconds": 60, "decimals": 1}, 1),
+                _widget("gr_cpu", "graph", 368, 892, 318, 112, {"source": "cpu_temp", "label": "CPU 60s", "color": "#38bdf8", "fill_alpha": 65, "line_width": 3, "glow": 3, "seconds": 60, "decimals": 1}, 1),
+                # AI Quota
+                _widget("quota_bg", "rect", 16, 1032, 688, 232, {"fill": "#13151c", "alpha": 228, "chamfer": 12, "chamfer_corners": "tr_bl", "outline": "#8b94ab", "border_width": 1, "pattern": "brushed", "pattern_color": "#e2e8f6", "pattern_alpha": 10, "pattern_spacing": 12, "accent_line": "bottom", "accent_color": "prism"}, 0),
+                _widget("q_hdr", "text", 36, 1044, 360, 24, {"text": "AI QUOTA // 5H & TUẦN", "size": 15, "font": "ChakraPetch-Bold", "color": "#e2e8f6", "letter_spacing": 2}, 1),
+                _widget("qc_lbl", "text", 36, 1076, 204, 22, {"text": "CLAUDE", "size": 15, "font": "ChakraPetch-Bold", "color": "#f2f4f8", "letter_spacing": 2}, 1),
+                _qbar("quota_claude_5h", 36, 1104, 204, 68, "quota_claude_5h", "5h", label_size=13, value_size=18, thickness=12, track="#222532", style="segments", segments=12, skew=6, label_font="ChakraPetch-SemiBold", label_color="#a8b0c4"),
+                _qbar("quota_claude_tuan", 36, 1178, 204, 68, "quota_claude_tuan", "Tuần", label_size=13, value_size=18, thickness=12, track="#222532", style="segments", segments=12, skew=6, label_font="ChakraPetch-SemiBold", label_color="#a8b0c4"),
+                _widget("qg_lbl", "text", 258, 1076, 204, 22, {"text": "GEMINI", "size": 15, "font": "ChakraPetch-Bold", "color": "#f2f4f8", "letter_spacing": 2}, 1),
+                _qbar("quota_gemini_5h", 258, 1104, 204, 68, "quota_gemini_5h", "5h", label_size=13, value_size=18, thickness=12, track="#222532", style="segments", segments=12, skew=6, label_font="ChakraPetch-SemiBold", label_color="#a8b0c4"),
+                _qbar("quota_gemini_tuan", 258, 1178, 204, 68, "quota_gemini_tuan", "Tuần", label_size=13, value_size=18, thickness=12, track="#222532", style="segments", segments=12, skew=6, label_font="ChakraPetch-SemiBold", label_color="#a8b0c4"),
+                _widget("qo_lbl", "text", 480, 1076, 204, 22, {"text": "OPENCODE", "size": 15, "font": "ChakraPetch-Bold", "color": "#f2f4f8", "letter_spacing": 2}, 1),
+                _qbar("quota_opencode_5h", 480, 1104, 204, 68, "quota_opencode_5h", "5h", label_size=13, value_size=18, thickness=12, track="#222532", style="segments", segments=12, skew=6, label_font="ChakraPetch-SemiBold", label_color="#a8b0c4"),
+                _qbar("quota_opencode_tuan", 480, 1178, 204, 68, "quota_opencode_tuan", "Tuần", label_size=13, value_size=18, thickness=12, track="#222532", style="segments", segments=12, skew=6, label_font="ChakraPetch-SemiBold", label_color="#a8b0c4"),
             ],
         },
     )
@@ -1947,13 +2507,22 @@ def _line_height(font) -> int:
     return max(1, int(b[3] - b[1]))
 
 
-def _fit_font(name: str, size: int, text: str, max_w: float, max_h: float, min_size: int = 6):
+def _measure_line(font, line: str, letter_spacing: float = 0.0) -> float:
+    if not letter_spacing:
+        return float(font.getlength(line))
+    s = unicodedata.normalize("NFC", str(line))
+    if not s:
+        return 0.0
+    return sum(float(font.getlength(ch)) for ch in s) + float(letter_spacing) * max(0, len(s) - 1)
+
+
+def _fit_font(name: str, size: int, text: str, max_w: float, max_h: float, min_size: int = 6, letter_spacing: float = 0.0):
     """Thu nho co chu cho vua khung; tra (font, size, lines, line_h)."""
     size = max(min_size, int(size))
     lines = str(text).split("\n")
     while size >= min_size:
         font = get_font(name, size)
-        w = max((font.getlength(line) for line in lines), default=0)
+        w = max((_measure_line(font, line, letter_spacing) for line in lines), default=0.0)
         lh = _line_height(font)
         total_h = lh * len(lines) + max(0, len(lines) - 1) * max(1, int(size * 0.18))
         if (max_w <= 0 or w <= max_w) and (max_h <= 0 or total_h <= max_h):
@@ -1977,12 +2546,17 @@ def _draw_text_block(
     valign: str = "middle",
     fit: bool = True,
     min_size: int = 6,
+    letter_spacing: float = 0.0,
 ) -> None:
     x, y, w, h = box
     if not text or w <= 0 or h <= 0:
         return
+    try:
+        ls = float(letter_spacing or 0.0)
+    except (TypeError, ValueError):
+        ls = 0.0
     if fit:
-        font, fsize, lines, lh = _fit_font(font_name, size, text, w, h, min_size=min_size)
+        font, fsize, lines, lh = _fit_font(font_name, size, text, w, h, min_size=min_size, letter_spacing=ls)
     else:
         fsize = max(min_size, int(size))
         font = get_font(font_name, fsize)
@@ -1996,16 +2570,138 @@ def _draw_text_block(
         cy = y + h - total_h - max(2, int(fsize * 0.16))
     else:
         cy = y + (h - total_h) / 2.0
-    if align == "center":
-        ax, anchor_h = x + w / 2.0, "m"
-    elif align == "right":
-        ax, anchor_h = x + w, "r"
-    else:
-        ax, anchor_h = x, "l"
+    if not ls:
+        if align == "center":
+            ax, anchor_h = x + w / 2.0, "m"
+        elif align == "right":
+            ax, anchor_h = x + w, "r"
+        else:
+            ax, anchor_h = x, "l"
+        for line in lines:
+            # Pillow anchor "lt"/"mt"/"rt": dinh dong tren cung cua dong.
+            draw.text((ax, cy), line, font=font, fill=color, anchor=anchor_h + "t")
+            cy += lh + gap
+        return
+    # Co gian chu (letter_spacing): ve tung ky tu NFC
     for line in lines:
-        # Pillow anchor "lt"/"mt"/"rt": dinh dong tren cung cua dong.
-        draw.text((ax, cy), line, font=font, fill=color, anchor=anchor_h + "t")
+        s = unicodedata.normalize("NFC", line)
+        lw = _measure_line(font, s, ls)
+        if align == "center":
+            cx = x + (w - lw) / 2.0
+        elif align == "right":
+            cx = x + w - lw
+        else:
+            cx = float(x)
+        # Canh theo duong chan chu chung: anchor "lt" tung ky tu rieng le lam chu co dau cao
+        # (vd "Ầ") tut xuong so voi chu khong dau.
+        base = cy + font.getmetrics()[0]
+        for ch in s:
+            draw.text((cx, base), ch, font=font, fill=color, anchor="ls")
+            cx += float(font.getlength(ch)) + ls
         cy += lh + gap
+
+
+def _draw_text_styled(
+    layer: Image.Image,
+    box: tuple[int, int, int, int],
+    text: str,
+    *,
+    font_name: str,
+    size: int,
+    color: tuple[int, int, int, int],
+    align: str = "left",
+    valign: str = "middle",
+    fit: bool = True,
+    min_size: int = 6,
+    letter_spacing: float = 0.0,
+    glow: float = 0.0,
+    glow_color: tuple[int, int, int, int] | None = None,
+    prism: bool = False,
+) -> None:
+    """Ve chu co tuy chon phat sang (glow), gian chu, hoac gradient lang kinh Astral."""
+    if not text:
+        return
+    try:
+        gl = max(0.0, float(glow or 0.0))
+    except (TypeError, ValueError):
+        gl = 0.0
+    if gl <= 0.0 and not prism:
+        draw = ImageDraw.Draw(layer, "RGBA")
+        _draw_text_block(
+            draw,
+            box,
+            text,
+            font_name=font_name,
+            size=size,
+            color=color,
+            align=align,
+            valign=valign,
+            fit=fit,
+            min_size=min_size,
+            letter_spacing=letter_spacing,
+        )
+        return
+    W, H = layer.size
+    if prism:
+        # Tao mat na chu -> to gradient lang kinh
+        mask = Image.new("L", (W, H), 0)
+        md = ImageDraw.Draw(mask)
+        _draw_text_block(
+            md,
+            box,
+            text,
+            font_name=font_name,
+            size=size,
+            color=255,  # type: ignore[arg-type]
+            align=align,
+            valign=valign,
+            fit=fit,
+            min_size=min_size,
+            letter_spacing=letter_spacing,
+        )
+        fg = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        bx, by, bw, bh = box
+        pgrad = _make_prism_image(max(1, bw), max(1, bh), "horizontal", 255)
+        fg.paste(pgrad, (max(0, bx), max(0, by)))
+        fg.putalpha(mask)
+        if gl > 0.0:
+            glayer = fg.filter(ImageFilter.GaussianBlur(radius=max(1.0, gl * 0.8)))
+            layer.alpha_composite(glayer)
+        layer.alpha_composite(fg)
+        return
+    # Glow don sac + chu sac net ben tren
+    gc = glow_color if glow_color is not None else color
+    glayer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    gd = ImageDraw.Draw(glayer, "RGBA")
+    _draw_text_block(
+        gd,
+        box,
+        text,
+        font_name=font_name,
+        size=size,
+        color=(gc[0], gc[1], gc[2], min(220, gc[3])),
+        align=align,
+        valign=valign,
+        fit=fit,
+        min_size=min_size,
+        letter_spacing=letter_spacing,
+    )
+    glayer = glayer.filter(ImageFilter.GaussianBlur(radius=max(1.0, gl * 0.8)))
+    layer.alpha_composite(glayer)
+    draw = ImageDraw.Draw(layer, "RGBA")
+    _draw_text_block(
+        draw,
+        box,
+        text,
+        font_name=font_name,
+        size=size,
+        color=color,
+        align=align,
+        valign=valign,
+        fit=fit,
+        min_size=min_size,
+        letter_spacing=letter_spacing,
+    )
 
 
 def _format_number(value: Any, decimals: Any, unit: str) -> str:
@@ -2024,6 +2720,23 @@ def _format_number(value: Any, decimals: Any, unit: str) -> str:
     if u in ("°C", "%"):
         return f"{num}{u}"
     return f"{num} {u}"
+
+
+def _threshold_triggered(value: Any, props: dict[str, Any]) -> bool:
+    v = _to_float(value)
+    if v is None:
+        return False
+    try:
+        hot = float(props.get("hot") or 0)
+    except (TypeError, ValueError):
+        hot = 0.0
+    try:
+        warn = float(props.get("warn") or 0)
+    except (TypeError, ValueError):
+        warn = 0.0
+    if bool(props.get("invert_threshold")):
+        return (hot > 0 and v < hot) or (warn > 0 and v <= warn)
+    return (hot > 0 and v >= hot) or (warn > 0 and v >= warn)
 
 
 def _threshold_color(value: Any, props: dict[str, Any], default: Any) -> tuple[int, int, int, int]:
@@ -2071,9 +2784,16 @@ def _widget_unit(props: dict[str, Any], raw: Any, source: str) -> str:
 
 
 # ---------------------------------------------------------------- ve widget ----
-def _draw_value(layer: Image.Image, wd: dict[str, Any], data: dict[str, Any], labels: dict[str, str] | None = None) -> None:
-    w, h = layer.size
-    draw = ImageDraw.Draw(layer, "RGBA")
+def _draw_value(
+    layer: Image.Image,
+    wd: dict[str, Any],
+    data: dict[str, Any],
+    labels: dict[str, str] | None = None,
+    pad: int = 0,
+) -> None:
+    W_full, H_full = layer.size
+    w = max(1, W_full - 2 * pad)
+    h = max(1, H_full - 2 * pad)
     props = wd.get("props") or {}
     src = str(props.get("source") or "")
     raw = data.get(src)
@@ -2085,13 +2805,20 @@ def _draw_value(layer: Image.Image, wd: dict[str, Any], data: dict[str, Any], la
     label_size = int(props.get("label_size") or 16)
     value_size = int(props.get("size") or 48)
     label_color = _color_rgba(props.get("label_color"), "#8491a6")
+    triggered = _threshold_triggered(val, props)
+    use_prism = _is_prism(props, "color") and not triggered
     value_color = _threshold_color(val, props, props.get("color") or "#f4f7fc")
+    try:
+        glow = max(0.0, float(props.get("glow") or 0.0))
+    except (TypeError, ValueError):
+        glow = 0.0
     label_h = 0
     if show_label:
         label_h = max(int(label_size * 1.45), min(int(h * 0.36), label_size + 10))
+        draw = ImageDraw.Draw(layer, "RGBA")
         _draw_text_block(
             draw,
-            (0, 0, w, label_h),
+            (pad, pad, w, label_h),
             label,
             font_name=str(props.get("label_font") or DEFAULT_FONT),
             size=label_size,
@@ -2099,10 +2826,10 @@ def _draw_value(layer: Image.Image, wd: dict[str, Any], data: dict[str, Any], la
             align=align,
             valign="top",
         )
-    vbox = (0, label_h, w, max(1, h - label_h))
+    vbox = (pad, pad + label_h, w, max(1, h - label_h))
     text = _format_number(val, props.get("decimals", 1), unit)
-    _draw_text_block(
-        draw,
+    _draw_text_styled(
+        layer,
         vbox,
         text,
         font_name=str(props.get("font") or DEFAULT_NUM_FONT),
@@ -2110,7 +2837,20 @@ def _draw_value(layer: Image.Image, wd: dict[str, Any], data: dict[str, Any], la
         color=value_color,
         align=align,
         valign="middle",
+        glow=glow,
+        prism=use_prism,
     )
+
+
+def _sector_poly(cx: float, cy: float, r_out: float, r_in: float, a0: float, a1: float, steps: int = 4) -> list[tuple[float, float]]:
+    pts: list[tuple[float, float]] = []
+    for k in range(steps + 1):
+        a = math.radians(a0 + (a1 - a0) * (k / steps))
+        pts.append((cx + r_out * math.cos(a), cy + r_out * math.sin(a)))
+    for k in range(steps, -1, -1):
+        a = math.radians(a0 + (a1 - a0) * (k / steps))
+        pts.append((cx + r_in * math.cos(a), cy + r_in * math.sin(a)))
+    return pts
 
 
 def _draw_gauge(wd: dict[str, Any], data: dict[str, Any], labels: dict[str, str] | None = None) -> Image.Image:
@@ -2145,31 +2885,106 @@ def _draw_gauge(wd: dict[str, Any], data: dict[str, Any], labels: dict[str, str]
     if end <= start:
         end = start + 360.0
     sweep = end - start
-    # Ve vong o do phan giai cao roi thu nho cho net muot (khu rang cua).
-    scale = max(1, min(4, 1600 // max(W, H)))
-    sw, sh = W * scale, H * scale
-    ring = Image.new("RGBA", (sw, sh), (0, 0, 0, 0))
-    rd = ImageDraw.Draw(ring, "RGBA")
-    pad = 2 * scale
-    outer = min(sw, sh) / 2.0 - pad
-    outer = max(4 * scale, outer)
-    bbox = (sw / 2.0 - outer, sh / 2.0 - outer, sw / 2.0 + outer, sh / 2.0 + outer)
-    thick = max(1, int(round(min(thickness, outer * 1.4) * scale)))
+    style = str(props.get("style") or "arc").strip().lower()
+    if style not in ("arc", "segments"):
+        style = "arc"
+    try:
+        glow = max(0.0, float(props.get("glow") or 0.0))
+    except (TypeError, ValueError):
+        glow = 0.0
+    triggered = _threshold_triggered(val, props)
+    use_prism = _is_prism(props, "color") and not triggered
     track = _color_rgba(props.get("track"), "#1c222f")
     color = _threshold_color(val, props, props.get("color") or "#00e5ff")
-    # vong nen
-    rd.arc(bbox, start, end, fill=track, width=thick)
-    if val is not None and frac > 0:
-        rd.arc(bbox, start, start + sweep * frac, fill=color, width=thick)
-        # bo tron hai dau cung
-        r_mid = outer - thick / 2.0
-        for ang in (start, start + sweep * frac):
-            a = math.radians(ang)
-            cx = sw / 2.0 + r_mid * math.cos(a)
-            cy = sh / 2.0 + r_mid * math.sin(a)
-            rr = thick / 2.0
-            rd.ellipse((cx - rr, cy - rr, cx + rr, cy + rr), fill=color)
-    ring = ring.resize((W, H), Image.Resampling.LANCZOS)
+
+    if style == "arc" and glow <= 0.0 and not use_prism:
+        # Nhanh tuong thich nguoc 100%: ve y het ban cu.
+        scale = max(1, min(4, 1600 // max(W, H)))
+        sw, sh = W * scale, H * scale
+        ring = Image.new("RGBA", (sw, sh), (0, 0, 0, 0))
+        rd = ImageDraw.Draw(ring, "RGBA")
+        pad = 2 * scale
+        outer = min(sw, sh) / 2.0 - pad
+        outer = max(4 * scale, outer)
+        bbox = (sw / 2.0 - outer, sh / 2.0 - outer, sw / 2.0 + outer, sh / 2.0 + outer)
+        thick = max(1, int(round(min(thickness, outer * 1.4) * scale)))
+        rd.arc(bbox, start, end, fill=track, width=thick)
+        if val is not None and frac > 0:
+            rd.arc(bbox, start, start + sweep * frac, fill=color, width=thick)
+            r_mid = outer - thick / 2.0
+            for ang in (start, start + sweep * frac):
+                a = math.radians(ang)
+                cx_a = sw / 2.0 + r_mid * math.cos(a)
+                cy_a = sh / 2.0 + r_mid * math.sin(a)
+                rr = thick / 2.0
+                rd.ellipse((cx_a - rr, cy_a - rr, cx_a + rr, cy_a + rr), fill=color)
+        ring = ring.resize((W, H), Image.Resampling.LANCZOS)
+    else:
+        scale = 2
+        sw, sh = W * scale, H * scale
+        pad_px = max(2, int(math.ceil(glow * 1.4))) + 2
+        pad_s = pad_px * scale
+        outer = max(4.0 * scale, min(sw, sh) / 2.0 - pad_s)
+        thick = max(1, int(round(min(thickness, outer / scale * 1.4) * scale)))
+        inner = max(2.0, outer - thick)
+        track_layer = Image.new("RGBA", (sw, sh), (0, 0, 0, 0))
+        active_layer = Image.new("RGBA", (sw, sh), (0, 0, 0, 0))
+        td = ImageDraw.Draw(track_layer, "RGBA")
+        ad = ImageDraw.Draw(active_layer, "RGBA")
+        if style == "segments":
+            try:
+                seg_n = max(4, min(72, int(props.get("segments") or 24)))
+            except (TypeError, ValueError):
+                seg_n = 24
+            step = sweep / float(seg_n)
+            gap = min(step * 0.34, max(1.6, step * 0.24))
+            active_n = 0 if (val is None or frac <= 0.0) else max(1, int(round(frac * seg_n)))
+            scx, scy = sw / 2.0, sh / 2.0
+            for i in range(seg_n):
+                a0 = start + i * step + gap * 0.5
+                a1 = start + (i + 1) * step - gap * 0.5
+                if a1 <= a0:
+                    a1 = a0 + 0.5
+                poly = _sector_poly(scx, scy, outer, inner, a0, a1, steps=3)
+                if i < active_n:
+                    scol = _prism_color_at(i / max(1, seg_n - 1)) if use_prism else color
+                    ad.polygon(poly, fill=scol)
+                else:
+                    td.polygon(poly, fill=track)
+        else:
+            bbox = (sw / 2.0 - outer, sh / 2.0 - outer, sw / 2.0 + outer, sh / 2.0 + outer)
+            td.arc(bbox, start, end, fill=track, width=thick)
+            if val is not None and frac > 0.0:
+                if use_prism:
+                    amask = Image.new("L", (sw, sh), 0)
+                    amd = ImageDraw.Draw(amask)
+                    amd.arc(bbox, start, start + sweep * frac, fill=255, width=thick)
+                    r_mid = outer - thick / 2.0
+                    for ang in (start, start + sweep * frac):
+                        a = math.radians(ang)
+                        cx_a = sw / 2.0 + r_mid * math.cos(a)
+                        cy_a = sh / 2.0 + r_mid * math.sin(a)
+                        rr = thick / 2.0
+                        amd.ellipse((cx_a - rr, cy_a - rr, cx_a + rr, cy_a + rr), fill=255)
+                    pimg = _make_prism_image(sw, sh, "horizontal", 255)
+                    pimg.putalpha(amask)
+                    active_layer = pimg
+                else:
+                    ad.arc(bbox, start, start + sweep * frac, fill=color, width=thick)
+                    r_mid = outer - thick / 2.0
+                    for ang in (start, start + sweep * frac):
+                        a = math.radians(ang)
+                        cx_a = sw / 2.0 + r_mid * math.cos(a)
+                        cy_a = sh / 2.0 + r_mid * math.sin(a)
+                        rr = thick / 2.0
+                        ad.ellipse((cx_a - rr, cy_a - rr, cx_a + rr, cy_a + rr), fill=color)
+        ring = track_layer.resize((W, H), Image.Resampling.LANCZOS)
+        act = active_layer.resize((W, H), Image.Resampling.LANCZOS)
+        if glow > 0.0 and val is not None and frac > 0.0:
+            gl = act.filter(ImageFilter.GaussianBlur(radius=max(1.0, glow * 0.85)))
+            ring.alpha_composite(gl)
+        ring.alpha_composite(act)
+
     draw = ImageDraw.Draw(ring, "RGBA")
     cx, cy = W / 2.0, H / 2.0
     r_px = min(W, H) / 2.0
@@ -2178,7 +2993,10 @@ def _draw_gauge(wd: dict[str, Any], data: dict[str, Any], labels: dict[str, str]
     value_size = int(props.get("value_size") or 0)
     if value_size <= 0:
         value_size = int(max(12, r_px * 0.58))
-    value_color = _threshold_color(val, props, props.get("color") or "#f4f7fc")
+    if use_prism:
+        value_color = (244, 247, 252, 255)
+    else:
+        value_color = _threshold_color(val, props, props.get("color") or "#f4f7fc")
     # So o giua (co the co don vi)
     text = _format_number(val, props.get("decimals", 0), unit)
     if show_value:
@@ -2213,6 +3031,13 @@ def _draw_gauge(wd: dict[str, Any], data: dict[str, Any], labels: dict[str, str]
     return ring
 
 
+def _skew_box_poly(x0: float, y0: float, x1: float, y1: float, skew: int) -> list[tuple[float, float]]:
+    if skew >= 0:
+        return [(x0 + skew, y0), (x1, y0), (x1 - skew, y1), (x0, y1)]
+    s = -skew
+    return [(x0, y0), (x1 - s, y0), (x1, y1), (x0 + s, y1)]
+
+
 def _draw_bar(layer: Image.Image, wd: dict[str, Any], data: dict[str, Any], labels: dict[str, str] | None = None) -> None:
     W, H = layer.size
     draw = ImageDraw.Draw(layer, "RGBA")
@@ -2238,11 +3063,16 @@ def _draw_bar(layer: Image.Image, wd: dict[str, Any], data: dict[str, Any], labe
     label_size = int(props.get("label_size") or 14)
     value_size = int(props.get("value_size") or 20)
     vertical = str(props.get("direction") or "horizontal").lower() == "vertical"
+    triggered = _threshold_triggered(val, props)
+    use_prism = _is_prism(props, "color") and not triggered
     row_h = 0
     if show_label or show_value:
         row_h = int(max(label_size, value_size) * 1.35) + 4
         row_h = min(row_h, max(1, int(H * 0.55)))
-        txt_color = _threshold_color(val, props, props.get("color") or "#f4f7fc")
+        if use_prism:
+            txt_color = (244, 247, 252, 255)
+        else:
+            txt_color = _threshold_color(val, props, props.get("color") or "#f4f7fc")
         if show_label:
             lw_box = int(W * 0.60) if show_value else W
             _draw_text_block(
@@ -2271,32 +3101,137 @@ def _draw_bar(layer: Image.Image, wd: dict[str, Any], data: dict[str, Any], labe
     track = _color_rgba(props.get("track"), "#1c222f")
     color = _threshold_color(val, props, props.get("color") or "#00e5ff")
     radius = max(0, int(props.get("radius", 8)))
+    style = str(props.get("style") or "solid").strip().lower()
+    if style not in ("solid", "segments"):
+        style = "solid"
+    try:
+        skew = int(props.get("skew") or 0)
+    except (TypeError, ValueError):
+        skew = 0
     try:
         thick = float(props.get("thickness") or 0)
     except (TypeError, ValueError):
         thick = 0.0
+
+    # Nhanh tuong thich nguoc 100%
+    if style == "solid" and skew == 0 and not use_prism:
+        if vertical:
+            top = row_h
+            bh = max(1, H - top)
+            bw = int(thick) if thick > 0 else W
+            bw = max(2, min(W, bw))
+            bx = (W - bw) // 2
+            rr = max(0, min(radius, bw // 2, bh // 2))
+            draw.rounded_rectangle((bx, top, bx + bw, top + bh), radius=rr, fill=track)
+            fh = max(0, int(round(bh * frac)))
+            if fh > 0:
+                draw.rounded_rectangle((bx, top + bh - fh, bx + bw, top + bh), radius=min(rr, fh // 2), fill=color)
+        else:
+            by = row_h
+            bh = max(1, H - by)
+            bar_h = int(thick) if thick > 0 else bh
+            bar_h = max(2, min(bh, bar_h))
+            by = by + (bh - bar_h) // 2
+            rr = max(0, min(radius, bar_h // 2, W // 2))
+            draw.rounded_rectangle((0, by, W - 1, by + bar_h), radius=rr, fill=track)
+            fw = max(0, int(round(W * frac)))
+            if fw > 0:
+                draw.rounded_rectangle((0, by, fw - 1, by + bar_h), radius=min(rr, fw // 2, bar_h // 2), fill=color)
+        return
+
     if vertical:
         top = row_h
         bh = max(1, H - top)
         bw = int(thick) if thick > 0 else W
         bw = max(2, min(W, bw))
         bx = (W - bw) // 2
-        rr = max(0, min(radius, bw // 2, bh // 2))
-        draw.rounded_rectangle((bx, top, bx + bw, top + bh), radius=rr, fill=track)
-        fh = max(0, int(round(bh * frac)))
-        if fh > 0:
-            draw.rounded_rectangle((bx, top + bh - fh, bx + bw, top + bh), radius=min(rr, fh // 2), fill=color)
+        if style == "segments":
+            try:
+                seg_n = max(2, min(60, int(props.get("segments") or 16)))
+            except (TypeError, ValueError):
+                seg_n = 16
+            gap = max(2, min(4, bh // max(1, seg_n * 4)))
+            seg_h = max(1.0, (bh - gap * (seg_n - 1)) / float(seg_n))
+            active_n = 0 if (val is None or frac <= 0.0) else max(1, int(round(frac * seg_n)))
+            for i in range(seg_n):
+                sy1 = top + bh - i * (seg_h + gap)
+                sy0 = sy1 - seg_h
+                scol = (_prism_color_at(i / max(1, seg_n - 1)) if use_prism else color) if i < active_n else track
+                draw.rounded_rectangle((bx, sy0, bx + bw, sy1), radius=min(radius, bw // 2, int(seg_h // 2)), fill=scol)
+        else:
+            rr = max(0, min(radius, bw // 2, bh // 2))
+            draw.rounded_rectangle((bx, top, bx + bw, top + bh), radius=rr, fill=track)
+            fh = max(0, int(round(bh * frac)))
+            if fh > 0:
+                if use_prism:
+                    fmask = Image.new("L", (W, H), 0)
+                    ImageDraw.Draw(fmask).rounded_rectangle(
+                        (bx, top + bh - fh, bx + bw, top + bh), radius=min(rr, fh // 2), fill=255
+                    )
+                    pimg = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+                    pimg.paste(_make_prism_image(bw, bh, "vertical", 255), (bx, top))
+                    pimg.putalpha(fmask)
+                    layer.alpha_composite(pimg)
+                else:
+                    draw.rounded_rectangle((bx, top + bh - fh, bx + bw, top + bh), radius=min(rr, fh // 2), fill=color)
+        return
+
+    # Thanh ngang (segments / skew / prism)
+    by = row_h
+    bh = max(1, H - by)
+    bar_h = int(thick) if thick > 0 else bh
+    bar_h = max(2, min(bh, bar_h))
+    by = by + (bh - bar_h) // 2
+    s = max(-min(bar_h, W // 4), min(min(bar_h, W // 4), skew))
+    if style == "segments":
+        try:
+            seg_n = max(2, min(60, int(props.get("segments") or 16)))
+        except (TypeError, ValueError):
+            seg_n = 16
+        span = max(seg_n * 2, W - 1 - abs(s))
+        gap = max(2, min(4, span // max(1, seg_n * 4)))
+        seg_w = max(1.0, (span - gap * (seg_n - 1)) / float(seg_n))
+        active_n = 0 if (val is None or frac <= 0.0) else max(1, int(round(frac * seg_n)))
+        for i in range(seg_n):
+            sx0 = i * (seg_w + gap)
+            sx1 = sx0 + seg_w + abs(s)
+            scol = (_prism_color_at(i / max(1, seg_n - 1)) if use_prism else color) if i < active_n else track
+            if s != 0:
+                draw.polygon(_skew_box_poly(sx0, by, sx1, by + bar_h, s), fill=scol)
+            else:
+                rr = max(0, min(radius, int(seg_w // 3), bar_h // 3))
+                draw.rounded_rectangle((sx0, by, sx0 + seg_w, by + bar_h), radius=rr, fill=scol)
+        return
+
+    # Solid voi skew va/hoac prism
+    if s != 0:
+        draw.polygon(_skew_box_poly(0, by, W - 1, by + bar_h, s), fill=track)
+        if frac > 0.0:
+            span = max(1, W - 1 - abs(s))
+            fx1 = min(W - 1, max(abs(s) + 1, int(round(span * frac)) + abs(s)))
+            fpoly = _skew_box_poly(0, by, fx1, by + bar_h, s)
+            if use_prism:
+                fmask = Image.new("L", (W, H), 0)
+                ImageDraw.Draw(fmask).polygon(fpoly, fill=255)
+                pimg = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+                pimg.paste(_make_prism_image(W, bar_h + 1, "horizontal", 255), (0, by))
+                pimg.putalpha(fmask)
+                layer.alpha_composite(pimg)
+            else:
+                draw.polygon(fpoly, fill=color)
     else:
-        by = row_h
-        bh = max(1, H - by)
-        bar_h = int(thick) if thick > 0 else bh
-        bar_h = max(2, min(bh, bar_h))
-        by = by + (bh - bar_h) // 2
         rr = max(0, min(radius, bar_h // 2, W // 2))
         draw.rounded_rectangle((0, by, W - 1, by + bar_h), radius=rr, fill=track)
         fw = max(0, int(round(W * frac)))
         if fw > 0:
-            draw.rounded_rectangle((0, by, fw - 1, by + bar_h), radius=min(rr, fw // 2, bar_h // 2), fill=color)
+            fmask = Image.new("L", (W, H), 0)
+            ImageDraw.Draw(fmask).rounded_rectangle(
+                (0, by, fw - 1, by + bar_h), radius=min(rr, fw // 2, bar_h // 2), fill=255
+            )
+            pimg = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+            pimg.paste(_make_prism_image(W, bar_h + 1, "horizontal", 255), (0, by))
+            pimg.putalpha(fmask)
+            layer.alpha_composite(pimg)
 
 
 def _draw_graph(layer: Image.Image, wd: dict[str, Any], data: dict[str, Any], history: Any, labels: dict[str, str] | None = None) -> None:
@@ -2531,26 +3466,50 @@ def _draw_image_widget(layer: Image.Image, wd: dict[str, Any], t: float) -> None
     layer.alpha_composite(im, (0, 0))
 
 
-def _draw_rect_layer(layer: Image.Image, wd: dict[str, Any]) -> None:
-    W, H = layer.size
-    draw = ImageDraw.Draw(layer, "RGBA")
-    props = wd.get("props") or {}
-    fill = _color_rgba(props.get("fill"), "#0b0e15")
-    try:
-        alpha = int(props.get("alpha", 180))
-    except (TypeError, ValueError):
-        alpha = 180
-    alpha = max(0, min(255, alpha))
-    radius = max(0, int(props.get("radius") or 0))
-    chamfer = max(0, int(props.get("chamfer") or 0))
-    outline = props.get("outline")
-    try:
-        bw = int(props.get("border_width", 1))
-    except (TypeError, ValueError):
-        bw = 1
-    if chamfer > 0:
+_RECT_CACHE: OrderedDict[tuple, tuple[Image.Image, int]] = OrderedDict()
+_RECT_CACHE_LOCK = threading.Lock()
+_RECT_CACHE_MAX = 64
+
+_BG_FIT_CACHE: OrderedDict[tuple, Image.Image] = OrderedDict()
+_BG_FIT_LOCK = threading.Lock()
+_BG_FIT_MAX = 8
+
+
+def clear_rect_cache() -> None:
+    """Xoa cache lop rect tinh (huu ich cho test)."""
+    with _RECT_CACHE_LOCK:
+        _RECT_CACHE.clear()
+
+
+def _rect_polygon_points(
+    W: int,
+    H: int,
+    chamfer: int,
+    chamfer_corners: str = "all",
+    skew: int = 0,
+) -> list[tuple[float, float]]:
+    """Dinh da giac cua rect co vat goc (theo chamfer_corners) va/hoac xo ngang (skew)."""
+    max_s = max(0, W // 2 - 1)
+    s = max(-max_s, min(max_s, int(skew)))
+    if s > 0:
+        corners = [(float(s), 0.0), (float(W - 1), 0.0), (float(W - 1 - s), float(H - 1)), (0.0, float(H - 1))]
+    elif s < 0:
+        corners = [(0.0, 0.0), (float(W - 1 + s), 0.0), (float(W - 1), float(H - 1)), (float(-s), float(H - 1))]
+    else:
+        corners = [(0.0, 0.0), (float(W - 1), 0.0), (float(W - 1), float(H - 1)), (0.0, float(H - 1))]
+    if chamfer <= 0:
+        return corners
+    cmap = {
+        "all": {0, 1, 2, 3},
+        "tl_br": {0, 2},
+        "tr_bl": {1, 3},
+        "tr": {1},
+        "bl": {3},
+    }
+    active = cmap.get(str(chamfer_corners or "all").strip().lower(), {0, 1, 2, 3})
+    if s == 0 and active == {0, 1, 2, 3}:
         c = min(chamfer, W // 2, H // 2)
-        pts = [
+        return [
             (c, 0),
             (W - 1 - c, 0),
             (W - 1, c),
@@ -2560,18 +3519,386 @@ def _draw_rect_layer(layer: Image.Image, wd: dict[str, Any]) -> None:
             (0, H - 1 - c),
             (0, c),
         ]
-        if alpha > 0:
-            draw.polygon(pts, fill=(fill[0], fill[1], fill[2], alpha))
-        if outline and str(outline).strip() and bw > 0:
-            oc = _color_rgba(outline, "#3e495e")
-            draw.polygon(pts, outline=oc, width=max(1, bw))
+    c_base = min(float(chamfer), float(W // 2), float(H // 2))
+    pts: list[tuple[float, float]] = []
+    for i in range(4):
+        p = corners[i]
+        if i not in active:
+            pts.append(p)
+            continue
+        p_prev = corners[(i - 1) % 4]
+        p_next = corners[(i + 1) % 4]
+        dx1, dy1 = p_prev[0] - p[0], p_prev[1] - p[1]
+        l1 = math.hypot(dx1, dy1)
+        dx2, dy2 = p_next[0] - p[0], p_next[1] - p[1]
+        l2 = math.hypot(dx2, dy2)
+        c1 = min(c_base, l1 * 0.45) if l1 > 0 else 0.0
+        c2 = min(c_base, l2 * 0.45) if l2 > 0 else 0.0
+        if l1 > 0:
+            pts.append((p[0] + dx1 / l1 * c1, p[1] + dy1 / l1 * c1))
+        if l2 > 0:
+            pts.append((p[0] + dx2 / l2 * c2, p[1] + dy2 / l2 * c2))
+    return pts
+
+
+def _draw_rect_pattern(
+    W: int,
+    H: int,
+    pattern: str,
+    color: tuple[int, int, int, int],
+    palpha: int,
+    spacing: int,
+) -> Image.Image:
+    """Tao lop hoa tiet RGBA (stripes / hex / grid / brushed) kich thuoc (W, H)."""
+    W = max(1, int(W))
+    H = max(1, int(H))
+    pa = max(0, min(255, int(palpha)))
+    sp = max(4, min(128, int(spacing or 14)))
+    col = (color[0], color[1], color[2], pa)
+    if pa <= 0:
+        return Image.new("RGBA", (W, H), (0, 0, 0, 0))
+
+    if pattern == "stripes":
+        if _np is not None:
+            ix = _np.arange(W, dtype=_np.int32)[None, :]
+            iy = _np.arange(H, dtype=_np.int32)[:, None]
+            mask = ((ix + iy) % sp) < 2
+            arr = _np.zeros((H, W, 4), dtype=_np.uint8)
+            arr[mask] = col
+            return Image.fromarray(arr, "RGBA")
+        im = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        d = ImageDraw.Draw(im, "RGBA")
+        for off in range(-H, W + H, sp):
+            d.line([(off, 0), (off - H, H)], fill=col, width=2)
+        return im
+
+    if pattern == "grid":
+        if _np is not None:
+            ix = _np.arange(W, dtype=_np.int32)[None, :]
+            iy = _np.arange(H, dtype=_np.int32)[:, None]
+            mask = ((ix % sp) == 0) | ((iy % sp) == 0)
+            arr = _np.zeros((H, W, 4), dtype=_np.uint8)
+            arr[mask] = col
+            return Image.fromarray(arr, "RGBA")
+        im = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        d = ImageDraw.Draw(im, "RGBA")
+        for x in range(0, W, sp):
+            d.line([(x, 0), (x, H - 1)], fill=col, width=1)
+        for y in range(0, H, sp):
+            d.line([(0, y), (W - 1, y)], fill=col, width=1)
+        return im
+
+    if pattern == "brushed":
+        if _np is not None:
+            iy = _np.arange(H, dtype=_np.float32)[:, None]
+            scale = 14.0 / float(sp)
+            wave = (
+                0.5
+                + 0.28 * _np.sin(iy * 1.9 * scale)
+                + 0.14 * _np.sin(iy * 5.3 * scale + 0.7)
+                + 0.08 * _np.sin(iy * 12.7 * scale + 1.9)
+            )
+            a_row = _np.clip(wave * float(pa), 0, 255).astype(_np.uint8)
+            arr = _np.empty((H, W, 4), dtype=_np.uint8)
+            arr[:, :, 0] = col[0]
+            arr[:, :, 1] = col[1]
+            arr[:, :, 2] = col[2]
+            arr[:, :, 3] = a_row
+            return Image.fromarray(arr, "RGBA")
+        im = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        d = ImageDraw.Draw(im, "RGBA")
+        step = max(2, sp // 4)
+        for y in range(0, H, step):
+            d.line([(0, y), (W - 1, y)], fill=col, width=1)
+        return im
+
+    if pattern == "hex":
+        # Ve 1 o luoi luc giac lap lai roi dan len (W, H) -> rat nhanh
+        r = max(6.0, float(sp) * 0.65)
+        dx = r * 1.5
+        dy = r * math.sqrt(3.0)
+        tw = max(4, int(round(dx * 2.0)))
+        th = max(4, int(round(dy)))
+        tile = Image.new("RGBA", (tw, th), (0, 0, 0, 0))
+        td = ImageDraw.Draw(tile, "RGBA")
+        centers = [
+            (0.0, 0.0),
+            (0.0, dy),
+            (dx, dy * 0.5),
+            (dx * 2.0, 0.0),
+            (dx * 2.0, dy),
+        ]
+        for hcx, hcy in centers:
+            hpts = [
+                (hcx + r * math.cos(math.radians(60 * k)), hcy + r * math.sin(math.radians(60 * k)))
+                for k in range(6)
+            ]
+            td.polygon(hpts, outline=col)
+        im = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        for ty in range(0, H, th):
+            for tx in range(0, W, tw):
+                im.paste(tile, (tx, ty))
+        return im
+
+    return Image.new("RGBA", (W, H), (0, 0, 0, 0))
+
+
+def _rect_cache_key(W: int, H: int, props: dict[str, Any]) -> tuple:
+    return (
+        int(W),
+        int(H),
+        str(props.get("fill") or "#0b0e15"),
+        str(props.get("fill2") or ""),
+        str(props.get("gradient") or "none").strip().lower(),
+        int(props.get("alpha", 180)) if _to_float(props.get("alpha", 180)) is not None else 180,
+        max(0, int(props.get("radius") or 0)),
+        max(0, int(props.get("chamfer") or 0)),
+        str(props.get("chamfer_corners") or "all").strip().lower(),
+        int(props.get("skew") or 0),
+        str(props.get("outline") or ""),
+        int(props.get("border_width", 1)) if _to_float(props.get("border_width", 1)) is not None else 1,
+        round(max(0.0, float(props.get("glow") or 0.0)), 2),
+        str(props.get("pattern") or "none").strip().lower(),
+        str(props.get("pattern_color") or "#ffffff"),
+        int(props.get("pattern_alpha", 18)) if _to_float(props.get("pattern_alpha", 18)) is not None else 18,
+        int(props.get("pattern_spacing", 14)) if _to_float(props.get("pattern_spacing", 14)) is not None else 14,
+        str(props.get("accent_line") or "none").strip().lower(),
+        str(props.get("accent_color") or "#ff0a2b"),
+    )
+
+
+def _build_rect_layer(W: int, H: int, props: dict[str, Any]) -> tuple[Image.Image, int]:
+    fill_raw = props.get("fill")
+    fill = _color_rgba(fill_raw, "#0b0e15")
+    try:
+        alpha = int(props.get("alpha", 180))
+    except (TypeError, ValueError):
+        alpha = 180
+    alpha = max(0, min(255, alpha))
+    radius = max(0, int(props.get("radius") or 0))
+    chamfer = max(0, int(props.get("chamfer") or 0))
+    chamfer_corners = str(props.get("chamfer_corners") or "all").strip().lower()
+    if chamfer_corners not in ("all", "tl_br", "tr_bl", "tr", "bl"):
+        chamfer_corners = "all"
+    try:
+        skew = int(props.get("skew") or 0)
+    except (TypeError, ValueError):
+        skew = 0
+    fill2_raw = str(props.get("fill2") or "").strip()
+    gradient = str(props.get("gradient") or "none").strip().lower()
+    if gradient not in ("none", "horizontal", "vertical", "diagonal"):
+        gradient = "none"
+    pattern = str(props.get("pattern") or "none").strip().lower()
+    if pattern not in ("none", "stripes", "hex", "grid", "brushed"):
+        pattern = "none"
+    outline = props.get("outline")
+    has_outline = bool(outline and str(outline).strip())
+    try:
+        bw = int(props.get("border_width", 1))
+    except (TypeError, ValueError):
+        bw = 1
+    try:
+        glow = max(0.0, float(props.get("glow") or 0.0))
+    except (TypeError, ValueError):
+        glow = 0.0
+    accent_line = str(props.get("accent_line") or "none").strip().lower()
+    if accent_line not in ("none", "top", "bottom", "left"):
+        accent_line = "none"
+    accent_color_raw = str(props.get("accent_color") or "#ff0a2b").strip()
+
+    # Nhanh tuong thich nguoc 100% khi khong dung prop moi
+    plain_legacy = (
+        skew == 0
+        and gradient == "none"
+        and not _is_prism_str(fill_raw)
+        and pattern == "none"
+        and glow <= 0.0
+        and accent_line == "none"
+        and not _is_prism_str(outline)
+        and (chamfer == 0 or chamfer_corners == "all")
+    )
+    if plain_legacy:
+        layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        draw = ImageDraw.Draw(layer, "RGBA")
+        if chamfer > 0:
+            c = min(chamfer, W // 2, H // 2)
+            pts = [
+                (c, 0),
+                (W - 1 - c, 0),
+                (W - 1, c),
+                (W - 1, H - 1 - c),
+                (W - 1 - c, H - 1),
+                (c, H - 1),
+                (0, H - 1 - c),
+                (0, c),
+            ]
+            if alpha > 0:
+                draw.polygon(pts, fill=(fill[0], fill[1], fill[2], alpha))
+            if has_outline and bw > 0:
+                oc = _color_rgba(outline, "#3e495e")
+                draw.polygon(pts, outline=oc, width=max(1, bw))
+        else:
+            rr = min(radius, W // 2, H // 2)
+            if alpha > 0:
+                draw.rounded_rectangle((0, 0, W - 1, H - 1), radius=rr, fill=(fill[0], fill[1], fill[2], alpha))
+            if has_outline and bw > 0:
+                oc = _color_rgba(outline, "#3e495e")
+                draw.rounded_rectangle((0, 0, W - 1, H - 1), radius=rr, outline=oc, width=max(1, bw))
+        return layer, 0
+
+    # Duong ve nang cao (co chamfer_corners / skew / gradient / pattern / glow / accent_line)
+    use_poly = chamfer > 0 or skew != 0
+    poly_pts = _rect_polygon_points(W, H, chamfer, chamfer_corners, skew) if use_poly else []
+    rr = min(radius, W // 2, H // 2)
+
+    mask = Image.new("L", (W, H), 0)
+    md = ImageDraw.Draw(mask)
+    if use_poly:
+        md.polygon(poly_pts, fill=255)
     else:
-        rr = min(radius, W // 2, H // 2)
-        if alpha > 0:
-            draw.rounded_rectangle((0, 0, W - 1, H - 1), radius=rr, fill=(fill[0], fill[1], fill[2], alpha))
-        if outline and str(outline).strip() and bw > 0:
+        md.rounded_rectangle((0, 0, W - 1, H - 1), radius=rr, fill=255)
+
+    shape = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    if alpha > 0:
+        if _is_prism_str(fill_raw):
+            gdir = gradient if gradient != "none" else "horizontal"
+            gimg = _make_prism_image(W, H, gdir, alpha)
+            gimg.putalpha(ImageChops.multiply(gimg.getchannel("A"), mask))
+            shape.alpha_composite(gimg)
+        elif gradient != "none" and fill2_raw:
+            c2 = _color_rgba(fill2_raw, "#141824")
+            gimg = _make_linear_gradient(W, H, fill, c2, gradient, alpha)
+            gimg.putalpha(ImageChops.multiply(gimg.getchannel("A"), mask))
+            shape.alpha_composite(gimg)
+        else:
+            sd = ImageDraw.Draw(shape, "RGBA")
+            fcol = (fill[0], fill[1], fill[2], alpha)
+            if use_poly:
+                sd.polygon(poly_pts, fill=fcol)
+            else:
+                sd.rounded_rectangle((0, 0, W - 1, H - 1), radius=rr, fill=fcol)
+
+    # Hoa tiet chi ve ben trong hinh (cat theo mask)
+    if pattern != "none":
+        pcol = _color_rgba(props.get("pattern_color"), "#ffffff")
+        try:
+            palpha = int(props.get("pattern_alpha", 18))
+        except (TypeError, ValueError):
+            palpha = 18
+        try:
+            pspacing = int(props.get("pattern_spacing", 14))
+        except (TypeError, ValueError):
+            pspacing = 14
+        pat = _draw_rect_pattern(W, H, pattern, pcol, palpha, pspacing)
+        pat.putalpha(ImageChops.multiply(pat.getchannel("A"), mask))
+        shape.alpha_composite(pat)
+
+    # Vach nhan "tech line" day 3-4 px, dai ~30% canh, cat trong mask
+    if accent_line != "none" and accent_color_raw:
+        ac_layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        bar_t = 4
+        if accent_line == "top":
+            ln = max(12, int(round(W * 0.30)))
+            x0 = max(0, skew if skew > 0 else 0) + (chamfer if (chamfer > 0 and chamfer_corners in ("all", "tl_br")) else 0)
+            x1 = min(W - 1, x0 + ln)
+            box_ac = (x0, 0, max(x0 + 1, x1), min(H, bar_t))
+        elif accent_line == "bottom":
+            ln = max(12, int(round(W * 0.30)))
+            right_off = max(0, skew if skew > 0 else 0) + (chamfer if (chamfer > 0 and chamfer_corners in ("all", "tl_br")) else 0)
+            x1 = max(1, W - right_off)
+            x0 = max(0, x1 - ln)
+            box_ac = (x0, max(0, H - bar_t), x1, H)
+        else:  # left
+            ln = max(12, int(round(H * 0.30)))
+            y0 = chamfer if (chamfer > 0 and chamfer_corners in ("all", "tl_br")) else 0
+            y1 = min(H, y0 + ln)
+            box_ac = (0, y0, min(W, bar_t), max(y0 + 1, y1))
+        if _is_prism_str(accent_color_raw):
+            bw_a = max(1, box_ac[2] - box_ac[0])
+            bh_a = max(1, box_ac[3] - box_ac[1])
+            pdir = "vertical" if accent_line == "left" else "horizontal"
+            ac_layer.paste(_make_prism_image(bw_a, bh_a, pdir, 255), (box_ac[0], box_ac[1]))
+        else:
+            ac_col = _color_rgba(accent_color_raw, "#ff0a2b")
+            ImageDraw.Draw(ac_layer, "RGBA").rectangle(box_ac, fill=ac_col)
+        ac_layer.putalpha(ImageChops.multiply(ac_layer.getchannel("A"), mask))
+        shape.alpha_composite(ac_layer)
+
+    pad = int(math.ceil(glow * 2.2)) if (glow > 0.0 and has_outline and bw > 0) else 0
+    out = Image.new("RGBA", (W + 2 * pad, H + 2 * pad), (0, 0, 0, 0))
+    shifted_pts = [(px + pad, py + pad) for px, py in poly_pts] if use_poly else []
+
+    if pad > 0 and has_outline and bw > 0:
+        gl = Image.new("RGBA", out.size, (0, 0, 0, 0))
+        gd = ImageDraw.Draw(gl, "RGBA")
+        if _is_prism_str(outline):
+            gmask = Image.new("L", out.size, 0)
+            gmd = ImageDraw.Draw(gmask)
+            if use_poly:
+                gmd.polygon(shifted_pts, outline=255, width=max(2, bw + 2))
+            else:
+                gmd.rounded_rectangle((pad, pad, pad + W - 1, pad + H - 1), radius=rr, outline=255, width=max(2, bw + 2))
+            pimg = _make_prism_image(out.width, out.height, "horizontal", 210)
+            pimg.putalpha(gmask)
+            gl = pimg
+        else:
             oc = _color_rgba(outline, "#3e495e")
-            draw.rounded_rectangle((0, 0, W - 1, H - 1), radius=rr, outline=oc, width=max(1, bw))
+            gcol = (oc[0], oc[1], oc[2], min(215, oc[3]))
+            if use_poly:
+                gd.polygon(shifted_pts, outline=gcol, width=max(2, bw + 2))
+            else:
+                gd.rounded_rectangle((pad, pad, pad + W - 1, pad + H - 1), radius=rr, outline=gcol, width=max(2, bw + 2))
+        gl = gl.filter(ImageFilter.GaussianBlur(radius=max(1.0, glow * 0.85)))
+        out.alpha_composite(gl)
+
+    out.alpha_composite(shape, (pad, pad))
+
+    if has_outline and bw > 0:
+        if _is_prism_str(outline):
+            omask = Image.new("L", out.size, 0)
+            omd = ImageDraw.Draw(omask)
+            if use_poly:
+                omd.polygon(shifted_pts, outline=255, width=max(1, bw))
+            else:
+                omd.rounded_rectangle((pad, pad, pad + W - 1, pad + H - 1), radius=rr, outline=255, width=max(1, bw))
+            pimg = _make_prism_image(out.width, out.height, "horizontal", 255)
+            pimg.putalpha(omask)
+            out.alpha_composite(pimg)
+        else:
+            od = ImageDraw.Draw(out, "RGBA")
+            oc = _color_rgba(outline, "#3e495e")
+            if use_poly:
+                od.polygon(shifted_pts, outline=oc, width=max(1, bw))
+            else:
+                od.rounded_rectangle((pad, pad, pad + W - 1, pad + H - 1), radius=rr, outline=oc, width=max(1, bw))
+
+    return out, pad
+
+
+def _get_rect_layer(W: int, H: int, props: dict[str, Any]) -> tuple[Image.Image, int]:
+    """Lay lop rect tu cache LRU (toi da 64 muc) theo (kich thuoc, props)."""
+    key = _rect_cache_key(W, H, props)
+    with _RECT_CACHE_LOCK:
+        hit = _RECT_CACHE.get(key)
+        if hit is not None:
+            _RECT_CACHE.move_to_end(key)
+            return hit
+    built = _build_rect_layer(W, H, props)
+    with _RECT_CACHE_LOCK:
+        _RECT_CACHE[key] = built
+        while len(_RECT_CACHE) > _RECT_CACHE_MAX:
+            _RECT_CACHE.popitem(last=False)
+    return built
+
+
+def _draw_rect_layer(layer: Image.Image, wd: dict[str, Any]) -> None:
+    W, H = layer.size
+    props = wd.get("props") or {}
+    img, pad = _get_rect_layer(W, H, props)
+    if pad == 0 and img.size == (W, H):
+        layer.alpha_composite(img, (0, 0))
+    else:
+        layer.alpha_composite(img.crop((pad, pad, pad + W, pad + H)), (0, 0))
 
 
 # ---------------------------------------------------------------- background ----
@@ -2632,15 +3959,33 @@ def _make_background(layout: dict[str, Any], size: tuple[int, int], t: float) ->
     w, h = size
     bg = layout.get("background") or {}
     btype = bg.get("type") or "color"
-    canvas = Image.new("RGBA", (w, h), parse_color("#05070c"))
     if btype == "color":
-        canvas = Image.new("RGBA", (w, h), parse_color(bg.get("value"), parse_color("#05070c")))
-    elif btype in ("image", "gif"):
-        im = _resolve_media_frames(bg, t)
-        if im is not None:
-            fitted = _fit_rgba(im, (w, h), str(bg.get("fit") or "cover"))
-            canvas.alpha_composite(fitted)
-    elif btype == "video":
+        return Image.new("RGBA", (w, h), parse_color(bg.get("value"), parse_color("#05070c")))
+    if btype in ("image", "gif"):
+        path = resolve_path(bg.get("value"))
+        if path:
+            media = _load_media(path)
+            if media and media.get("frames"):
+                frames = media["frames"]
+                idx = gif_frame_index(media, t) if (btype == "gif" and len(frames) > 1) else 0
+                fit = str(bg.get("fit") or "cover")
+                ckey = (path, media.get("mtime"), media.get("size"), idx, w, h, fit)
+                with _BG_FIT_LOCK:
+                    hit = _BG_FIT_CACHE.get(ckey)
+                    if hit is not None:
+                        _BG_FIT_CACHE.move_to_end(ckey)
+                        return hit.copy()
+                fitted = _fit_rgba(frames[idx], (w, h), fit)
+                base = Image.new("RGBA", (w, h), parse_color("#05070c"))
+                base.alpha_composite(fitted)
+                with _BG_FIT_LOCK:
+                    _BG_FIT_CACHE[ckey] = base
+                    while len(_BG_FIT_CACHE) > _BG_FIT_MAX:
+                        _BG_FIT_CACHE.popitem(last=False)
+                return base.copy()
+        return Image.new("RGBA", (w, h), parse_color("#05070c"))
+    canvas = Image.new("RGBA", (w, h), parse_color("#05070c"))
+    if btype == "video":
         path = resolve_path(bg.get("value") or DEFAULT_VIDEO_NAME)
         frame = video_first_frame(path) if path else None
         if frame is not None:
@@ -2699,36 +4044,69 @@ def _draw_widget(
                 )
                 crop.putalpha(mask)
                 canvas.alpha_composite(crop, (x0, y0))
+        rect_img, pad = _get_rect_layer(W, H, props)
+        _composite_clipped(canvas, rect_img, x - pad, y - pad)
+        return
+    if wtype == "value":
+        try:
+            vglow = max(0.0, float(props.get("glow") or 0.0))
+        except (TypeError, ValueError):
+            vglow = 0.0
+        vpad = int(math.ceil(vglow * 2.0)) if vglow > 0.0 else 0
+        layer = Image.new("RGBA", (W + 2 * vpad, H + 2 * vpad), (0, 0, 0, 0))
+        _draw_value(layer, wd, data, labels, pad=vpad)
+        _composite_clipped(canvas, layer, x - vpad, y - vpad)
+        return
+    if wtype == "bar":
         layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-        _draw_rect_layer(layer, wd)
+        _draw_bar(layer, wd, data, labels)
         _composite_clipped(canvas, layer, x, y)
         return
-    layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    if wtype == "value":
-        _draw_value(layer, wd, data, labels)
-    elif wtype == "bar":
-        _draw_bar(layer, wd, data, labels)
-    elif wtype == "graph":
+    if wtype == "graph":
+        layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
         _draw_graph(layer, wd, data, history, labels)
-    elif wtype == "clock":
+        _composite_clipped(canvas, layer, x, y)
+        return
+    if wtype == "clock":
+        layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
         _draw_clock(layer, wd, t)
-    elif wtype == "image":
+        _composite_clipped(canvas, layer, x, y)
+        return
+    if wtype == "image":
+        layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
         _draw_image_widget(layer, wd, t)
-    else:
-        # text
-        draw = ImageDraw.Draw(layer, "RGBA")
-        props2 = wd.get("props") or {}
-        _draw_text_block(
-            draw,
-            (0, 0, W, H),
-            str(props2.get("text") or ""),
-            font_name=str(props2.get("font") or DEFAULT_FONT),
-            size=int(props2.get("size") or 32),
-            color=_color_rgba(props2.get("color"), "#f4f7fc"),
-            align=str(props2.get("align") or "left"),
-            valign=str(props2.get("valign") or "middle"),
-        )
-    _composite_clipped(canvas, layer, x, y)
+        _composite_clipped(canvas, layer, x, y)
+        return
+    # text (co glow / letter_spacing)
+    props2 = wd.get("props") or {}
+    try:
+        tglow = max(0.0, float(props2.get("glow") or 0.0))
+    except (TypeError, ValueError):
+        tglow = 0.0
+    try:
+        tls = float(props2.get("letter_spacing") or 0.0)
+    except (TypeError, ValueError):
+        tls = 0.0
+    tpad = int(math.ceil(tglow * 2.0)) if tglow > 0.0 else 0
+    layer = Image.new("RGBA", (W + 2 * tpad, H + 2 * tpad), (0, 0, 0, 0))
+    tcol = _color_rgba(props2.get("color"), "#f4f7fc")
+    gc_raw = str(props2.get("glow_color") or "").strip()
+    gcol = _color_rgba(gc_raw, "#f4f7fc") if gc_raw else None
+    _draw_text_styled(
+        layer,
+        (tpad, tpad, W, H),
+        str(props2.get("text") or ""),
+        font_name=str(props2.get("font") or DEFAULT_FONT),
+        size=int(props2.get("size") or 32),
+        color=tcol,
+        align=str(props2.get("align") or "left"),
+        valign=str(props2.get("valign") or "middle"),
+        letter_spacing=tls,
+        glow=tglow,
+        glow_color=gcol,
+        prism=_is_prism_str(props2.get("color")),
+    )
+    _composite_clipped(canvas, layer, x - tpad, y - tpad)
 
 
 # ---------------------------------------------------------------- render ----
@@ -3528,9 +4906,10 @@ def save_render_samples(out_dir: str, data: dict[str, Any] | None = None) -> lis
             "fan_6_pwm": 60,
             "pump_rpm": 3629,
             "pump_pwm": 65,
-            "water_temp": 32.0,
+            "water_temp": 37.2,
             "water_flow": 45.0,
             "water_delta": 23.4,
+            "leak_pressure": -1.7,
             "disk_temp": 54.0,
             "disk_0_temp": 40.0,
             "disk_1_temp": 37.0,
