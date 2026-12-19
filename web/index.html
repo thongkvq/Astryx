@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="vi" data-theme="dark">
+<html lang="vi" data-theme="dark" data-skin="rog">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -81,6 +81,36 @@
     <div class="settings-popover glass-panel hidden" id="settings-popover" role="dialog" aria-label="Cài đặt">
       <div class="micro-label">CÀI ĐẶT</div>
       <div class="set-group">
+        <div class="set-caption">Phong cách</div>
+        <div class="skin-grid" id="skin-grid" role="radiogroup" aria-label="Phong cách giao diện">
+          <button type="button" class="skin-opt" data-skin-val="rog" role="radio" aria-checked="true">
+            <span class="skin-swatches" aria-hidden="true">
+              <i style="background:#0A0A0D"></i><i style="background:#FF0A2B"></i><i style="background:#E6E8EE"></i>
+            </span>
+            <span class="skin-name">ROG</span>
+          </button>
+          <button type="button" class="skin-opt" data-skin-val="glacial" role="radio" aria-checked="false">
+            <span class="skin-swatches" aria-hidden="true">
+              <i style="background:#EEF3F7"></i><i style="background:#3FB6E8"></i><i style="background:#E30019"></i>
+            </span>
+            <span class="skin-name">Glacial</span>
+          </button>
+          <button type="button" class="skin-opt" data-skin-val="astral" role="radio" aria-checked="false">
+            <span class="skin-swatches" aria-hidden="true">
+              <i style="background:#0D0E11"></i><i style="background:linear-gradient(135deg,#FF2A6D,#A855F7,#38BDF8)"></i><i style="background:#C8CDD8"></i>
+            </span>
+            <span class="skin-name">Astral</span>
+          </button>
+          <button type="button" class="skin-opt" data-skin-val="classic" role="radio" aria-checked="false">
+            <span class="skin-swatches" aria-hidden="true">
+              <i style="background:#11141C"></i><i style="background:#D1123F"></i><i style="background:#D49B5E"></i>
+            </span>
+            <span class="skin-name">Cổ điển</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="set-group">
         <div class="set-caption">Giao diện</div>
         <div class="seg-trough seg-3" id="theme-seg">
           <button type="button" data-theme-val="light">Sáng</button>
@@ -153,7 +183,7 @@
                 <span class="sep-dot">&middot;</span>
                 <span id="home-rig-line">RYZEN 9 9950X3D &middot; 32 GB DDR5 &middot; 27" QHD 280 Hz</span>
               </div>
-              <div class="editorial-stats">
+              <div class="editorial-stats ed-six">
                 <div class="ed-stat">
                   <div class="ed-val" id="h-cpu">--&deg;</div>
                   <div class="ed-lbl"><span class="dot dot-garnet"></span>CPU PACKAGE</div>
@@ -169,6 +199,14 @@
                 <div class="ed-stat">
                   <div class="ed-val" id="h-pwr">-- W</div>
                   <div class="ed-lbl"><span class="dot dot-emerald"></span>GPU POWER</div>
+                </div>
+                <div class="ed-stat" id="h-water-stat" title="T_Sensor trên main (qua HWiNFO)">
+                  <div class="ed-val" id="h-water">--&deg;</div>
+                  <div class="ed-lbl"><span class="dot dot-ice"></span>WATER TEMP</div>
+                </div>
+                <div class="ed-stat" id="h-press-stat" title="Áp suất vòng nước (Aqua Computer LEAKSHIELD)">
+                  <div class="ed-val"><span id="h-press">--</span><span class="ed-unit">mbar</span></div>
+                  <div class="ed-lbl"><span class="dot dot-champagne"></span>LOOP PRESSURE</div>
                 </div>
               </div>
               <div class="hairline hairline-strong"></div>

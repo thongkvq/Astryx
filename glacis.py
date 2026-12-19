@@ -313,7 +313,11 @@ def run_app(start_hidden=False, debug=False):
     eff_theme = ctrl.cfg.get("ui_theme", "system")
     if eff_theme == "system":
         eff_theme = API.get_system_theme()
-    bg_hex = "#ECEEF2" if eff_theme == "light" else "#11141C"
+    # Mau nen luc WebView2 chua ve xong, khop --bg-base cua tung phong cach (styles.css)
+    _bg = {"rog": ("#F2F2F4", "#0A0A0D"), "glacial": ("#EEF3F7", "#0C1218"),
+           "astral": ("#E9EAEE", "#0D0E11"), "classic": ("#ECEEF2", "#11141C")}
+    _pair = _bg.get(ctrl.cfg.get("ui_skin", "rog"), _bg["rog"])
+    bg_hex = _pair[0] if eff_theme == "light" else _pair[1]
 
     # Kéo cửa sổ do GLACIS tự làm (native HTCAPTION, win_guard.begin_drag) — tắt cơ chế kéo bằng JS của pywebview
     try:

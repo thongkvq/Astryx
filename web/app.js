@@ -179,6 +179,29 @@
     return v == null ? "--°" : `${Math.round(Number(v))}°`;
   }
 
+  // ----------------------------------------------------------------- Skin --
+  const VALID_SKINS = ["rog", "glacial", "astral", "classic"];
+  let _skinSwitchTimer = null;
+  function applySkin(skin) {
+    const s = VALID_SKINS.includes(skin) ? skin : "rog";
+    const root = document.documentElement;
+    const prev = root.getAttribute("data-skin");
+    if (prev && prev !== s) {
+      root.classList.add("skin-switching");
+      if (_skinSwitchTimer) clearTimeout(_skinSwitchTimer);
+      _skinSwitchTimer = setTimeout(() => {
+        root.classList.remove("skin-switching");
+        _skinSwitchTimer = null;
+      }, 240);
+    }
+    root.setAttribute("data-skin", s);
+    document.querySelectorAll("#skin-grid button").forEach((btn) => {
+      const active = btn.dataset.skinVal === s;
+      btn.classList.toggle("active", active);
+      btn.setAttribute("aria-checked", active ? "true" : "false");
+    });
+  }
+
   // ---------------------------------------------------------------- Theme --
   function applyTheme(mode, sysTheme) {
     const eff = mode === "system" ? (sysTheme || "dark") : mode;
@@ -188,6 +211,20 @@
       state.lastIconTheme = effTheme;
       try { if (api() && api().notify_theme) api().notify_theme(effTheme); } catch (_) {}
     }
+    document.querySelectorAll("#skin-grid button").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const skin = btn.dataset.skinVal;
+        if (!VALID_SKINS.includes(skin)) return;
+        if (state.cfg) state.cfg.ui_skin = skin;
+        applySkin(skin);
+        try {
+          if (api() && typeof api().set_ui_skin === "function") {
+            await api().set_ui_skin(skin);
+          }
+        } catch (_) {}
+      });
+    });
+
     document.querySelectorAll("#theme-seg button").forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.themeVal === mode);
     });
@@ -300,6 +337,13 @@
     $("h-ram").textContent = fmtDeg(tel.ram_temp);
     $("h-gpu").textContent = fmtDeg(tel.gpu_temp);
     $("h-pwr").textContent = tel.gpu_power != null ? `${tel.gpu_power} W` : "-- W";
+    const wt = tel.water || {};
+    const wv = wt.temp != null ? Number(wt.temp) : null;
+    $("h-water").textContent = wv != null && isFinite(wv) ? `${wv.toFixed(1)}°` : "--°";
+    const pv = wt.pressure_mbar != null ? Number(wt.pressure_mbar) : null;
+    $("h-press").textContent = pv != null && isFinite(pv) ? pv.toFixed(1) : "--";
+    $("h-water-stat").classList.toggle("ed-alarm", wt.alarm === "temp");
+    $("h-press-stat").classList.toggle("ed-alarm", wt.alarm === "pressure");
 
     // Home console rows
     const mapRow = (key, dotId, subId, txtId, okWord = "Hoạt động") => {
@@ -422,7 +466,7 @@
   }
 
   // ------------------------- MB RAM (chỉ xem) -------------------------
-  const RAM_COLORS = ["#EE2456", "#7FB2FF", "#D49B5E", "#2fbf8a"];
+  const RAM_COLORS = ["var(--accent-hi)", "var(--ice)", "var(--accent-2)", "var(--emerald)"];
   const SMB_NAMES = { lcd: 'Màn 5" · chế độ Thông số', live: "Live Telemetry", tab: "Tab RAM", fan: "Quạt theo nhiệt RAM" };
   const SMB_GOTO = { lcd: "mb:lcd", fan: "mb:fan" };
   const fmtBytes = (b) => (b == null ? "--" : b >= 1073741824 ? (b / 1073741824).toFixed(1) + " GB" : Math.round(b / 1048576) + " MB");
@@ -544,12 +588,12 @@
     const d = pts.map((t, i) => (i ? "L" : "M") + x(i).toFixed(1) + " " + y(t).toFixed(1)).join(" ");
     const x0 = x(0).toFixed(1), last = pts[pts.length - 1];
     box.innerHTML = `<svg width="${W}" height="${H + 18}" viewBox="0 0 ${W} ${H + 18}" style="display:block">
-      <defs><linearGradient id="ssdg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#EE2456" stop-opacity=".28"/><stop offset="1" stop-color="#EE2456" stop-opacity="0"/></linearGradient></defs>
-      <line x1="0" x2="${W}" y1="${y(thr).toFixed(1)}" y2="${y(thr).toFixed(1)}" stroke="#D49B5E" stroke-dasharray="4 4" opacity=".85"/>
-      <text x="${W - 4}" y="${(y(thr) - 5).toFixed(1)}" text-anchor="end" font-size="10" fill="#D49B5E">Cảnh báo ${thr}°C</text>
+      <defs><linearGradient id="ssdg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--curve-stroke)" stop-opacity=".28"/><stop offset="1" stop-color="var(--curve-stroke)" stop-opacity="0"/></linearGradient></defs>
+      <line x1="0" x2="${W}" y1="${y(thr).toFixed(1)}" y2="${y(thr).toFixed(1)}" stroke="var(--accent-2)" stroke-dasharray="4 4" opacity=".85"/>
+      <text x="${W - 4}" y="${(y(thr) - 5).toFixed(1)}" text-anchor="end" font-size="10" fill="var(--accent-2)">Cảnh báo ${thr}°C</text>
       <path d="${d} L ${W} ${H} L ${x0} ${H} Z" fill="url(#ssdg)"/>
-      <path d="${d}" fill="none" stroke="#EE2456" stroke-width="1.8" stroke-linejoin="round"/>
-      <circle cx="${W}" cy="${y(last).toFixed(1)}" r="3.5" fill="#EE2456"/>
+      <path d="${d}" fill="none" stroke="var(--curve-stroke)" stroke-width="1.8" stroke-linejoin="round"/>
+      <circle cx="${W}" cy="${y(last).toFixed(1)}" r="3.5" fill="var(--curve-stroke)"/>
       <text x="0" y="${H + 14}" font-size="10" fill="currentColor" opacity=".5">10 phút trước</text>
       <text x="${W}" y="${H + 14}" font-size="10" text-anchor="end" fill="currentColor" opacity=".5">bây giờ</text></svg>`;
   }
@@ -1543,10 +1587,10 @@
   }
 
   function waterTempColor(level) {
-    if (level === "cool") return "#1FD18B";
-    if (level === "warm") return "#F2B84B";
-    if (level === "hot") return "#EE2456";
-    return "#8CB6E8";
+    if (level === "cool") return "var(--water-cool)";
+    if (level === "warm") return "var(--water-warm)";
+    if (level === "hot") return "var(--water-hot)";
+    return "var(--ice)";
   }
 
   function formatWaterAlarm(alarm) {
@@ -1875,8 +1919,8 @@
     if (thr != null && thr >= lo && thr <= hi) {
       const ty = yOf(thr).toFixed(1);
       thrHtml = `
-        <line x1="0" x2="${W}" y1="${ty}" y2="${ty}" stroke="#D49B5E" stroke-dasharray="4 4" opacity="0.85"/>
-        <text x="${W - 4}" y="${Math.max(11, Number(ty) - 4).toFixed(1)}" text-anchor="end" font-size="10" fill="#D49B5E">Cảnh báo ${thr.toFixed(0)}°C</text>
+        <line x1="0" x2="${W}" y1="${ty}" y2="${ty}" stroke="var(--accent-2)" stroke-dasharray="4 4" opacity="0.85"/>
+        <text x="${W - 4}" y="${Math.max(11, Number(ty) - 4).toFixed(1)}" text-anchor="end" font-size="10" fill="var(--accent-2)">Cảnh báo ${thr.toFixed(0)}°C</text>
       `;
     }
 
@@ -2446,12 +2490,12 @@
         const tail = Math.max(-(pillHalf - 12), Math.min(pillHalf - 12, lx - pillX));
         const tempTxt = isWater ? `${Number(liveTemp).toFixed(1)}°C` : `${Math.round(ct)}°C`;
         liveHtml = `
-          <line x1="${lx.toFixed(1)}" y1="${padT - 4}" x2="${lx.toFixed(1)}" y2="${padT + ch}" stroke="#1FD18B" stroke-width="1.4" stroke-dasharray="3 3" opacity="0.8"/>
-          <circle cx="${lx.toFixed(1)}" cy="${ly.toFixed(1)}" r="5" fill="#1FD18B" stroke="var(--bg-base)" stroke-width="2"/>
+          <line x1="${lx.toFixed(1)}" y1="${padT - 4}" x2="${lx.toFixed(1)}" y2="${padT + ch}" stroke="var(--emerald)" stroke-width="1.4" stroke-dasharray="3 3" opacity="0.8"/>
+          <circle cx="${lx.toFixed(1)}" cy="${ly.toFixed(1)}" r="5" fill="var(--emerald)" stroke="var(--bg-base)" stroke-width="2"/>
           <g class="live-chip" transform="translate(${pillX.toFixed(1)}, 15)">
             <rect x="${-pillHalf}" y="-11" width="${pillHalf * 2}" height="22" rx="11"/>
             <path class="lc-tail" d="M ${(tail - 4).toFixed(1)} 10.5 L ${tail.toFixed(1)} 15 L ${(tail + 4).toFixed(1)} 10.5 Z"/>
-            <circle cx="${-(pillHalf - 12)}" cy="0" r="3" fill="#1FD18B"/>
+            <circle cx="${-(pillHalf - 12)}" cy="0" r="3" fill="var(--emerald)"/>
             <text class="lc-temp" x="${-(pillHalf - 20)}" y="4">${tempTxt}</text>
             <path class="lc-arrow" d="M 6 -3 L 9.5 0 L 6 3"/>
             <text class="lc-pct" x="${pillHalf - 8}" y="4.2" text-anchor="end">${cp}%</text>
@@ -2467,7 +2511,7 @@
         nodesHtml += `
           <g class="curve-node" data-idx="${i}">
             <text x="${cx.toFixed(1)}" y="${lblY.toFixed(1)}" text-anchor="middle" fill="var(--text-primary)" font-size="14" font-weight="700">${p}%</text>
-            <circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${interactive ? 7.5 : 5.5}" fill="var(--bg-base)" stroke="#EE2456" stroke-width="2.8" class="${interactive ? "curve-handle" : ""}" data-idx="${i}"/>
+            <circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${interactive ? 7.5 : 5.5}" fill="var(--bg-base)" stroke="var(--curve-stroke)" stroke-width="2.8" class="${interactive ? "curve-handle" : ""}" data-idx="${i}"/>
             ${interactive ? `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="16" fill="transparent" class="curve-handle" data-idx="${i}"/>` : ""}
           </g>
         `;
@@ -2476,13 +2520,13 @@
       return `
         <defs>
           <linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stop-color="#EE2456" stop-opacity="0.28"/>
-            <stop offset="100%" stop-color="#EE2456" stop-opacity="0.01"/>
+            <stop offset="0%" stop-color="var(--curve-stroke)" stop-opacity="0.28"/>
+            <stop offset="100%" stop-color="var(--curve-stroke)" stop-opacity="0.01"/>
           </linearGradient>
         </defs>
         ${gridHtml}
         <path d="${areaD}" fill="url(#${gid})"/>
-        <path d="${lineD}" fill="none" stroke="#EE2456" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="${lineD}" fill="none" stroke="var(--curve-stroke)" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
         ${liveHtml}
         ${nodesHtml}
       `;
@@ -2644,7 +2688,7 @@
         const g = document.createElementNS("http://www.w3.org/2000/svg", "g");
         g.setAttribute("class", "pin-hit");
         g.innerHTML = wrapK(bx, by, `
-          <line x1="${bx}" y1="${by}" x2="${tx + 55}" y2="${ty + 15}" stroke="${sel ? "#EE2456" : "rgba(255,255,255,0.45)"}" stroke-width="2" stroke-dasharray="4 3"/>
+          <line x1="${bx}" y1="${by}" x2="${tx + 55}" y2="${ty + 15}" stroke="${sel ? "var(--accent-hi)" : "rgba(255,255,255,0.45)"}" stroke-width="2" stroke-dasharray="4 3"/>
           <circle cx="${bx}" cy="${by}" r="${sel ? 14 : 10}" fill="${col}" fill-opacity="0.32"/>
           <circle cx="${bx}" cy="${by}" r="${sel ? 8 : 6}" fill="${col}" stroke="#FFFFFF" stroke-width="2"/>
           <rect x="${tx}" y="${ty}" width="112" height="28" rx="14" class="pin-label-bg ${sel ? "active" : ""}"/>
@@ -2687,9 +2731,9 @@
         const g = document.createElementNS("http://www.w3.org/2000/svg", "g");
         g.setAttribute("class", "pin-hit");
         g.innerHTML = wrapK(bx, by, `
-          <line x1="${bx}" y1="${by}" x2="${tx + pw / 2}" y2="${ty + 14}" stroke="${sel ? "#EE2456" : "rgba(255,255,255,0.45)"}" stroke-width="2" stroke-dasharray="4 3"/>
-          <circle cx="${bx}" cy="${by}" r="${sel ? 13 : 9}" fill="#EE2456" fill-opacity="${sel ? 0.35 : 0.16}"/>
-          <circle cx="${bx}" cy="${by}" r="${sel ? 7.5 : 5.5}" fill="${sel ? "#EE2456" : "#1FD18B"}" stroke="#FFFFFF" stroke-width="2"/>
+          <line x1="${bx}" y1="${by}" x2="${tx + pw / 2}" y2="${ty + 14}" stroke="${sel ? "var(--accent-hi)" : "rgba(255,255,255,0.45)"}" stroke-width="2" stroke-dasharray="4 3"/>
+          <circle cx="${bx}" cy="${by}" r="${sel ? 13 : 9}" fill="var(--accent-hi)" fill-opacity="${sel ? 0.35 : 0.16}"/>
+          <circle cx="${bx}" cy="${by}" r="${sel ? 7.5 : 5.5}" fill="${sel ? "var(--accent-hi)" : "var(--emerald)"}" stroke="#FFFFFF" stroke-width="2"/>
           <rect x="${tx}" y="${ty}" width="${pw}" height="28" rx="14" class="pin-label-bg ${sel ? "active" : ""}"/>
           <text x="${tx + pw / 2}" y="${ty + 19}" text-anchor="middle" class="pin-label-txt" style="font-size:16px">${esc(txt)}</text>
         `);
@@ -4693,6 +4737,20 @@
       }
     });
 
+    document.querySelectorAll("#skin-grid button").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const skin = btn.dataset.skinVal;
+        if (!VALID_SKINS.includes(skin)) return;
+        if (state.cfg) state.cfg.ui_skin = skin;
+        applySkin(skin);
+        try {
+          if (api() && typeof api().set_ui_skin === "function") {
+            await api().set_ui_skin(skin);
+          }
+        } catch (_) {}
+      });
+    });
+
     document.querySelectorAll("#theme-seg button").forEach((btn) => {
       btn.addEventListener("click", async () => {
         const mode = btn.dataset.themeVal;
@@ -4992,6 +5050,7 @@
         try { renderRigLine(await api().rig_info()); } catch (_) { /* API cu */ }
       }, ms));
 
+      applySkin(state.cfg.ui_skin || "rog");
       applyTheme(state.cfg.ui_theme || "system", data.sys_theme);
       applyUiScale(state.cfg.ui_scale || 100);
       setSwitch($("sw-autostart"), !!data.autostart);

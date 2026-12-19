@@ -42,6 +42,9 @@ import sysinfo
 
 APP_NAME = "GLACIS"
 
+# Phong cach giao dien (web/styles.css: html[data-skin=...]); "classic" = Sovereign cu
+UI_SKINS = ("rog", "glacial", "astral", "classic")
+
 
 def _read_version():
     """So phien ban lay tu file VERSION (1 cho duy nhat; doi so o do la xong)."""
@@ -325,6 +328,8 @@ class GlacisController:
     def __init__(self):
         self.cfg = RL.load_config()
         self.cfg.setdefault("ui_theme", "system")
+        if self.cfg.get("ui_skin") not in UI_SKINS:
+            self.cfg["ui_skin"] = "rog"
         _fill_rig_cfg(self.cfg)
         aura_mb.fill_cfg(self.cfg)
         fan_mb.fill_cfg(self.cfg)
@@ -649,6 +654,26 @@ class GlacisController:
         return out
 
     # ------------------------------------------------------------ water cooling --
+    def _water_tel(self):
+        """Nhe cho trang chu: nhiet nuoc moi nhat (<= 10 s), ap suat LEAKSHIELD, loai canh bao."""
+        temp = None
+        with self._water_lock:
+            last = self._water_hist[-1] if self._water_hist else None
+            alarm = self._water_alarm
+        if last is not None and time.time() - float(last[0]) <= 10.0:
+            temp = last[1]
+        try:
+            snap = aqua_leakshield.shared(self._log).snapshot()
+        except Exception:
+            snap = {}
+        connected = bool(snap.get("connected"))
+        return {
+            "temp": temp,
+            "pressure_mbar": snap.get("pressure_mbar") if connected else None,
+            "leak_connected": connected,
+            "alarm": alarm.get("type") if isinstance(alarm, dict) else None,
+        }
+
     def _update_water(self, hub_data=None):
         """Cap nhat lich su + canh bao nuoc lam mat tu du lieu hub (an toan, khong nem loi)."""
         try:
@@ -1234,6 +1259,7 @@ class GlacisController:
                 "ssd": self._ssd_tel(),
                 "ram": self._ram_tel(),
                 "turzx": self.turzx_runner.info(),
+                "water": self._water_tel(),
             }
 
     def rig_info(self):
@@ -1301,6 +1327,14 @@ class GlacisController:
             self.cfg["ui_theme"] = mode
         self._save_cfg()
         return {"ok": True, "ui_theme": mode, "sys_theme": get_system_theme()}
+
+    def set_ui_skin(self, skin):
+        if skin not in UI_SKINS:
+            return {"ok": False, "error": "Phong cách không hợp lệ."}
+        with self._lock:
+            self.cfg["ui_skin"] = skin
+        self._save_cfg()
+        return {"ok": True, "ui_skin": skin}
 
     def notify_theme(self, eff):
         cb = getattr(self, "on_theme_cb", None)
@@ -2956,6 +2990,9 @@ class GlacisJsApi:
     # Settings
     def set_ui_theme(self, mode):
         return self._c.set_ui_theme(mode)
+
+    def set_ui_skin(self, skin):
+        return self._c.set_ui_skin(skin)
 
     def set_autostart(self, on):
         return self._c.set_autostart(on)
