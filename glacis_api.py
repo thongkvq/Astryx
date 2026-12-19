@@ -174,11 +174,11 @@ def _load_rig():
             "items": [
                 ["CPU", "AMD Ryzen 9 9950X3D", "16C / 32T"],
                 ["MAINBOARD", "ROG Crosshair X870E Glacial", "ASUS | AM5 | 5\" LCD"],
-                ["GPU", "AORUS RTX 5090 MASTER ICE", "32 GB GDDR7 | LCD Edge View"],
+                ["GPU", "ROG Astral RTX 5080", "16 GB GDDR7 | Tản nước"],
                 ["MEMORY", "Corsair Dominator Titanium 48 GB", "DDR5-6200 CL28"],
                 ["DISPLAY", "40\" 5120 x 2160", "Ultrawide 21:9"],
             ],
-            "badges": ["5.81 GHz", "CO -30", "6200 CL28", "RTX 5090"],
+            "badges": ["5.81 GHz", "CO -30", "6200 CL28", "RTX 5080"],
         }
 
 
@@ -211,6 +211,7 @@ def _top_mem_procs(n=5):
 
 
 SSD_READ_INTERVAL = 4.0     # giay: nhiet SSD len xuong cham, khong can doc moi giay
+GPU_PLAIN = True            # Hien anh card nguyen ban (khong to LED, khong highlight, khong ghep man Edge View)
 
 
 def _ensure_ssd_cfg(cfg):
@@ -2160,6 +2161,22 @@ class GlacisController:
         """Render transparent RGBA GPU hero (side/front/back) with live LCD & exact zone highlight."""
         width = max(320, min(1400, int(width)))
         with self._render_lock:
+            if GPU_PLAIN:
+                if view == "side":
+                    if self._side_base_rgba is None:
+                        with Image.open(VH.SIDE) as im_s:
+                            self._side_base_rgba = im_s.convert("RGBA")
+                    base = self._side_base_rgba
+                else:
+                    if self._viewset is None:
+                        self._viewset = GV.ViewSet()
+                    v = "back" if view == "back" else "front"
+                    base = self._viewset.base[v]
+                k = width / float(base.width)
+                th = int(round(base.height * k))
+                out = base.resize((width, th), Image.LANCZOS)
+                return self._encode_img(out, "PNG")
+
             if view == "side":
                 if self._side_base_rgba is None:
                     with Image.open(VH.SIDE) as im_s:

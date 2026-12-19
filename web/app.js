@@ -174,7 +174,7 @@
       $("crumb-dot").className = "dot dot-garnet";
       $("crumb-title").textContent = "X870E Glacial";
       $("swap-dot").className = "dot dot-champagne";
-      $("swap-label").textContent = "RTX 5090 ICE";
+      $("swap-label").textContent = "RTX 5080";
       renderSubnav("mb-subnav", [
         { id: "lcd", label: "LCD", dot: "dot-garnet" },
         { id: "led", label: "LED", dot: "dot-garnet" },
@@ -194,7 +194,7 @@
       refreshMbLcdPreview(true);
     } else if (view === "gpu") {
       $("crumb-dot").className = "dot dot-champagne";
-      $("crumb-title").textContent = "RTX 5090 MASTER ICE";
+      $("crumb-title").textContent = "ROG Astral RTX 5080";
       $("swap-dot").className = "dot dot-garnet";
       $("swap-label").textContent = "X870E Glacial";
       renderSubnav("gpu-subnav", [

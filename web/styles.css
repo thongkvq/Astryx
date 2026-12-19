@@ -796,7 +796,8 @@ html[data-theme="light"] .brand-icon-light { display: block; }
 .gpu-side-hero {
   width: 88%;
   max-width: 620px;
-  max-height: 155px;
+  /* anh Astral goc nghieng 3:2: cao toi da 270px, co lai khi cua so thap de khong de len console */
+  max-height: min(270px, calc(100vh - 520px));
   object-fit: contain;
   filter: var(--hw-shadow);
   transition: transform 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
