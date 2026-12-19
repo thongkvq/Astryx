@@ -4958,6 +4958,20 @@
 
   let initBusy = false, staticBound = false, initFails = 0;
 
+  // Dong cau hinh trang chu, dung tu rig (rig.json + do tu dong)
+  function renderRigLine(rig) {
+    const items = (rig && rig.items) || [];
+    const findItem = (k) => (items.find((x) => x[0] === k) || []);
+    const cpuShort = (findItem("CPU")[1] || "").replace(/^(AMD|Intel)\s+/i, "").toUpperCase() || "RYZEN 9 9950X3D";
+    const mem = findItem("MEMORY");
+    const memGb = (mem[1] || "").match(/\d+\s*GB/i);
+    const memType = (mem[2] || "").match(/DDR\d/i);
+    const memShort = memGb ? `${memGb[0].toUpperCase()} ${memType ? memType[0].toUpperCase() : "DDR5"}` : "32 GB DDR5";
+    const dispShort = findItem("DISPLAY")[1] || '27" QHD 280 Hz';
+    const el = $("home-rig-line");
+    if (el) el.textContent = `${cpuShort} · ${memShort} · ${dispShort}`;
+  }
+
   async function init() {
     if (state.ready || initBusy) return;
     initBusy = true;
@@ -4972,14 +4986,11 @@
       state.cfg = data.cfg;
       state.mbDraft = Object.assign({}, data.mb_draft);
 
-      // Build rig summary line from rig.json
-      const items = (data.rig && data.rig.items) || [];
-      const findItem = (k) => (items.find((x) => x[0] === k) || [])[1] || "";
-      const cpuShort = findItem("CPU").replace(/^AMD\s+/i, "").toUpperCase() || "RYZEN 9 9950X3D";
-      const memMatch = findItem("MEMORY").match(/\d+\s*GB/i);
-      const memShort = memMatch ? `${memMatch[0].toUpperCase()} DDR5` : "32 GB DDR5";
-      const dispShort = findItem("DISPLAY").replace(/5120\s*x\s*2160/i, "5K2K") || '27" QHD 280 Hz';
-      $("home-rig-line").textContent = `${cpuShort} · ${memShort} · ${dispShort}`;
+      renderRigLine(data.rig);
+      // Backend do cau hinh bang WMI o luong nen; lay lai sau vai giay
+      [4000, 15000].forEach((ms) => setTimeout(async () => {
+        try { renderRigLine(await api().rig_info()); } catch (_) { /* API cu */ }
+      }, ms));
 
       applyTheme(state.cfg.ui_theme || "system", data.sys_theme);
       applyUiScale(state.cfg.ui_scale || 100);

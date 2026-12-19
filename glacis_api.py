@@ -38,6 +38,7 @@ import vga_hero as VH
 import water_cfg
 import win_guard as WG
 import gpu_tint as GTI
+import sysinfo
 
 APP_NAME = "GLACIS"
 
@@ -196,6 +197,94 @@ def _load_board_meta():
         return {"quad": [[19.53, 74.0], [167.47, 74.0], [167.47, 337.0], [19.53, 337.0]], "size": [637, 707]}
 
 
+def _sysinfo_cache_path():
+    """Cache cau hinh may (sysinfo.json), cung thu muc config.json."""
+    try:
+        return os.path.join(os.path.dirname(RL.config_path()), "sysinfo.json")
+    except Exception:
+        base = os.environ.get("APPDATA") or os.path.expanduser("~")
+        return os.path.join(base, "RogLcdStudio", "sysinfo.json")
+
+
+def _load_sysinfo_cache():
+    try:
+        with open(_sysinfo_cache_path(), "r", encoding="utf-8") as f:
+            data = json.load(f)
+        if not isinstance(data, dict):
+            return None
+        if not any(k in data for k in ("cpu", "board", "ram", "gpu", "displays", "ts")):
+            return None
+        return data
+    except Exception:
+        return None
+
+
+def _save_sysinfo_cache(info):
+    if not isinstance(info, dict):
+        return False
+    tmp = None
+    try:
+        p = _sysinfo_cache_path()
+        tmp = p + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(info, f, ensure_ascii=False, indent=2)
+        os.replace(tmp, p)
+        return True
+    except Exception:
+        if tmp:
+            try:
+                os.remove(tmp)
+            except Exception:
+                pass
+        return False
+
+
+def _fill_rig_cfg(cfg):
+    val = cfg.get("rig_auto", True)
+    cfg["rig_auto"] = val if isinstance(val, bool) else bool(val)
+    return cfg
+
+
+def _rig_summary(info):
+    """Mot dong tom tat: CPU | RAM | GPU | man chinh."""
+    if not isinstance(info, dict):
+        return "không đọc được"
+    cpu = info.get("cpu") if isinstance(info.get("cpu"), dict) else {}
+    ram = info.get("ram") if isinstance(info.get("ram"), dict) else {}
+    gpu = info.get("gpu") if isinstance(info.get("gpu"), dict) else {}
+    cpu_s = cpu.get("name") or "?"
+    ram_parts = []
+    if ram.get("total_gb") is not None:
+        ram_parts.append(f"{sysinfo._fmt_num(ram.get('total_gb'))} GB")
+    typ, speed = ram.get("type"), ram.get("speed_mts")
+    if typ and speed is not None:
+        ram_parts.append(f"{typ}-{sysinfo._fmt_num(speed)}")
+    elif typ:
+        ram_parts.append(typ)
+    elif speed is not None:
+        ram_parts.append(sysinfo._fmt_num(speed))
+    ram_s = " ".join(ram_parts) or "?"
+    gpu_s = gpu.get("name") or "?"
+    if gpu.get("vram_gb") is not None:
+        gpu_s += f" {sysinfo._fmt_num(gpu.get('vram_gb'))} GB"
+    displays = info.get("displays") if isinstance(info.get("displays"), list) else []
+    disp = next((d for d in displays if isinstance(d, dict) and d.get("primary")), None)
+    if disp is None:
+        disp = next((d for d in displays if isinstance(d, dict)), None)
+    if disp:
+        dp = []
+        if disp.get("name"):
+            dp.append(str(disp.get("name")))
+        if disp.get("w") and disp.get("h"):
+            dp.append(f"{disp.get('w')} x {disp.get('h')}")
+        if disp.get("hz"):
+            dp.append(f"{sysinfo._fmt_num(disp.get('hz'))} Hz")
+        disp_s = " ".join(dp) or "?"
+    else:
+        disp_s = "?"
+    return f"{cpu_s} | {ram_s} | {gpu_s} | {disp_s}"
+
+
 def _top_mem_procs(n=5):
     """Top app an RAM (gop theo ten, vd nhieu tien trinh chrome.exe). Lay tu Windows qua psutil."""
     try:
@@ -236,6 +325,7 @@ class GlacisController:
     def __init__(self):
         self.cfg = RL.load_config()
         self.cfg.setdefault("ui_theme", "system")
+        _fill_rig_cfg(self.cfg)
         aura_mb.fill_cfg(self.cfg)
         fan_mb.fill_cfg(self.cfg)
         ene_dram.fill_cfg(self.cfg)
@@ -246,7 +336,16 @@ class GlacisController:
         # Bản "đã áp dụng": phần cứng + file cấu hình chỉ theo bản này.
         # self.cfg là bản nháp UI đang chỉnh — chỉ đẩy sang khi bấm Áp dụng.
         self.applied = copy.deepcopy(self.cfg)
-        self.rig = _load_rig()
+        manual_rig = _load_rig()
+        self._rig_manual = copy.deepcopy(manual_rig)
+        self.rig = manual_rig
+        if self.cfg.get("rig_auto", True):
+            cached = _load_sysinfo_cache()
+            if cached is not None:
+                try:
+                    self.rig = sysinfo.build_rig(self._rig_manual, cached)
+                except Exception:
+                    self.rig = manual_rig
         self._ssd_watch = False          # UI dang mo tab SSD
         self._ssd_alerted = {}           # id -> True khi da bao nong (bao lai sau khi nguoi xuong)
         self._ssd_on = None
@@ -357,6 +456,37 @@ class GlacisController:
         self.on_tray_refresh_cb = None
 
         self._boot_timers = []
+        self._start_rig_detect()
+
+    # ------------------------------------------------------------ rig auto --
+    def _start_rig_detect(self):
+        if not self.cfg.get("rig_auto", True):
+            return
+        threading.Thread(target=self._rig_detect_worker, daemon=True, name="RigDetect").start()
+
+    def _rig_detect_worker(self):
+        try:
+            info = sysinfo.detect()
+        except Exception as e:
+            self._log(f"Tự nhận cấu hình máy lỗi: {e}")
+            return
+        if not isinstance(info, dict):
+            return
+        try:
+            _save_sysinfo_cache(info)
+        except Exception:
+            pass
+        try:
+            rig = sysinfo.build_rig(self._rig_manual, info)
+            with self._lock:
+                if not self._quitting and self.cfg.get("rig_auto", True):
+                    self.rig = rig
+        except Exception as e:
+            self._log(f"Gộp cấu hình máy vào rig lỗi: {e}")
+        try:
+            self._log("Cấu hình máy: " + _rig_summary(info))
+        except Exception:
+            pass
 
     # ------------------------------------------------------------ logging --
     def _log(self, msg):
@@ -1105,6 +1235,10 @@ class GlacisController:
                 "ram": self._ram_tel(),
                 "turzx": self.turzx_runner.info(),
             }
+
+    def rig_info(self):
+        with self._lock:
+            return copy.deepcopy(self.rig)
 
     def get_bootstrap(self):
         # v2.3.4: hỏi schtasks NGOÀI khoá chung (trước đây giữ self._lock tới 15 s lúc mới bật máy
@@ -2790,6 +2924,9 @@ class GlacisJsApi:
     # Bootstrap & Polling
     def bootstrap(self):
         return self._c.get_bootstrap()
+
+    def rig_info(self):
+        return self._c.rig_info()
 
     def poll(self):
         return self._c.get_telemetry()
