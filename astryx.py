@@ -394,6 +394,31 @@ def run_app(start_hidden=False, debug=False):
 
     # Start System Tray
     try:
+        def tray_update_check():
+            # Bam "Kiem tra cap nhat" o khay: kiem tra ngay, bao ket qua bang thong bao khay.
+            st = ctrl.update_check(True)
+            def report():
+                import time
+                cur = st
+                for _ in range(60):
+                    if cur.get("state") != "checking":
+                        break
+                    time.sleep(0.5)
+                    cur = ctrl.update_info()
+                s_ = cur.get("state")
+                if s_ in ("available", "ready"):
+                    msg = f"Astryx {cur.get('latest')} đã có. Mở Cài đặt để cập nhật."
+                elif s_ == "none":
+                    msg = f"Đang dùng bản mới nhất ({cur.get('current')})."
+                elif s_ == "error":
+                    msg = cur.get("error") or "Kiểm tra cập nhật lỗi."
+                else:
+                    return
+                t = state.get("tray")
+                if t:
+                    t.notify_msg(msg)
+            threading.Thread(target=report, daemon=True, name="TrayUpdateCheck").start()
+
         tray = TRAY.Tray(
             root=None,
             app_name=API.APP_NAME,
@@ -401,6 +426,7 @@ def run_app(start_hidden=False, debug=False):
             on_quit=quit_app,
             temp_toggle=ctrl.vga_toggle_temp_led,
             temp_running=lambda: ctrl.gpu_temp_led.running,
+            on_update_check=tray_update_check,
         )
         state["tray"] = tray
         tray.set_theme(chrome.theme)

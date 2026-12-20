@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  Phiên bản <b>1.0.1</b> · <a href="CHANGELOG.md">Lịch sử thay đổi</a> · Windows 11
+  Phiên bản <b>1.1.0</b> · <a href="CHANGELOG.md">Lịch sử thay đổi</a> · Windows 11
 </p>
 
 ---
@@ -71,6 +71,7 @@ Astryx được tách ra từ [GLACIS](https://github.com/hieu101193-eng/GLACIS)
 - Trang chủ hiện cấu hình máy tự đọc (WMI/registry), nhiệt độ nước và áp suất.
 - Thu xuống khay là đóng hẳn WebView2 để giải phóng RAM. Bấm biểu tượng thì mở lại trong khoảng 1 giây.
 - Tự khởi động cùng Windows, chạy ẩn dưới khay.
+- **Cập nhật OTA**: Cài đặt → Cập nhật (hoặc menu khay) kiểm tra GitHub Releases, tải bộ cài, kiểm tra SHA-256, rồi cài im lặng và tự mở lại. Tự kiểm tra 12 giờ một lần; không tự cài khi chưa bấm.
 
 ## Phần cứng
 
@@ -100,6 +101,8 @@ Code điều khiển màn Edge View và LED của card AORUS RTX 5090 trong bả
 4. Chạy `installer\Astryx_Setup_<phiên bản>.exe`. Nếu máy thiếu WebView2 hoặc driver PawnIO, bộ cài tự tải đúng phần còn thiếu.
 
 App được cài vào `C:\Program Files\Astryx\`. Tác vụ khởi động cùng Windows tên là `Astryx`.
+
+Các bản sau cập nhật ngay trong app. Bộ cài tải về nằm ở `%LOCALAPPDATA%\Astryx\updates\`, kèm `install.log` của lần cài gần nhất.
 
 ### Chạy từ code
 

@@ -82,6 +82,9 @@
     previewTick: 0,
     lastMbLcdKey: "",
     activeDrag: false,
+    update: null,          // UpdateState tu update_info()
+    updateSupported: false,
+    updateNotesOpen: false,
   };
 
   const $ = (id) => document.getElementById(id);
@@ -450,6 +453,11 @@
       if (dm === 4 || dm === 3) {
         refreshMbLcdPreview(false);
       }
+    }
+
+    // OTA update status from telemetry (cap nhat thanh tien do khong goi them API moi giay)
+    if (tel.update && typeof tel.update === "object") {
+      otaHandleTelemetry(tel.update);
     }
   }
 
@@ -5122,6 +5130,358 @@
   }
 
   // =========================================================================
+  //  OTA UPDATE UI (Settings Popover + Gear Notification Dot)
+  // =========================================================================
+  function otaApi(name) {
+    try {
+      const a = api();
+      return a && typeof a[name] === "function" ? a[name].bind(a) : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function otaPct(progress) {
+    const p = Number(progress);
+    if (!isFinite(p) || p <= 0) return 0;
+    const pct = p > 1 ? Math.round(p) : Math.round(p * 100);
+    return Math.max(0, Math.min(100, pct));
+  }
+
+  function otaFormatCheckedAt(ts) {
+    const n = Number(ts);
+    if (!isFinite(n) || n <= 0) return "Chưa kiểm tra";
+    const d = new Date(n * 1000);
+    if (isNaN(d.getTime())) return "Chưa kiểm tra";
+    const now = new Date();
+    const sameDay =
+      d.getFullYear() === now.getFullYear() &&
+      d.getMonth() === now.getMonth() &&
+      d.getDate() === now.getDate();
+    const hh = String(d.getHours()).padStart(2, "0");
+    const mm = String(d.getMinutes()).padStart(2, "0");
+    if (sameDay) return `${hh}:${mm}`;
+    const dd = String(d.getDate()).padStart(2, "0");
+    const mo = String(d.getMonth() + 1).padStart(2, "0");
+    return `${hh}:${mm} ${dd}/${mo}/${d.getFullYear()}`;
+  }
+
+  function otaSyncDot(st) {
+    const dot = $("settings-update-dot");
+    if (!dot) return;
+    const show = state.updateSupported && (st === "available" || st === "ready");
+    dot.classList.toggle("hidden", !show);
+  }
+
+  function otaUpdateProgressUI(progress) {
+    const pct = otaPct(progress);
+    const fill = $("upd-prog-fill");
+    const lbl = $("upd-prog-pct");
+    if (fill) fill.style.width = `${pct}%`;
+    if (lbl) lbl.textContent = `${pct}%`;
+  }
+
+  function otaRender() {
+    const grp = $("set-update-group");
+    if (!grp) return;
+    if (!state.updateSupported || !state.update) {
+      grp.classList.add("hidden");
+      otaSyncDot("");
+      return;
+    }
+    grp.classList.remove("hidden");
+
+    const info = state.update;
+    const st = info.state || "idle";
+    const cur = info.current || (state.meta && state.meta.app && state.meta.app.version) || "--";
+    const latest = info.latest || "";
+
+    const verEl = $("upd-version");
+    if (verEl) verEl.textContent = `Phiên bản ${cur}`;
+
+    const stEl = $("upd-status");
+    if (stEl) {
+      let msg = "";
+      let cls = "upd-status";
+      if (st === "none") {
+        msg = "Đang dùng bản mới nhất";
+        cls += " is-ok";
+      } else if (st === "available") {
+        msg = latest ? `Có bản ${latest}` : "Có bản cập nhật mới";
+        cls += " is-available";
+      } else if (st === "downloading") {
+        msg = latest ? `Đang tải bản ${latest}…` : "Đang tải bản cập nhật…";
+        cls += " is-available";
+      } else if (st === "ready") {
+        msg = latest ? `Có bản ${latest} · sẵn sàng cài` : "Sẵn sàng cài đặt";
+        cls += " is-available";
+      } else if (st === "installing") {
+        msg = latest ? `Đang cài bản ${latest}…` : "Đang cài…";
+        cls += " is-available";
+      } else if (st === "checking") {
+        msg = "Đang kiểm tra…";
+      } else if (st === "error") {
+        msg = info.error || "Không kiểm tra được cập nhật.";
+        cls += " is-error";
+      }
+      stEl.className = cls + (msg ? "" : " hidden");
+      stEl.textContent = msg;
+    }
+
+    const mainBtn = $("btn-upd-main");
+    const dlWrap = $("upd-dl-wrap");
+    const cancelBtn = $("btn-upd-cancel");
+    if (st === "downloading") {
+      if (mainBtn) mainBtn.classList.add("hidden");
+      if (dlWrap) dlWrap.classList.remove("hidden");
+      if (cancelBtn) cancelBtn.classList.toggle("hidden", !otaApi("update_cancel"));
+      otaUpdateProgressUI(info.progress);
+    } else {
+      if (dlWrap) dlWrap.classList.add("hidden");
+      if (mainBtn) {
+        mainBtn.classList.remove("hidden");
+        let label = "Kiểm tra cập nhật";
+        let primary = false;
+        let disabled = false;
+        if (st === "available") {
+          label = latest ? `Tải bản ${latest}` : "Tải bản mới";
+          primary = true;
+          disabled = !otaApi("update_download");
+        } else if (st === "ready") {
+          label = "Cài và khởi động lại";
+          primary = true;
+          disabled = !otaApi("update_install");
+        } else if (st === "installing") {
+          label = "Đang cài…";
+          primary = true;
+          disabled = true;
+        } else if (st === "checking") {
+          label = "Đang kiểm tra…";
+          disabled = true;
+        } else {
+          label = "Kiểm tra cập nhật";
+          disabled = !otaApi("update_check");
+        }
+        mainBtn.className = (primary ? "btn-garnet" : "glass-pill") + " upd-main-btn";
+        mainBtn.textContent = label;
+        mainBtn.disabled = disabled;
+      }
+    }
+
+    const showExtra = st === "available" || st === "ready";
+    const extraEl = $("upd-extra");
+    const toggleBtn = $("btn-upd-notes-toggle");
+    const skipBtn = $("btn-upd-skip");
+    const notesEl = $("upd-notes");
+    if (!showExtra) state.updateNotesOpen = false;
+    if (extraEl) extraEl.classList.toggle("hidden", !showExtra);
+    if (toggleBtn) {
+      toggleBtn.textContent = state.updateNotesOpen ? "Ẩn thay đổi" : "Xem thay đổi";
+      toggleBtn.setAttribute("aria-expanded", state.updateNotesOpen ? "true" : "false");
+    }
+    if (skipBtn) {
+      skipBtn.classList.toggle("hidden", !(showExtra && latest && otaApi("update_skip")));
+    }
+    if (notesEl) {
+      notesEl.classList.toggle("hidden", !(showExtra && state.updateNotesOpen));
+      notesEl.textContent = (info.notes && String(info.notes).trim())
+        ? String(info.notes)
+        : "(Không có ghi chú phát hành)";
+    }
+
+    const autoRow = $("upd-auto-row");
+    const autoSw = $("sw-upd-auto");
+    const hasAuto = !!otaApi("update_set_auto");
+    if (autoRow) autoRow.classList.toggle("hidden", !hasAuto);
+    if (autoSw && hasAuto) setSwitch(autoSw, info.auto_check !== false);
+
+    const chkEl = $("upd-checked");
+    if (chkEl) chkEl.textContent = `Kiểm tra lần cuối: ${otaFormatCheckedAt(info.checked_at)}`;
+
+    otaSyncDot(st);
+  }
+
+  async function otaRefreshInfo() {
+    const fn = otaApi("update_info");
+    if (!fn) {
+      state.updateSupported = false;
+      state.update = null;
+      otaRender();
+      return null;
+    }
+    try {
+      const res = await fn();
+      if (res && typeof res === "object") {
+        state.updateSupported = true;
+        state.update = res;
+        otaRender();
+        return res;
+      }
+    } catch (_) {}
+    state.updateSupported = false;
+    state.update = null;
+    otaRender();
+    return null;
+  }
+
+  function otaHandleTelemetry(u) {
+    if (!otaApi("update_info")) {
+      otaSyncDot("");
+      return;
+    }
+    state.updateSupported = true;
+    const prevState = state.update ? state.update.state : null;
+    otaSyncDot(u.state);
+
+    const pop = $("settings-popover");
+    const popOpen = !!(pop && !pop.classList.contains("hidden"));
+
+    if (u.state === "downloading") {
+      if (state.update) {
+        state.update.state = "downloading";
+        state.update.progress = u.progress;
+        if (u.latest) state.update.latest = u.latest;
+      }
+      if (popOpen) {
+        if (prevState !== "downloading") otaRender();
+        else otaUpdateProgressUI(u.progress);
+      }
+      return;
+    }
+
+    if (prevState && u.state && u.state !== prevState) {
+      if (state.update) {
+        state.update.state = u.state;
+        if (u.latest) state.update.latest = u.latest;
+      }
+      if (popOpen) otaRefreshInfo();
+    }
+  }
+
+  function bindOtaEvents() {
+    const mainBtn = $("btn-upd-main");
+    if (mainBtn) {
+      mainBtn.addEventListener("click", async () => {
+        const st = (state.update && state.update.state) || "idle";
+        try {
+          if (st === "idle" || st === "none" || st === "error") {
+            const fn = otaApi("update_check");
+            if (!fn) return;
+            if (state.update) {
+              state.update.state = "checking";
+              otaRender();
+            }
+            const res = await fn(true);
+            if (res && typeof res === "object") {
+              state.update = res;
+              otaRender();
+            }
+          } else if (st === "available") {
+            const fn = otaApi("update_download");
+            if (!fn) return;
+            const res = await fn();
+            if (res && typeof res === "object") {
+              state.update = res;
+              otaRender();
+            }
+          } else if (st === "ready") {
+            const fn = otaApi("update_install");
+            if (!fn) return;
+            const latest = (state.update && state.update.latest) || "mới";
+            const ok = await askConfirm({
+              eyebrow: "CẬP NHẬT ASTRYX",
+              title: "Cài và khởi động lại",
+              message: `Astryx sẽ đóng (quạt về BIOS vài giây), cài bản ${latest} rồi tự mở lại. Tiếp tục?`,
+              okText: "Cài và khởi động lại",
+              cancelText: "Huỷ",
+            });
+            if (!ok) return;
+            if (state.update) {
+              state.update.state = "installing";
+              otaRender();
+            }
+            const res = await fn();
+            if (res && typeof res === "object") {
+              state.update = res;
+              otaRender();
+              if (res.error) toast(res.error, true);
+            }
+          }
+        } catch (e) {
+          toast((e && e.message) || "Không thực hiện được thao tác cập nhật.", true);
+          otaRefreshInfo();
+        }
+      });
+    }
+
+    const cancelBtn = $("btn-upd-cancel");
+    if (cancelBtn) {
+      cancelBtn.addEventListener("click", async () => {
+        const fn = otaApi("update_cancel");
+        if (!fn) return;
+        try {
+          const res = await fn();
+          if (res && typeof res === "object") {
+            state.update = res;
+            otaRender();
+          } else {
+            otaRefreshInfo();
+          }
+        } catch (e) {
+          toast((e && e.message) || "Không huỷ được tải cập nhật.", true);
+        }
+      });
+    }
+
+    const toggleBtn = $("btn-upd-notes-toggle");
+    if (toggleBtn) {
+      toggleBtn.addEventListener("click", () => {
+        state.updateNotesOpen = !state.updateNotesOpen;
+        otaRender();
+      });
+    }
+
+    const skipBtn = $("btn-upd-skip");
+    if (skipBtn) {
+      skipBtn.addEventListener("click", async () => {
+        const fn = otaApi("update_skip");
+        const latest = state.update && state.update.latest;
+        if (!fn || !latest) return;
+        try {
+          const res = await fn(latest);
+          toast(`Đã bỏ qua bản ${latest}.`);
+          if (res && typeof res === "object" && res.state) {
+            state.update = res;
+            otaRender();
+          } else {
+            await otaRefreshInfo();
+          }
+        } catch (e) {
+          toast((e && e.message) || "Không bỏ qua được bản cập nhật.", true);
+        }
+      });
+    }
+
+    const autoSw = $("sw-upd-auto");
+    if (autoSw) {
+      autoSw.addEventListener("click", async () => {
+        const fn = otaApi("update_set_auto");
+        if (!fn) return;
+        const next = autoSw.getAttribute("aria-checked") !== "true";
+        setSwitch(autoSw, next);
+        if (state.update) state.update.auto_check = next;
+        try {
+          await fn(next);
+        } catch (e) {
+          setSwitch(autoSw, !next);
+          if (state.update) state.update.auto_check = !next;
+          toast((e && e.message) || "Không lưu được cài đặt tự kiểm tra.", true);
+        }
+      });
+    }
+  }
+
+  // =========================================================================
   //  GLOBAL EVENT WIRING & BOOTSTRAP
   // =========================================================================
   function bindStaticEvents() {
@@ -5161,10 +5521,13 @@
     const gear = $("btn-settings");
     gear.addEventListener("click", (e) => {
       e.stopPropagation();
-      const open = pop.classList.toggle("hidden");
-      gear.classList.toggle("active", !open);
+      const hidden = pop.classList.toggle("hidden");
+      gear.classList.toggle("active", !hidden);
+      if (!hidden) otaRefreshInfo();
     });
     document.addEventListener("click", (e) => {
+      const cm = $("confirm-modal");
+      if (cm && !cm.classList.contains("hidden")) return;
       if (!pop.classList.contains("hidden") && !pop.contains(e.target) && !gear.contains(e.target)) {
         pop.classList.add("hidden");
         gear.classList.remove("active");
@@ -5405,6 +5768,8 @@
 
     // TURZX 5.2" screen & builder controls
     bindTurzxEvents();
+    // OTA Update controls
+    bindOtaEvents();
   }
 
   function startPolling() {
@@ -5493,6 +5858,7 @@
 
       state.ready = true;
       applyTelemetry(data.telemetry);
+      otaRefreshInfo();
       navigate("home");
       startPolling();
     } catch (e) {

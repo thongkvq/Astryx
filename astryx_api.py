@@ -24,6 +24,7 @@ from PIL import Image, ImageChops, ImageDraw, ImageOps
 import aorus_gpu as G
 import aqua_leakshield
 import aura_mb
+import ota
 import ene_dram
 import fan_mb
 import gpu_tabs as GT
@@ -434,6 +435,7 @@ class AstryxController:
         _ensure_ssd_cfg(self.cfg)
         water_cfg.fill_cfg(self.cfg)
         TS.fill_cfg(self.cfg)
+        ota.fill_cfg(self.cfg)
         # Bản "đã áp dụng": phần cứng + file cấu hình chỉ theo bản này.
         # self.cfg là bản nháp UI đang chỉnh — chỉ đẩy sang khi bấm Áp dụng.
         self.applied = copy.deepcopy(self.cfg)
@@ -557,6 +559,17 @@ class AstryxController:
         self.on_hide_cb = None
         self.on_quit_cb = None
         self.on_tray_refresh_cb = None
+
+        # Cap nhat OTA qua GitHub Releases
+        self._ota_stop = threading.Event()
+        self.updater = ota.Updater(
+            VERSION,
+            self.cfg,
+            save_cfg=self._save_cfg,
+            log=self._log,
+            notify=self._ota_notify,
+            quit_cb=lambda: (self.on_quit_cb() if self.on_quit_cb else None),
+        )
 
         self._boot_timers = []
         self._start_rig_detect()
@@ -1060,8 +1073,63 @@ class AstryxController:
     # ------------------------------------------------------------ startup --
     def start(self, start_hidden=False):
         self._hidden = bool(start_hidden)
+        self._start_ota_auto()
         threading.Thread(target=self._startup_sequence, args=(bool(start_hidden),),
                          daemon=True, name="AstryxStartup").start()
+
+    # ------------------------------------------------------------ update (OTA) --
+    def _ota_notify(self, text):
+        cb = self.on_notify_cb
+        if cb:
+            try:
+                cb(text)
+            except Exception as e:
+                self._log(f"Thông báo khay cập nhật lỗi: {e}")
+
+    def _start_ota_auto(self):
+        """Don thu muc updates + hen gio tu kiem tra (90 s sau khoi dong, roi moi 12 gio)."""
+        try:
+            removed = ota.cleanup(ota.updates_dir(), VERSION)
+            if removed:
+                self._log("Cập nhật: đã dọn " + ", ".join(os.path.basename(p) for p in removed) + ".")
+        except Exception as e:
+            self._log(f"Cập nhật: dọn thư mục tải lỗi: {e}")
+        self._ota_stop.clear()
+
+        def loop():
+            if self._ota_stop.wait(ota.AUTO_CHECK_DELAY):
+                return
+            while not self._ota_stop.is_set():
+                try:
+                    if ota.fill_cfg(self.cfg).get("auto_check", True):
+                        self.updater.check(force=False)
+                except Exception as e:
+                    self._log(f"Tự kiểm tra cập nhật lỗi: {e}")
+                if self._ota_stop.wait(ota.CHECK_INTERVAL):
+                    return
+
+        threading.Thread(target=loop, daemon=True, name="OtaAuto").start()
+
+    def update_info(self):
+        return self.updater.info()
+
+    def update_check(self, force=False):
+        return self.updater.check(force=bool(force))
+
+    def update_download(self):
+        return self.updater.download()
+
+    def update_cancel(self):
+        return self.updater.cancel()
+
+    def update_install(self):
+        return self.updater.install()
+
+    def update_set_auto(self, on):
+        return self.updater.set_auto(on)
+
+    def update_skip(self, version):
+        return self.updater.skip(version)
 
     def _diag_sensors(self):
         """Ghi vao nhat ky tinh trang cac thu cam bien can (de do loi khi may thay doi phan mem)."""
@@ -1312,6 +1380,11 @@ class AstryxController:
 
     def shutdown(self):
         self._quitting = True
+        try:
+            self._ota_stop.set()
+            self.updater.stop()
+        except Exception:
+            pass
         for t in self._boot_timers:
             try:
                 t.cancel()
@@ -1453,6 +1526,7 @@ class AstryxController:
                 "ram": self._ram_tel(),
                 "turzx": self.turzx_runner.info(),
                 "water": self._water_tel(),
+                "update": self.updater.telemetry(),
             }
 
     def rig_info(self):
@@ -3244,6 +3318,28 @@ class AstryxJsApi:
 
     def rescan_all(self):
         return self._c.rescan_all()
+
+    # Update (OTA)
+    def update_info(self):
+        return self._c.update_info()
+
+    def update_check(self, force=False):
+        return self._c.update_check(force)
+
+    def update_download(self):
+        return self._c.update_download()
+
+    def update_cancel(self):
+        return self._c.update_cancel()
+
+    def update_install(self):
+        return self._c.update_install()
+
+    def update_set_auto(self, on):
+        return self._c.update_set_auto(on)
+
+    def update_skip(self, version):
+        return self._c.update_skip(version)
 
     def get_logs(self):
         return {"ok": True, "logs": self._c.get_logs()}

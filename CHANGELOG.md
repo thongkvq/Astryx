@@ -1,3 +1,10 @@
+# Astryx v1.1.0 (20/12/2026)
+
+- **Cập nhật OTA trong app** (Cài đặt → Cập nhật, hoặc menu khay "Kiểm tra cập nhật"): đọc bản mới nhất trên GitHub Releases của repo, tải bộ cài, kiểm tra SHA-256 do GitHub tính, rồi cài im lặng và tự mở lại dưới khay. Không tự tải hay tự cài khi chưa bấm.
+- Tự kiểm tra 90 giây sau khi mở app, rồi 12 giờ một lần (tắt được). Có bản mới thì báo ở khay một lần cho mỗi bản; có "Bỏ qua bản này".
+- An toàn: chỉ tải qua https từ host GitHub, kiểm cả sau redirect; thiếu SHA-256 hoặc sai kích thước / hash thì không cài; không bao giờ hạ cấp.
+- Bộ cài hiểu `/RESTARTAPP=1` (tự mở lại app sau khi cài) và giữ lựa chọn "Khởi động cùng Windows" của lần cài trước.
+
 # Astryx v1.0.1 (20/12/2026)
 
 - **Bỏ đường dẫn máy riêng khỏi code** (repo đã public): màn TURZX tìm file quota của quota-tray qua biến môi trường `ASTRYX_QUOTA_ROOT` (một hoặc nhiều thư mục gốc cách nhau bằng `;`, thử lần lượt), hoặc `cfg["turzx"]["quota_state"]`. Không đặt thì không hiện quota.

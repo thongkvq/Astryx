@@ -141,6 +141,8 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopico
 
 [Run]
 Filename: "{app}\{#AppExe}"; Description: "Mở Astryx ngay"; Flags: postinstall nowait skipifsilent shellexec
+; cap nhat OTA tu trong app: /VERYSILENT /RESTARTAPP=1 -> cai xong tu mo lai duoi khay
+Filename: "{app}\{#AppExe}"; Parameters: "--tray"; Flags: nowait; Check: RestartApp
 
 [UninstallRun]
 Filename: "{app}\{#AppExe}"; Parameters: "--quit"; Flags: runhidden waituntilterminated; RunOnceId: "AstryxQuit"
@@ -773,6 +775,12 @@ begin
 end;
 
 { ---------------------------------------------------------------- su kien Inno }
+{ /RESTARTAPP=1 do Astryx truyen khi tu cap nhat (OTA) }
+function RestartApp: Boolean;
+begin
+  Result := ExpandConstant('{param:RESTARTAPP|0}') = '1';
+end;
+
 function InitializeSetup: Boolean;
 begin
   Result := True;

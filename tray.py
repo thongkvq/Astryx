@@ -247,7 +247,8 @@ def make_icon_image(size=64, theme="dark"):
 class Tray:
     """Icon khay he thong. Ho tro ca Tkinter (root != None) va WebView2 (root = None)."""
 
-    def __init__(self, root, app_name, on_show, on_quit, temp_toggle=None, temp_running=None):
+    def __init__(self, root, app_name, on_show, on_quit, temp_toggle=None, temp_running=None,
+                 on_update_check=None):
         import pystray
         self.root = root
         self.app_name = app_name
@@ -267,6 +268,8 @@ class Tray:
                 threading.Timer(1.0, self.refresh).start()
             items.append(pystray.MenuItem("LED VGA theo nhiệt độ", _tt,
                                           checked=lambda _: bool(temp_running and temp_running())))
+        if on_update_check:
+            items.append(pystray.MenuItem("Kiểm tra cập nhật", call(on_update_check)))
         items += [pystray.Menu.SEPARATOR, pystray.MenuItem("Thoát", call(on_quit))]
         self.icon = pystray.Icon("Astryx", make_icon_image(), app_name, pystray.Menu(*items))
         self._notified = False
