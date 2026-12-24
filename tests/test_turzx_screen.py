@@ -513,6 +513,47 @@ class TestConfig(unittest.TestCase):
         self.assertTrue(old["stale"])
         quota.clear_cache()
 
+    def test_quota_stale_marks_screen(self):
+        """Quota-tray ngừng ghi: số cũ phải mờ + nhãn "cũ", và màn phải vẽ lại dù số không đổi."""
+
+        class FakeCtrl:
+            cfg = {"turzx": {"quota_state": FIXTURE}}
+
+        def block(stale):
+            return {"stale": stale, "pools": [{"id": "claude", "name": "Claude", "buckets": [{"label": "5h", "left": 80.0}]}]}
+
+        with mock.patch.object(TS.quota, "load", return_value=block(True)):
+            old, reg = TS.DataFeed(FakeCtrl()).build(now=100.0)
+        with mock.patch.object(TS.quota, "load", return_value=block(False)):
+            fresh, _ = TS.DataFeed(FakeCtrl()).build(now=100.0)
+        self.assertTrue(old["quota_stale"])
+        self.assertFalse(fresh["quota_stale"])
+        self.assertNotIn("quota_stale", reg)  # cờ nội bộ, không hiện trong danh sách nguồn
+        self.assertEqual(old["quota_claude_5h"], fresh["quota_claude_5h"])
+
+        green = (0x3F, 0xB9, 0x50)
+        for wtype, props in (("bar", {}), ("value", {"size": 60}), ("gauge", {})):
+            props = {"source": "quota_claude_5h", "label": "5h", "color": "#3fb950", "warn": 50, "hot": 20, "invert_threshold": True, **props}
+            lay = {"orient": "landscape", "background": {"type": "color", "value": "#000000"},
+                   "widgets": [{"id": "q", "type": wtype, "x": 0, "y": 0, "w": 300, "h": 200, "z": 0, "props": props}]}
+            lay = TS.normalize_layout("t", lay)
+            self.assertNotEqual(TS.render_key(lay, old, None, 1.0), TS.render_key(lay, fresh, None, 1.0), wtype)
+            seen = []
+            real = TS._widget_label
+            with mock.patch.object(TS, "_widget_label", side_effect=lambda *a: seen.append(real(*a)) or seen[-1]):
+                im_old = TS.render(lay, old, None, (300, 200), t=1.0)
+                im_new = TS.render(lay, fresh, None, (300, 200), t=1.0)
+            self.assertEqual(seen.count("5h · cũ"), 1, wtype)  # chỉ khung số cũ có nhãn
+            self.assertIn(green, {c for _, c in im_new.getcolors(1 << 20)}, wtype)
+            self.assertNotIn(green, {c for _, c in im_old.getcolors(1 << 20)}, wtype)
+
+        # nguồn khác không bị ảnh hưởng khi quota cũ
+        cpu = TS.normalize_layout("t", {"orient": "landscape", "background": {"type": "color", "value": "#000000"},
+            "widgets": [{"id": "c", "type": "bar", "x": 0, "y": 0, "w": 300, "h": 80, "z": 0, "props": {"source": "cpu_load"}}]})
+        a, b = {"cpu_load": 40.0, "quota_stale": True}, {"cpu_load": 40.0, "quota_stale": False}
+        self.assertEqual(TS.render_key(cpu, a, None, 1.0), TS.render_key(cpu, b, None, 1.0))
+        self.assertEqual(TS.render(cpu, a, None, (300, 80), t=1.0).tobytes(), TS.render(cpu, b, None, (300, 80), t=1.0).tobytes())
+
     def test_quota_datafeed_sources(self):
         class Hub:
             def __init__(self, data):

@@ -2394,6 +2394,7 @@ class DataFeed:
         except Exception:
             block = None
         if isinstance(block, dict):
+            data["quota_stale"] = bool(block.get("stale"))  # co noi bo, khong dang ky lam nguon
             for pool in block.get("pools") or []:
                 if not isinstance(pool, dict):
                     continue
@@ -4047,6 +4048,19 @@ def _composite_clipped(canvas: Image.Image, layer: Image.Image, x: int, y: int) 
     canvas.alpha_composite(layer, (dx, dy))
 
 
+def _is_stale_quota(wd: dict[str, Any], data: dict[str, Any]) -> bool:
+    """Widget dang hien quota ma quota-tray da ngung ghi qua lau (xem quota.STALE_AFTER)."""
+    return bool(data.get("quota_stale")) and str((wd.get("props") or {}).get("source") or "").startswith("quota_")
+
+
+def _mark_stale(wd: dict[str, Any], labels: dict[str, str] | None) -> dict[str, Any]:
+    """Ban sao widget voi so mau xam (bo nguong canh bao) va nhan vang kem chu "cũ"."""
+    props = dict(wd.get("props") or {})
+    label = _widget_label(props, str(props.get("source") or ""), labels)
+    props.update(label=f"{label} · cũ", label_color="#ffb826", color="#6b7486", warn=0, hot=0)
+    return {**wd, "props": props}
+
+
 def _draw_widget(
     canvas: Image.Image,
     wd: dict[str, Any],
@@ -4056,6 +4070,8 @@ def _draw_widget(
     overlay: bool,
     labels: dict[str, str] | None = None,
 ) -> None:
+    if _is_stale_quota(wd, data):
+        wd = _mark_stale(wd, labels)
     wtype = str(wd.get("type") or "")
     x, y = int(wd.get("x", 0)), int(wd.get("y", 0))
     W, H = max(1, int(wd.get("w", 1))), max(1, int(wd.get("h", 1)))
@@ -4291,7 +4307,9 @@ def render_key(layout: dict[str, Any], data: dict[str, Any], history: Any, t: fl
     for src in graph_sources(layout):
         vals_hist = _history_values(history, src)
         graphs.append((src, tuple(_round_val(v) for v in vals_hist[-span:])))
-    return (layout.get("name"), layout.get("orient"), vals, tuple(graphs), _media_frame_key(layout, t))
+    # so quota dung yen khi quota-tray tat, nen co "cu" phai nam trong khoa thi man moi ve lai
+    stale = any(_is_stale_quota(wd, data) for wd in layout.get("widgets") or [])
+    return (layout.get("name"), layout.get("orient"), vals, tuple(graphs), _media_frame_key(layout, t), stale)
 
 
 # ---------------------------------------------------------------- video/ffmpeg ----

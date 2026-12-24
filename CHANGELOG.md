@@ -1,3 +1,9 @@
+# Astryx v1.2.1 (24/12/2026)
+
+- **Đơn vị trên màn 5" của main**: trong app ghi đúng `49°C`, `53 W`, `1200 RPM`. Màn thật hiện `49℃` bằng ký tự ℃ có sẵn trong font của màn (trước đây chỉ hiện `49C`).
+- **LEAKSHIELD gom về tab Aqua Computer**: bỏ khỏi tab quạt. Cảnh báo áp suất chỉnh trong tab Aqua Computer và lưu ngay, không cần bấm Áp dụng bên tab quạt.
+- **Màn TURZX**: quota AI cũ hơn 15 phút được làm mờ và ghi "· cũ".
+
 # Astryx v1.2.0 (24/12/2026)
 
 - **Tab Aqua Computer mới** cho bơm **D5 NEXT** và **LEAKSHIELD** qua USB: nhiệt nước, RPM, mức bơm, công suất, điện áp, áp suất vòng nước. Mở từ thẻ trên trang chủ.

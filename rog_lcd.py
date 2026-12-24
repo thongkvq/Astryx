@@ -15,6 +15,7 @@ import ctypes
 import io
 import json
 import os
+import re
 import struct
 import sys
 import threading
@@ -209,6 +210,16 @@ def ascii_fold(text):
     return "".join(c for c in unicodedata.normalize("NFD", t) if not unicodedata.combining(c))
 
 
+def panel_value(text, limit=43):
+    """Byte UTF-8 cua chu so gui len man that. Do tren man 24/12/2026: font firmware co san
+    ky tu gop U+2103 (do C), con dau do rieng (U+00B0, U+00BA, U+02DA) thi khong ve duoc.
+    '49°C' -> '49\u2103'; ky tu khac van chi ASCII; cat theo limit byte, khong cat giua ky tu."""
+    t = re.sub(r"\s*°\s*C\b", "\u2103", text or "")
+    t = ascii_fold(re.sub(r"\s*°\s*", " ", t)).strip()
+    t = "".join(c for c in t if c.isascii() or c == "\u2103")
+    return t.encode("utf-8")[:limit].decode("utf-8", "ignore").encode("utf-8")
+
+
 def _pkt(*body):
     p = bytearray(PACKET_LEN)
     p[0] = REPORT_ID
@@ -371,7 +382,7 @@ class LcdDevice:
     def update_telemetry(self, slot, label, value):
         p = _pkt(0x53, slot)
         lb = ascii_fold(label).encode("ascii", "ignore")[:17]     # font firmware khong co dau
-        vb = ascii_fold(value).encode("ascii", "ignore")[:43]
+        vb = panel_value(value)
         p[3:3 + len(lb)] = lb
         p[21:21 + len(vb)] = vb
         with self.lock:
@@ -799,7 +810,7 @@ def guess_unit(key):
     """Doan don vi tu ten cam bien khi nguon khong tra ve don vi."""
     k = (key or "").lower()
     if key in (VIRTUAL_CPU, VIRTUAL_RAM, VIRTUAL_WATER) or any(t in k for t in ("temp", "tctl", "tdie", "nhiet", "hot spot", "hotspot")):
-        return "C"
+        return "\u00b0C"
     if any(t in k for t in ("power", "ppt", "watt", "cong suat")):
         return "W"
     if any(t in k for t in ("load", "usage", "utiliz")):
@@ -814,11 +825,18 @@ def guess_unit(key):
 
 
 def norm_unit(unit, key=""):
-    u = (unit or "").strip()
-    if "C" in u and ("\u00b0" in u or "\u00c2" in u or u.upper() == "C" or "deg" in u.lower()):
-        u = "C"                                  # °C / Â°C -> C (man khong co ky tu do)
-    u = u.encode("ascii", "ignore").decode().strip()
+    """Don vi chuan de hien trong app. Doi sang bang ky tu cua man main o update_telemetry."""
+    u = (unit or "").replace("\u00c2", "").strip()     # 'Â°C' (HWiNFO doc sai bang ma) -> '°C'
+    if u.upper() in ("C", "\u00b0C", "\u2103") or (u.upper().endswith("C") and "deg" in u.lower()):
+        u = "\u00b0C"
     return u or guess_unit(key)
+
+
+def join_unit(num, unit):
+    """'49°C', '3%' viet lien; '53 W', '1200 RPM' cach mot khoang."""
+    if not unit:
+        return num
+    return f"{num}{unit}" if unit[0] in "\u00b0%" else f"{num} {unit}"
 
 
 def format_value(val, unit, fmt, key=""):
@@ -826,8 +844,7 @@ def format_value(val, unit, fmt, key=""):
         s = (fmt or "{:.0f}").format(val)
     except Exception:
         s = f"{val:.0f}"
-    unit = norm_unit(unit, key)
-    return f"{s}{unit}" if unit else s
+    return join_unit(s, norm_unit(unit, key))
 
 
 class LiveRunner:

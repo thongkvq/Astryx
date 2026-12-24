@@ -3133,7 +3133,7 @@ html[data-theme="light"] .thumb-item.active .thumb-frame {
   padding: 5px 11px;
 }
 
-/* ---- Nước làm mát (T_Sensor + LEAKSHIELD trong tab FAN) ---- */
+/* ---- Nước làm mát (T_Sensor trong tab FAN) ---- */
 .water-head {
   align-items: center;
   margin-bottom: 12px;
@@ -3210,8 +3210,7 @@ html[data-theme="light"] .thumb-item.active .thumb-frame {
 }
 .water-temp-box,
 .water-chart-box,
-.water-cfg-box,
-.water-ls-box {
+.water-cfg-box {
   border: 1px solid var(--hairline);
   border-radius: var(--radius-card);
   padding: 12px 14px;
@@ -3279,7 +3278,7 @@ html[data-theme="light"] .thumb-item.active .thumb-frame {
 
 .water-bottom-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
   margin-top: 12px;
 }
@@ -3316,85 +3315,6 @@ html[data-theme="light"] .thumb-item.active .thumb-frame {
 .water-num-inp:disabled {
   opacity: 0.42;
   cursor: not-allowed;
-}
-
-.water-ls-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-.water-ls-conn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 11.5px;
-  color: var(--text-secondary);
-  white-space: nowrap;
-}
-.water-ls-main {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 10px;
-  margin-top: 10px;
-}
-.water-ls-lbl {
-  font-size: 12px;
-  color: var(--text-secondary);
-}
-.water-ls-pressure {
-  font-family: var(--font-display);
-  font-size: 28px;
-  font-weight: var(--display-weight);
-  line-height: 1.1;
-  font-variant-numeric: tabular-nums;
-  color: var(--text-primary);
-}
-.water-ls-pressure small {
-  font-size: 12px;
-  color: var(--text-muted);
-  margin-left: 2px;
-}
-.water-ls-extras {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 7px;
-  margin-top: 10px;
-  padding-top: 10px;
-  border-top: 1px solid var(--hairline);
-}
-.water-ls-extras:empty {
-  display: none;
-}
-.water-ls-cell {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 6px 8px;
-  border-radius: 10px;
-  background: var(--surface-subtle);
-  border: 1px solid var(--hairline);
-  min-width: 0;
-}
-.water-ls-cell .l {
-  font-size: 10px;
-  color: var(--text-muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.water-ls-cell .v {
-  font-size: 13px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  color: var(--text-primary);
-}
-.water-ls-cell .v small {
-  font-size: 10.5px;
-  font-weight: 500;
-  color: var(--text-muted);
-  margin-left: 2px;
 }
 
 @media (max-width: 1200px) {
@@ -3483,7 +3403,6 @@ html.skin-switching .gpu-tel-card,
 html.skin-switching .water-temp-box,
 html.skin-switching .water-chart-box,
 html.skin-switching .water-cfg-box,
-html.skin-switching .water-ls-box,
 html.skin-switching .hairline,
 html.skin-switching .skin-opt {
   transition: background-color 200ms ease, border-color 200ms ease, color 200ms ease, border-radius 200ms ease, box-shadow 200ms ease !important;
@@ -5151,6 +5070,21 @@ html[data-skin] .ha-val.ha-alarm {
   font-size: 14px;
   font-weight: 500;
   color: var(--text-secondary);
+}
+.aqua-pressure-val.is-alarm {
+  color: var(--water-hot, var(--danger));
+}
+.aqua-leak-alarm-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--hairline);
+}
+.aqua-leak-alarm-row .field-label {
+  white-space: nowrap;
 }
 
 .aqua-kv-grid {

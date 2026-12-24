@@ -495,7 +495,7 @@
 
           <!-- SUB-VIEW: MB FAN -->
           <div class="subpanel hidden" id="mb-sub-fan">
-            <!-- Nước làm mát (T_Sensor + LEAKSHIELD, ẩn khi backend chưa hỗ trợ) -->
+            <!-- Nước làm mát (T_Sensor, ẩn khi backend chưa hỗ trợ) -->
             <div class="glass-panel panel-card hidden" id="mb-water-card"></div>
 
             <div class="glass-panel panel-card">
@@ -956,6 +956,14 @@
                   </div>
                   <div class="aqua-atmo-note hidden" id="aq-leak-atmo-note">
                     Áp suất đang ngang khí quyển &ndash; kiểm tra chế độ chống rò trong aquasuite
+                  </div>
+                  <div class="aqua-leak-alarm-row hidden" id="aqua-leak-alarm-row">
+                    <label class="field-label" for="inp-aqua-alarm-pressure">Cảnh báo áp suất</label>
+                    <div class="water-num-group">
+                      <button class="watch-switch" id="sw-aqua-alarm-pressure" type="button" role="switch" aria-checked="false" title="Bật / tắt cảnh báo áp suất"><span class="knob"></span></button>
+                      <input class="glass-input water-num-inp" id="inp-aqua-alarm-pressure" type="number" min="-600" max="600" step="1" value="-50" disabled />
+                      <span class="muted-label">mbar</span>
+                    </div>
                   </div>
                   <div class="aqua-readonly-note">
                     Áp suất và chế độ chống rò chỉ xem được; chỉnh trong aquasuite.

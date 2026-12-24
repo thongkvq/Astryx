@@ -1995,22 +1995,11 @@
     }
   }
 
-  // ------------------------- MB FAN: Nước làm mát (T_Sensor + LEAKSHIELD) -------------------------
+  // ------------------------- MB FAN: Nuoc lam mat (T_Sensor) -------------------------
   const WATER_DEFAULT_CURVE_FALLBACK = {
     points: [[28, 30], [31, 40], [34, 55], [37, 75], [40, 100]],
     hyst: 1.0,
   };
-  const LEAKSHIELD_EXTRA_FIELDS = [
-    { key: "pressure_min", label: "Áp suất thấp nhất", unit: "mbar", dec: 1 },
-    { key: "pressure_target", label: "Áp suất mục tiêu", unit: "mbar", dec: 1 },
-    { key: "pressure_max", label: "Áp suất cao nhất", unit: "mbar", dec: 1 },
-    { key: "temp1", label: "Nhiệt độ 1", unit: "°C", dec: 1 },
-    { key: "temp2", label: "Nhiệt độ 2", unit: "°C", dec: 1 },
-    { key: "pump_rpm", label: "Tốc độ bơm", unit: "RPM", dec: 0 },
-    { key: "flow_lh", label: "Lưu lượng", unit: "L/h", dec: 1 },
-    { key: "reservoir_ml", label: "Dung tích bình", unit: "ml", dec: 0 },
-    { key: "filled_ml", label: "Mức nước", unit: "ml", dec: 0 },
-  ];
 
   const water = {
     info: null,
@@ -2079,14 +2068,14 @@
     return { kind, title, msg };
   }
 
-  async function saveWater(patch) {
+  async function saveWater(patch, applyNow = false) {
     if (!waterHasCfg()) return;
     Object.assign(state.cfg.water, patch);
-    dockSetDirty("mb-sub-fan", true);
+    if (!applyNow) dockSetDirty("mb-sub-fan", true);
     if (api() && typeof api().water_save === "function") {
       const seq = ++water.saveSeq;
       try {
-        const res = await api().water_save(patch);
+        const res = await api().water_save(patch, applyNow);
         if (seq === water.saveSeq && res && res.ok && res.water && typeof res.water === "object") {
           Object.assign(state.cfg.water, res.water);
         }
@@ -2174,7 +2163,7 @@
     card.innerHTML = `
       <div class="panel-head-row water-head">
         <div>
-          <div class="micro-label">LIQUID COOLING &nbsp;&middot;&nbsp; T_SENSOR &amp; LEAKSHIELD</div>
+          <div class="micro-label">LIQUID COOLING &nbsp;&middot;&nbsp; T_SENSOR</div>
           <div class="panel-title-row">
             <h3>Nước làm mát</h3>
             <span class="water-status-pill" id="water-status-pill">
@@ -2231,30 +2220,7 @@
                 <span class="muted-label">°C</span>
               </div>
             </div>
-            <div class="water-cfg-row">
-              <label class="field-label" for="inp-water-alarm-pressure">Cảnh báo áp suất</label>
-              <div class="water-num-group">
-                <button class="watch-switch" id="sw-water-alarm-pressure" type="button" role="switch" aria-checked="false" title="Bật / tắt cảnh báo áp suất"><span class="knob"></span></button>
-                <input class="glass-input water-num-inp" id="inp-water-alarm-pressure" type="number" min="-600" max="600" step="1" value="-50" disabled />
-                <span class="muted-label">mbar</span>
-              </div>
-            </div>
           </div>
-        </div>
-
-        <div class="water-ls-box" id="water-ls-box">
-          <div class="water-ls-head">
-            <span class="micro-label">LEAKSHIELD</span>
-            <span class="water-ls-conn" id="water-ls-conn">
-              <span class="dot dot-muted" id="water-ls-dot"></span>
-              <span id="water-ls-conn-txt">Chưa kết nối</span>
-            </span>
-          </div>
-          <div class="water-ls-main">
-            <span class="water-ls-lbl">Áp suất vòng nước</span>
-            <span class="water-ls-pressure" id="water-ls-pressure">-- <small>mbar</small></span>
-          </div>
-          <div class="water-ls-extras" id="water-ls-extras"></div>
         </div>
       </div>
     `;
@@ -2275,36 +2241,6 @@
       tempInp.value = String(val);
       saveWater({ alarm_temp: val });
       renderWaterPanel();
-    });
-
-    const pSw = card.querySelector("#sw-water-alarm-pressure");
-    const pInp = card.querySelector("#inp-water-alarm-pressure");
-    pSw.addEventListener("click", () => {
-      if (!waterHasCfg()) return;
-      const curOn = state.cfg.water.alarm_pressure_mbar != null;
-      if (curOn) {
-        saveWater({ alarm_pressure_mbar: null });
-      } else {
-        const raw = parseFloat(pInp.value);
-        const val = Number.isFinite(raw) ? Math.max(-600, Math.min(600, raw)) : water.lastPressureThr;
-        water.lastPressureThr = val;
-        saveWater({ alarm_pressure_mbar: val });
-      }
-      renderWaterPanel();
-    });
-    pInp.addEventListener("change", () => {
-      if (!waterHasCfg()) return;
-      const raw = parseFloat(pInp.value);
-      if (!Number.isFinite(raw)) {
-        pInp.value = String(state.cfg.water.alarm_pressure_mbar ?? water.lastPressureThr);
-        return;
-      }
-      const val = Math.max(-600, Math.min(600, Math.round(raw * 10) / 10));
-      pInp.value = String(val);
-      water.lastPressureThr = val;
-      if (state.cfg.water.alarm_pressure_mbar != null) {
-        saveWater({ alarm_pressure_mbar: val });
-      }
     });
 
     const chartBox = card.querySelector("#water-chart-svg");
@@ -2425,12 +2361,13 @@
       }
     }
 
-    // Alarm banner
+    // Bang canh bao chi hien canh bao nhiet nuoc
     const alarmObj = formatWaterAlarm(info && info.alarm);
+    const showAlarm = !!(alarmObj && alarmObj.kind !== "pressure");
     const alarmEl = $("water-alarm-banner");
     if (alarmEl) {
-      alarmEl.classList.toggle("hidden", !alarmObj);
-      if (alarmObj) {
+      alarmEl.classList.toggle("hidden", !showAlarm);
+      if (showAlarm) {
         $("water-alarm-title").textContent = alarmObj.title;
         $("water-alarm-msg").textContent = alarmObj.msg;
       }
@@ -2516,53 +2453,6 @@
     const tempInp = $("inp-water-alarm-temp");
     if (tempInp && document.activeElement !== tempInp) {
       tempInp.value = wc.alarm_temp != null ? String(wc.alarm_temp) : "40";
-    }
-
-    // Config: alarm pressure
-    const pOn = wc.alarm_pressure_mbar != null;
-    if (pOn && Number.isFinite(Number(wc.alarm_pressure_mbar))) {
-      water.lastPressureThr = Number(wc.alarm_pressure_mbar);
-    }
-    const pSw = $("sw-water-alarm-pressure");
-    const pInp = $("inp-water-alarm-pressure");
-    setSwitch(pSw, pOn);
-    if (pInp) {
-      pInp.disabled = !pOn;
-      if (document.activeElement !== pInp) {
-        pInp.value = String(pOn ? wc.alarm_pressure_mbar : water.lastPressureThr);
-      }
-    }
-
-    // LEAKSHIELD sub-card
-    const ls = (info && info.leakshield && typeof info.leakshield === "object") ? info.leakshield : null;
-    const lsConnected = !!(ls && ls.connected);
-    const lsDot = $("water-ls-dot");
-    const lsTxt = $("water-ls-conn-txt");
-    if (lsDot) lsDot.className = "dot " + (lsConnected ? "dot-emerald" : "dot-muted");
-    if (lsTxt) lsTxt.textContent = lsConnected ? "Đã kết nối" : "Chưa kết nối";
-
-    const lsPress = $("water-ls-pressure");
-    if (lsPress) {
-      const pm = ls && ls.pressure_mbar != null && Number.isFinite(Number(ls.pressure_mbar))
-        ? Number(ls.pressure_mbar).toFixed(1)
-        : "--";
-      lsPress.innerHTML = `${pm} <small>mbar</small>`;
-    }
-
-    const extrasEl = $("water-ls-extras");
-    if (extrasEl) {
-      if (!ls) {
-        extrasEl.innerHTML = "";
-      } else {
-        const cells = [];
-        LEAKSHIELD_EXTRA_FIELDS.forEach((f) => {
-          const v = ls[f.key];
-          if (v === null || v === undefined || v === "") return;
-          const formatted = Number.isFinite(Number(v)) ? Number(v).toFixed(f.dec) : String(v);
-          cells.push(`<div class="water-ls-cell"><span class="l">${esc(f.label)}</span><span class="v">${esc(formatted)}<small>${esc(f.unit)}</small></span></div>`);
-        });
-        extrasEl.innerHTML = cells.join("");
-      }
     }
   }
 
@@ -6110,6 +6000,34 @@
     }
 
     setT("aq-leak-press", (leakConn && leak && aquaFin(leak.pressure_mbar)) ? aquaFmt(leak.pressure_mbar, 1) : "--");
+    const aqPressEl = $("aq-leak-press");
+    const aqPressBox = aqPressEl && aqPressEl.closest(".aqua-pressure-val");
+    if (aqPressBox) {
+      aqPressBox.classList.toggle("is-alarm", !!(state.tel && state.tel.water && state.tel.water.alarm === "pressure"));
+    }
+
+    // Dong bo hang canh bao ap suat (luu o Astryx, chinh duoc ca khi mat ket noi)
+    const aqAlarmRow = $("aqua-leak-alarm-row");
+    if (aqAlarmRow) {
+      const hasWater = waterHasCfg();
+      aqAlarmRow.classList.toggle("hidden", !hasWater);
+      if (hasWater) {
+        const wc = state.cfg.water;
+        const pOn = wc.alarm_pressure_mbar != null;
+        if (pOn && Number.isFinite(Number(wc.alarm_pressure_mbar))) {
+          water.lastPressureThr = Number(wc.alarm_pressure_mbar);
+        }
+        const pSw = $("sw-aqua-alarm-pressure");
+        const pInp = $("inp-aqua-alarm-pressure");
+        setSwitch(pSw, pOn);
+        if (pInp) {
+          pInp.disabled = !pOn;
+          if (document.activeElement !== pInp) {
+            pInp.value = String(pOn ? wc.alarm_pressure_mbar : water.lastPressureThr);
+          }
+        }
+      }
+    }
     setT("aq-leak-pmin", (leakConn && leak && aquaFin(leak.pressure_min)) ? `${aquaFmt(leak.pressure_min, 1)} mbar` : "-- mbar");
     setT("aq-leak-ptgt", (leakConn && leak && aquaFin(leak.pressure_target)) ? `${aquaFmt(leak.pressure_target, 1)} mbar` : "-- mbar");
     setT("aq-leak-pmax", (leakConn && leak && aquaFin(leak.pressure_max)) ? `${aquaFmt(leak.pressure_max, 1)} mbar` : "-- mbar");
@@ -7345,6 +7263,37 @@
     if (aquaRestD5) aquaRestD5.addEventListener("click", () => aquaRestoreDevice("d5"));
     const aquaRestLeak = $("btn-aqua-restore-leak");
     if (aquaRestLeak) aquaRestLeak.addEventListener("click", () => aquaRestoreDevice("leak"));
+    const aqPSw = $("sw-aqua-alarm-pressure");
+    const aqPInp = $("inp-aqua-alarm-pressure");
+    if (aqPSw && aqPInp) {
+      aqPSw.addEventListener("click", () => {
+        if (!waterHasCfg()) return;
+        const curOn = state.cfg.water.alarm_pressure_mbar != null;
+        if (curOn) {
+          saveWater({ alarm_pressure_mbar: null }, true);
+        } else {
+          const raw = parseFloat(aqPInp.value);
+          const val = Number.isFinite(raw) ? Math.max(-600, Math.min(600, raw)) : water.lastPressureThr;
+          water.lastPressureThr = val;
+          saveWater({ alarm_pressure_mbar: val }, true);
+        }
+        aquaUpdateHeroLive();
+      });
+      aqPInp.addEventListener("change", () => {
+        if (!waterHasCfg()) return;
+        const raw = parseFloat(aqPInp.value);
+        if (!Number.isFinite(raw)) {
+          aqPInp.value = String(state.cfg.water.alarm_pressure_mbar ?? water.lastPressureThr);
+          return;
+        }
+        const val = Math.max(-600, Math.min(600, Math.round(raw * 10) / 10));
+        aqPInp.value = String(val);
+        water.lastPressureThr = val;
+        if (state.cfg.water.alarm_pressure_mbar != null) {
+          saveWater({ alarm_pressure_mbar: val }, true);
+        }
+      });
+    }
     document.querySelectorAll(".chan-row[data-nav]").forEach((row) => {
       row.addEventListener("click", () => {
         const [v, s] = row.dataset.nav.split(":");

@@ -958,7 +958,7 @@ class AstryxController:
             if not math.isfinite(fv):
                 continue
             try:
-                if RL.norm_unit(u, k) != "C":
+                if RL.norm_unit(u, k) != "°C":
                     continue
             except Exception:
                 continue
@@ -1033,8 +1033,9 @@ class AstryxController:
                 "history": [],
             }
 
-    def water_save(self, patch):
-        """Chi sua nhap cfg['water']; ap dung bang dock 'Áp dụng' (commit như ram_led)."""
+    def water_save(self, patch, apply_now=False):
+        """Sua nhap cfg['water']; ap dung bang dock 'Áp dụng' (commit như ram_led).
+        apply_now: ap dung ngay, chi cac khoa trong patch (tab Aqua khong co dock)."""
         try:
             with self._lock:
                 w = water_cfg.fill_cfg(self.cfg)
@@ -1043,6 +1044,11 @@ class AstryxController:
                         if k in patch:
                             w[k] = patch[k]
                 w = water_cfg.fill_cfg(self.cfg)
+                if apply_now and isinstance(patch, dict):
+                    aw = water_cfg.fill_cfg(self.applied)
+                    for k in ("source", "alarm_temp", "alarm_pressure_mbar"):
+                        if k in patch:
+                            aw[k] = copy.deepcopy(w[k])
             self._save_cfg()
             return {"ok": True, "water": copy.deepcopy(w)}
         except Exception as e:
@@ -1927,7 +1933,7 @@ class AstryxController:
                 if val is None:
                     txt = "--"
                 elif isinstance(val, (int, float)):
-                    txt = f"{val:.0f}" if k == RL.VIRTUAL_FPS else f"{val:.1f}{u}"
+                    txt = f"{val:.0f}" if k == RL.VIRTUAL_FPS else RL.join_unit(f"{val:.1f}", u)
                 else:
                     txt = str(val)
                 items.append({"key": k, "value": txt})
@@ -3707,8 +3713,8 @@ class AstryxJsApi:
     def water_info(self):
         return self._c.water_info()
 
-    def water_save(self, patch):
-        return self._c.water_save(patch)
+    def water_save(self, patch, apply_now=False):
+        return self._c.water_save(patch, apply_now=apply_now)
 
     def water_default_curve(self):
         return self._c.water_default_curve()
