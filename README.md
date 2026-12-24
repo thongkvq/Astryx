@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  Phiên bản <b>1.1.0</b> · <a href="CHANGELOG.md">Lịch sử thay đổi</a> · Windows 11
+  Phiên bản <b>1.2.0</b> · <a href="CHANGELOG.md">Lịch sử thay đổi</a> · Windows 11
 </p>
 
 ---
@@ -62,7 +62,9 @@ Astryx được tách ra từ [GLACIS](https://github.com/hieu101193-eng/GLACIS)
   - Chỉ ghi xuống phần cứng khi bấm **Áp dụng**.
 - **Nước làm mát**:
   - Nhiệt độ nước từ T_Sensor trên main (đọc qua HWiNFO).
-  - Áp suất vòng nước từ Aqua Computer **LEAKSHIELD**, chỉ đọc.
+  - Tab **Aqua Computer** cho bơm **D5 NEXT** và **LEAKSHIELD** (USB): xem nhiệt nước, RPM, công suất, áp suất; chỉnh bơm, cổng quạt và đèn.
+  - Áp suất và chế độ chống rò của LEAKSHIELD chỉ đọc, chỉnh trong aquasuite.
+  - Ảnh D5 NEXT và LEAKSHIELD lấy từ trang web của [Aqua Computer](https://shop.aquacomputer.de), bản quyền thuộc hãng.
   - Cảnh báo khi nước quá nóng hoặc mất áp.
 - **Test quạt và bơm**: [setup-windows/fan_test.py](setup-windows/fan_test.py) chạy từng kênh ở 30 / 60 / 100 % rồi báo kênh nào quay, kênh nào PWM không có tác dụng.
 
@@ -83,7 +85,7 @@ Astryx chỉ được viết và test trên đúng máy này:
 | Mainboard | ASUS ROG Crosshair X870E Glacial (Aura AULA3-AR36, SuperIO NCT6701D) |
 | RAM | 2 × 16 GB DDR5-6000 Colorful (LED ENE AUDA0-E6K5) |
 | Card đồ hoạ | ASUS ROG Astral RTX 5080 gắn block nước (không còn LED, chỉ đọc cảm biến qua NVML) |
-| Tản nhiệt | Custom loop: bơm DDC, Aqua Computer LEAKSHIELD, T_Sensor trên main |
+| Tản nhiệt | Custom loop: bơm Aqua Computer D5 NEXT, LEAKSHIELD, T_Sensor trên main |
 | Màn phụ | TURZX 5.2" USB (1CBE:0050) |
 | Hệ điều hành | Windows 11 |
 
@@ -157,6 +159,7 @@ Icon và ảnh bộ cài được vẽ bằng code: chạy `python tools/make_as
 | `ene_dram.py` | LED RAM ENE DDR5 qua SMBus |
 | `fan_mb.py` | Quạt và bơm qua SuperIO (LibreHardwareMonitor) |
 | `water_cfg.py`, `hwinfo_vsb.py`, `aqua_leakshield.py` | Nước làm mát: đường cong, cảnh báo, T_Sensor từ HWiNFO, LEAKSHIELD |
+| `aqua_d5next.py`, `aqua_ctl.py` | Bơm D5 NEXT; ghi cấu hình bơm, cổng quạt và đèn cho D5 NEXT / LEAKSHIELD |
 | `turzx_screen.py`, `turzx/` | Màn TURZX 5.2": driver USB, bố cục widget, mẫu, font, nền |
 | `sysinfo.py` | Tự đọc cấu hình máy |
 | `sensor_lhm.py`, `fps_pm.py` | Cảm biến LibreHardwareMonitor, FPS qua PresentMon |

@@ -67,7 +67,7 @@
   const state = {
     ready: false,
     hidden: false,
-    view: "home",          // 'home' | 'mb' | 'gpu'
+    view: "home",          // 'home' | 'mb' | 'gpu' | 'aqua'
     mbSub: "lcd",          // 'lcd' | 'led' | 'fan' | 'ram' | 'ssd'
     gpuSub: "turzx",       // 'turzx'
     cfg: null,
@@ -272,6 +272,7 @@
     $("view-home").classList.toggle("hidden", view !== "home");
     $("view-mb").classList.toggle("hidden", view !== "mb");
     $("view-gpu").classList.toggle("hidden", view !== "gpu");
+    if ($("view-aqua")) $("view-aqua").classList.toggle("hidden", view !== "aqua");
 
     // Morph Top Command Dock (stays pure status + device breadcrumb only)
     const isHome = view === "home";
@@ -309,8 +310,8 @@
     } else if (view === "gpu") {
       $("crumb-dot").className = "dot dot-champagne";
       $("crumb-title").textContent = "ROG Astral RTX 5080";
-      $("swap-dot").className = "dot dot-garnet";
-      $("swap-label").textContent = "X870E Glacial";
+      $("swap-dot").className = "dot dot-ice";
+      $("swap-label").textContent = "Aqua Computer";
       renderSubnav("gpu-subnav", [
         { id: "turzx", label: 'Màn 5.2"', dot: "dot-champagne" },
       ], state.gpuSub, (id) => navigate("gpu", id));
@@ -318,6 +319,12 @@
       $("gpu-sub-turzx").classList.remove("hidden");
       refreshGpuHero(true);
       turzxEnter();
+    } else if (view === "aqua") {
+      $("crumb-dot").className = "dot dot-ice";
+      $("crumb-title").textContent = "AQUA COMPUTER";
+      $("swap-dot").className = "dot dot-garnet";
+      $("swap-label").textContent = "X870E Glacial";
+      aquaEnter();
     } else {
       refreshMbLcdPreview(true);
       refreshGpuHero(true);
@@ -360,13 +367,13 @@
     $("h-ram").textContent = fmtDeg(tel.ram_temp);
     $("h-gpu").textContent = fmtDeg(tel.gpu_temp);
     $("h-pwr").textContent = tel.gpu_power != null ? `${tel.gpu_power} W` : "-- W";
+    $("h-cpu-pwr").textContent = tel.cpu_power != null ? `${tel.cpu_power} W` : "-- W";
     const wt = tel.water || {};
     const wv = wt.temp != null ? Number(wt.temp) : null;
     $("h-water").textContent = wv != null && isFinite(wv) ? `${wv.toFixed(1)}°` : "--°";
-    const pv = wt.pressure_mbar != null ? Number(wt.pressure_mbar) : null;
-    $("h-press").textContent = pv != null && isFinite(pv) ? pv.toFixed(1) : "--";
     $("h-water-stat").classList.toggle("ed-alarm", wt.alarm === "temp");
-    $("h-press-stat").classList.toggle("ed-alarm", wt.alarm === "pressure");
+    const haPress = $("ha-press");
+    if (haPress) haPress.classList.toggle("ha-alarm", wt.alarm === "pressure");
 
     // Home console rows
     const mapRow = (key, dotId, subId, txtId, okWord = "Hoạt động") => {
@@ -459,6 +466,9 @@
     if (tel.update && typeof tel.update === "object") {
       otaHandleTelemetry(tel.update);
     }
+
+    // Aqua Computer live telemetry (cap nhat so lieu, khong de ban nhap)
+    aquaApplyTelemetry(tel);
   }
 
   function refreshMbLcdPreview(force) {
@@ -1394,7 +1404,8 @@
       });
       card.querySelector(".btn-flash-port").addEventListener("click", async () => {
         toast(`Đang nháy thử ${p.label || metaP.where}...`);
-        await api().mb_led_identify(pid);
+        const res = await api().mb_led_identify(pid);
+        if (res && !res.ok) toast(res.error || "Đang nháy thử, chờ xong rồi thử lại.", true);
       });
       card.querySelector(".btn-tog-port").addEventListener("click", async () => {
         p.off = !p.off;
@@ -5482,6 +5493,1814 @@
   }
 
   // =========================================================================
+  //  AQUA COMPUTER (D5 NEXT + LEAKSHIELD)
+  // =========================================================================
+  const AQUA_ZONE_LABELS = {
+    "d5:ring": "Vòng bơm",
+    "d5:header": "Đầu RGBpx",
+    "leak:ring": "Vòng đèn",
+  };
+  const AQUA_CHANNEL_LABELS = {
+    pump: "Bơm",
+    fan: "Cổng quạt",
+  };
+
+  const aqua = {
+    loaded: false,
+    loading: false,
+    apiMissing: false,
+    info: null,
+    live: null,
+    dragging: false,
+    busy: {},
+    selIdx: { pump: 0, fan: 0 },
+    base: {
+      pump: null,
+      fan: null,
+      "light:d5": null,
+      "light:leak": null,
+      "rgb:d5:ring": null,
+      "rgb:d5:header": null,
+      "rgb:leak:ring": null,
+    },
+    draft: {
+      pump: null,
+      fan: null,
+      "light:d5": null,
+      "light:leak": null,
+      "rgb:d5:ring": null,
+      "rgb:d5:header": null,
+      "rgb:leak:ring": null,
+    },
+    pumpRaisedCount: 0,
+    pumpRawCurve: null,
+    lastConn: { d5: null, leak: null },
+  };
+
+  const aquaCurveObs = typeof ResizeObserver !== "undefined" ? new ResizeObserver((entries) => {
+    entries.forEach((en) => {
+      const box = en.target;
+      const meta = box.__aquaCurve;
+      if (!meta || aqua.dragging || !box.isConnected) return;
+      if (Math.abs(box.clientWidth - meta.w) < 2) return;
+      aquaRenderCurveSvg(box, meta.chKey);
+    });
+  }) : null;
+
+  function aquaApi(name) {
+    try {
+      const a = api();
+      return (a && typeof a[name] === "function") ? a[name].bind(a) : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function aquaFin(v) {
+    return v !== null && v !== undefined && v !== "" && Number.isFinite(Number(v));
+  }
+
+  function aquaFmt(v, dec = 1) {
+    return aquaFin(v) ? Number(v).toFixed(dec) : "--";
+  }
+
+  function aquaInt(v) {
+    return aquaFin(v) ? String(Math.round(Number(v))) : "--";
+  }
+
+  function aquaValidHex(c, fallback = "#ff0050") {
+    const s = String(c || "").trim();
+    return /^#[0-9a-fA-F]{6}$/.test(s) ? s.toLowerCase() : fallback;
+  }
+
+  function aquaLimits() {
+    const lim = (aqua.info && aqua.info.limits) || {};
+    const pumpMin = Math.max(20, aquaFin(lim.pump_min) ? Number(lim.pump_min) : 20);
+    const curvePoints = Math.max(2, Math.min(32, Math.round(aquaFin(lim.curve_points) ? Number(lim.curve_points) : 16)));
+    const tMin = aquaFin(lim.curve_temp_min) ? Number(lim.curve_temp_min) : 10;
+    const tMaxRaw = aquaFin(lim.curve_temp_max) ? Number(lim.curve_temp_max) : 60;
+    return { pumpMin, curvePoints, tMin, tMax: Math.max(tMin + 5, tMaxRaw) };
+  }
+
+  function aquaChannelBounds(chKey, chInfo) {
+    const lim = aquaLimits();
+    const isPump = chKey === "pump";
+    const rawMin = aquaFin(chInfo && chInfo.min) ? Number(chInfo.min) : (isPump ? lim.pumpMin : 0);
+    const rawMax = aquaFin(chInfo && chInfo.max) ? Number(chInfo.max) : 100;
+    const floor = isPump ? Math.max(lim.pumpMin, rawMin) : Math.max(0, rawMin);
+    const min = Math.min(100, floor);
+    const max = Math.max(min, Math.min(100, rawMax));
+    return { min, max };
+  }
+
+  function aquaLiveSource() {
+    if (state.tel && state.tel.aqua && typeof state.tel.aqua === "object") return state.tel.aqua;
+    if (aqua.live && typeof aqua.live === "object") return aqua.live;
+    if (aqua.info && aqua.info.live && typeof aqua.info.live === "object") return aqua.info.live;
+    return null;
+  }
+
+  function aquaDeviceConnected(device) {
+    const live = aquaLiveSource();
+    const devLive = live && live[device];
+    if (devLive && typeof devLive.connected === "boolean") return devLive.connected;
+    const devInfo = aqua.info && aqua.info[device];
+    if (devInfo && typeof devInfo.ok === "boolean") return devInfo.ok;
+    return false;
+  }
+
+  function aquaDeviceConfigurable(device) {
+    const devInfo = aqua.info && aqua.info[device];
+    return !!(devInfo && devInfo.ok && aquaDeviceConnected(device));
+  }
+
+  function aquaLiveCoolant() {
+    const live = aquaLiveSource();
+    const d5 = live && live.d5;
+    if (d5 && d5.connected && aquaFin(d5.coolant)) return Number(d5.coolant);
+    return null;
+  }
+
+  function aquaNormalizeCurve(rawCurve, isPump) {
+    const lim = aquaLimits();
+    const n = lim.curvePoints;
+    const pts = [];
+    let raisedLowCount = 0;
+
+    if (Array.isArray(rawCurve) && rawCurve.length > 0) {
+      for (let i = 0; i < n; i++) {
+        const src = rawCurve[Math.min(i, rawCurve.length - 1)];
+        const rt = Array.isArray(src) && aquaFin(src[0]) ? Number(src[0]) : (lim.tMin + ((lim.tMax - lim.tMin) * i) / Math.max(1, n - 1));
+        const rp = Array.isArray(src) && aquaFin(src[1]) ? Number(src[1]) : (isPump ? lim.pumpMin : 30);
+        if (isPump && rp < lim.pumpMin) raisedLowCount++;
+        pts.push([
+          Math.round(Math.max(lim.tMin, Math.min(lim.tMax, rt)) * 10) / 10,
+          Math.round(Math.max(isPump ? lim.pumpMin : 0, Math.min(100, rp)) * 10) / 10,
+        ]);
+      }
+    } else {
+      const tStart = Math.max(lim.tMin, 25);
+      const tEnd = Math.min(lim.tMax, 45);
+      const pStart = isPump ? Math.max(lim.pumpMin, 30) : 30;
+      for (let i = 0; i < n; i++) {
+        const k = i / Math.max(1, n - 1);
+        pts.push([
+          Math.round((tStart + (tEnd - tStart) * k) * 10) / 10,
+          Math.round(pStart + (100 - pStart) * k),
+        ]);
+      }
+    }
+
+    for (let i = 1; i < pts.length; i++) {
+      // thiet bi can cac diem cach nhau it nhat 0,1 do
+      if (pts[i][0] < pts[i - 1][0] + 0.1) pts[i][0] = Math.round((pts[i - 1][0] + 0.1) * 10) / 10;
+    }
+    for (let i = pts.length - 1, top = lim.tMax; i >= 0; i--, top -= 0.1) {
+      if (pts[i][0] > top) pts[i][0] = Math.round(top * 10) / 10;
+    }
+    if (isPump) {
+      for (let i = 0; i < pts.length; i++) {
+        if (pts[i][1] < lim.pumpMin) pts[i][1] = lim.pumpMin;
+      }
+      for (let i = 1; i < pts.length; i++) {
+        if (pts[i][1] < pts[i - 1][1]) pts[i][1] = pts[i - 1][1];
+      }
+      if (pts[pts.length - 1][1] < 60) pts[pts.length - 1][1] = 60;
+    }
+
+    return { points: pts, raisedLowCount };
+  }
+
+  function aquaCloneCurve(pts) {
+    return Array.isArray(pts) ? pts.map((p) => [Number(p[0]), Number(p[1])]) : [];
+  }
+
+  function aquaCurvesEqual(a, b) {
+    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) {
+      if (Math.abs(Number(a[i][0]) - Number(b[i][0])) > 0.05) return false;
+      if (Math.abs(Number(a[i][1]) - Number(b[i][1])) > 0.05) return false;
+    }
+    return true;
+  }
+
+  function aquaEvalCurve(pts, temp) {
+    if (!Array.isArray(pts) || !pts.length) return 0;
+    if (temp <= pts[0][0]) return pts[0][1];
+    if (temp >= pts[pts.length - 1][0]) return pts[pts.length - 1][1];
+    for (let i = 0; i < pts.length - 1; i++) {
+      const [t0, p0] = pts[i];
+      const [t1, p1] = pts[i + 1];
+      if (temp <= t1) {
+        const span = t1 - t0;
+        if (span <= 0.001) return p1;
+        return p0 + ((temp - t0) / span) * (p1 - p0);
+      }
+    }
+    return pts[pts.length - 1][1];
+  }
+
+  function aquaEffectsFor(device) {
+    const list = (aqua.info && Array.isArray(aqua.info.effects)) ? aqua.info.effects : [];
+    return list.filter((e) => e && Array.isArray(e.devices) && e.devices.includes(device));
+  }
+
+  function aquaFindEffect(device, effectId) {
+    if (!effectId) return null;
+    return aquaEffectsFor(device).find((e) => e.id === effectId) || null;
+  }
+
+  function aquaCloneRgb(raw) {
+    const src = (raw && typeof raw === "object") ? raw : {};
+    return {
+      effect: src.effect != null ? String(src.effect) : null,
+      effect_raw: src.effect_raw != null ? src.effect_raw : null,
+      colors: Array.isArray(src.colors) ? src.colors.map((c) => aquaValidHex(c)) : [],
+      params: (src.params && typeof src.params === "object") ? Object.assign({}, src.params) : {},
+      flags: (src.flags && typeof src.flags === "object") ? Object.assign({}, src.flags) : {},
+    };
+  }
+
+  function aquaEnsureRgbDefaults(rgb, effDef) {
+    if (!effDef) return;
+    const cSpec = effDef.colors || {};
+    const cMin = Math.max(0, Number(cSpec.min || 0));
+    const cMax = Math.max(cMin, Number(cSpec.max || 0));
+    if (!Array.isArray(rgb.colors)) rgb.colors = [];
+    rgb.colors = rgb.colors.slice(0, cMax).map((c, i) => aquaValidHex(c, SWATCHES[i % SWATCHES.length]));
+    while (rgb.colors.length < cMin) {
+      const i = rgb.colors.length;
+      rgb.colors.push(aquaValidHex((cSpec.default || [])[i], SWATCHES[i % SWATCHES.length]).toLowerCase());
+    }
+    if (!rgb.params || typeof rgb.params !== "object") rgb.params = {};
+    (effDef.params || []).forEach((p) => {
+      const cur = rgb.params[p.key];
+      const lo = aquaFin(p.min) ? Number(p.min) : 0;
+      const hi = aquaFin(p.max) ? Number(p.max) : 100;
+      const def = aquaFin(p.default) ? Number(p.default) : lo;
+      rgb.params[p.key] = aquaFin(cur) ? Math.max(lo, Math.min(hi, Number(cur))) : def;
+    });
+    if (!rgb.flags || typeof rgb.flags !== "object") rgb.flags = {};
+    (effDef.flags || []).forEach((f) => {
+      if (rgb.flags[f.key] === undefined) rgb.flags[f.key] = !!f.default;
+      else rgb.flags[f.key] = !!rgb.flags[f.key];
+    });
+  }
+
+  function aquaRgbEqual(a, b, device) {
+    if (!a || !b) return false;
+    if ((a.effect ?? null) !== (b.effect ?? null)) return false;
+    const effDef = aquaFindEffect(device, a.effect);
+    if (!effDef) return true;
+    const ca = a.colors || [];
+    const cb = b.colors || [];
+    if (ca.length !== cb.length) return false;
+    for (let i = 0; i < ca.length; i++) {
+      if (aquaValidHex(ca[i]) !== aquaValidHex(cb[i])) return false;
+    }
+    for (const p of (effDef.params || [])) {
+      const va = aquaFin(a.params && a.params[p.key]) ? Number(a.params[p.key]) : Number(p.default ?? p.min ?? 0);
+      const vb = aquaFin(b.params && b.params[p.key]) ? Number(b.params[p.key]) : Number(p.default ?? p.min ?? 0);
+      if (Math.abs(va - vb) > 0.001) return false;
+    }
+    for (const f of (effDef.flags || [])) {
+      const fa = (a.flags && a.flags[f.key] !== undefined) ? !!a.flags[f.key] : !!f.default;
+      const fb = (b.flags && b.flags[f.key] !== undefined) ? !!b.flags[f.key] : !!f.default;
+      if (fa !== fb) return false;
+    }
+    return true;
+  }
+
+  function aquaChannelDirtyState(chKey) {
+    const b = aqua.base[chKey];
+    const d = aqua.draft[chKey];
+    if (!b || !d) return { canApply: false, canRevert: false };
+    const writableMode = d.mode === "manual" || d.mode === "curve";
+    let diffFromBase = false;
+    if (d.mode !== b.mode) {
+      diffFromBase = true;
+    } else if (d.mode === "manual") {
+      diffFromBase = Math.round(Number(d.pct)) !== Math.round(Number(b.pct));
+    } else if (d.mode === "curve") {
+      diffFromBase = !aquaCurvesEqual(d.curve, b.curve);
+    }
+
+    let diffFromRaw = diffFromBase;
+    if (chKey === "pump" && d.mode === "manual" && aquaFin(b.rawPct)) {
+      if (Math.round(Number(d.pct)) !== Math.round(Number(b.rawPct))) diffFromRaw = true;
+    }
+    if (chKey === "pump" && d.mode === "curve" && aqua.pumpRawCurve) {
+      if (!aquaCurvesEqual(d.curve, aqua.pumpRawCurve)) diffFromRaw = true;
+    }
+    return {
+      canApply: writableMode && diffFromRaw,
+      canRevert: diffFromBase,
+    };
+  }
+
+  function aquaIsLightDirty(device) {
+    const k = `light:${device}`;
+    const b = aqua.base[k];
+    const d = aqua.draft[k];
+    if (!b || !d) return false;
+    return Math.round(Number(d.brightness)) !== Math.round(Number(b.brightness)) || !!d.on !== !!b.on;
+  }
+
+  function aquaIsRgbDirty(device, zone) {
+    const k = `rgb:${device}:${zone}`;
+    const b = aqua.base[k];
+    const d = aqua.draft[k];
+    if (!b || !d) return { canApply: false, canRevert: false };
+    const changed = !aquaRgbEqual(d, b, device);
+    return {
+      canApply: changed && d.effect != null && !!aquaFindEffect(device, d.effect),
+      canRevert: changed,
+    };
+  }
+
+  function aquaBuildChannelModel(chKey, rawCh) {
+    const src = (rawCh && typeof rawCh === "object") ? rawCh : {};
+    const bounds = aquaChannelBounds(chKey, src);
+    const mode = ["manual", "pid", "curve", "other"].includes(src.mode) ? src.mode : "other";
+    const rawPct = aquaFin(src.pct) ? Number(src.pct) : bounds.min;
+    const safePct = Math.round(Math.max(bounds.min, Math.min(bounds.max, rawPct)));
+    const norm = aquaNormalizeCurve(src.curve, chKey === "pump");
+    return {
+      model: {
+        mode,
+        mode_raw: src.mode_raw != null ? src.mode_raw : null,
+        pct: safePct,
+        rawPct: Math.round(rawPct),
+        min: bounds.min,
+        max: bounds.max,
+        curve: norm.points,
+      },
+      raisedLowCount: norm.raisedLowCount,
+      rawCurve: Array.isArray(src.curve)
+        ? src.curve.map((p) => [Number(p[0]), Number(p[1])])
+        : null,
+    };
+  }
+
+  function aquaSyncChannel(chKey, rawCh, forceReset) {
+    const wasDirty = aquaChannelDirtyState(chKey).canRevert;
+    const built = aquaBuildChannelModel(chKey, rawCh);
+    aqua.base[chKey] = {
+      mode: built.model.mode,
+      mode_raw: built.model.mode_raw,
+      pct: built.model.pct,
+      rawPct: built.model.rawPct,
+      min: built.model.min,
+      max: built.model.max,
+      curve: aquaCloneCurve(built.model.curve),
+    };
+    if (chKey === "pump") {
+      aqua.pumpRaisedCount = built.raisedLowCount;
+      aqua.pumpRawCurve = built.rawCurve;
+    }
+    if (forceReset || !aqua.draft[chKey] || !wasDirty) {
+      aqua.draft[chKey] = {
+        mode: built.model.mode,
+        mode_raw: built.model.mode_raw,
+        pct: built.model.pct,
+        min: built.model.min,
+        max: built.model.max,
+        curve: aquaCloneCurve(built.model.curve),
+      };
+    } else {
+      aqua.draft[chKey].min = built.model.min;
+      aqua.draft[chKey].max = built.model.max;
+    }
+  }
+
+  function aquaSyncLight(device, rawLight, forceReset) {
+    const k = `light:${device}`;
+    const wasDirty = aquaIsLightDirty(device);
+    const src = (rawLight && typeof rawLight === "object") ? rawLight : {};
+    const br = Math.max(0, Math.min(100, Math.round(aquaFin(src.brightness) ? Number(src.brightness) : 100)));
+    const on = src.on !== false;
+    aqua.base[k] = { brightness: br, on };
+    if (forceReset || !aqua.draft[k] || !wasDirty) {
+      aqua.draft[k] = { brightness: br, on };
+    }
+  }
+
+  function aquaSyncRgb(device, zone, rawRgb, forceReset) {
+    const k = `rgb:${device}:${zone}`;
+    const wasDirty = aquaIsRgbDirty(device, zone).canRevert;
+    const baseObj = aquaCloneRgb(rawRgb);
+    const effDef = aquaFindEffect(device, baseObj.effect);
+    if (effDef) aquaEnsureRgbDefaults(baseObj, effDef);
+    aqua.base[k] = baseObj;
+    if (forceReset || !aqua.draft[k] || !wasDirty) {
+      const draftObj = aquaCloneRgb(baseObj);
+      if (effDef) aquaEnsureRgbDefaults(draftObj, effDef);
+      aqua.draft[k] = draftObj;
+    }
+  }
+
+  function aquaSyncDevice(device, devObj, forceReset) {
+    if (!devObj || !devObj.ok) return;
+    if (device === "d5") {
+      if (devObj.pump) aquaSyncChannel("pump", devObj.pump, forceReset);
+      if (devObj.fan) aquaSyncChannel("fan", devObj.fan, forceReset);
+      if (devObj.light) aquaSyncLight("d5", devObj.light, forceReset);
+      if (devObj.rgb) {
+        if (devObj.rgb.ring) aquaSyncRgb("d5", "ring", devObj.rgb.ring, forceReset);
+        if (devObj.rgb.header) aquaSyncRgb("d5", "header", devObj.rgb.header, forceReset);
+      }
+    } else if (device === "leak") {
+      if (devObj.light) aquaSyncLight("leak", devObj.light, forceReset);
+      if (devObj.rgb && devObj.rgb.ring) aquaSyncRgb("leak", "ring", devObj.rgb.ring, forceReset);
+    }
+  }
+
+  async function aquaLoadInfo(refresh = true, forceReset = false) {
+    if (aqua.loading) return;
+    const fn = aquaApi("aqua_info");
+    if (!fn) {
+      aqua.apiMissing = true;
+      aqua.loaded = true;
+      aquaRenderAll();
+      return;
+    }
+    aqua.loading = true;
+    const reloadBtn = $("btn-aqua-reload");
+    if (reloadBtn) {
+      reloadBtn.disabled = true;
+      reloadBtn.textContent = "Đang đọc...";
+    }
+    try {
+      const res = await fn(!!refresh);
+      if (res && typeof res === "object") {
+        aqua.apiMissing = false;
+        aqua.info = res;
+        aqua.loaded = true;
+        if (res.live && typeof res.live === "object") {
+          aqua.live = res.live;
+        }
+        if (res.d5) aquaSyncDevice("d5", res.d5, forceReset);
+        if (res.leak) aquaSyncDevice("leak", res.leak, forceReset);
+        if (forceReset) {
+          if (res.ok === false && res.error) toast(String(res.error), true);
+          else toast("Đã đọc lại cấu hình từ thiết bị.");
+        }
+      } else {
+        aqua.loaded = true;
+        if (forceReset) toast("Không nhận được dữ liệu từ thiết bị.", true);
+      }
+    } catch (e) {
+      aqua.loaded = true;
+      if (forceReset) toast((e && e.message) || "Không đọc được cấu hình Aqua Computer.", true);
+    } finally {
+      aqua.loading = false;
+      if (reloadBtn) {
+        reloadBtn.disabled = false;
+        reloadBtn.textContent = "Đọc lại từ thiết bị";
+      }
+      if (state.view === "aqua") aquaRenderAll();
+    }
+  }
+
+  function aquaEnter() {
+    aquaRenderAll();
+    aquaLoadInfo(true, false);
+  }
+
+  function aquaRenderHomeCard() {
+    const live = aquaLiveSource();
+    const d5 = live && live.d5;
+    const leak = live && live.leak;
+    const d5Ok = !!(d5 && d5.connected);
+    const leakOk = !!(leak && leak.connected);
+    const anyOk = d5Ok || leakOk;
+
+    const dot = $("ha-dot");
+    const st = $("ha-status");
+    if (dot) dot.className = "dot " + (anyOk ? "dot-emerald" : "dot-muted");
+    if (st) {
+      if (!live) st.textContent = "Chưa có dữ liệu";
+      else if (d5Ok && leakOk) st.textContent = "D5 NEXT · LEAKSHIELD";
+      else if (d5Ok) st.textContent = "D5 NEXT đã kết nối";
+      else if (leakOk) st.textContent = "LEAKSHIELD đã kết nối";
+      else st.textContent = "Chưa kết nối";
+    }
+
+    const tEl = $("ha-temp");
+    if (tEl) {
+      tEl.textContent = (d5Ok && aquaFin(d5.coolant)) ? `${Number(d5.coolant).toFixed(1)}°` : "--°";
+    }
+    const rEl = $("ha-rpm");
+    if (rEl) {
+      rEl.textContent = (d5Ok && d5.pump && aquaFin(d5.pump.rpm)) ? `${Math.round(Number(d5.pump.rpm))}` : "--";
+    }
+    const pEl = $("ha-press");
+    if (pEl) {
+      pEl.textContent = (leakOk && aquaFin(leak.pressure_mbar)) ? `${Number(leak.pressure_mbar).toFixed(Math.abs(Number(leak.pressure_mbar)) < 100 ? 1 : 0)} mbar` : "--";
+      pEl.classList.toggle("ha-alarm", !!(state.tel && state.tel.water && state.tel.water.alarm === "pressure"));
+    }
+  }
+
+  function aquaUpdateHeroLive() {
+    const live = aquaLiveSource();
+    const info = aqua.info;
+
+    // Aquasuite banner
+    const asBanner = $("aqua-aquasuite-banner");
+    if (asBanner) {
+      asBanner.classList.toggle("hidden", !(live && live.aquasuite));
+    }
+
+    // Empty / API missing banner
+    const emptyBanner = $("aqua-empty-banner");
+    const emptyMsg = $("aqua-empty-msg");
+    if (emptyBanner && emptyMsg) {
+      const noData = aqua.apiMissing || (!live && !info);
+      emptyBanner.classList.toggle("hidden", !noData);
+      if (noData) emptyMsg.textContent = "Chưa có dữ liệu";
+    }
+
+    // --- D5 NEXT Hero ---
+    const d5 = live && live.d5;
+    const d5Info = info && info.d5;
+    const d5Conn = aquaDeviceConnected("d5");
+    const heroD5 = $("aqua-hero-d5");
+    if (heroD5) heroD5.classList.toggle("aqua-is-offline", !d5Conn);
+
+    const d5Dot = $("aq-d5-dot");
+    const d5ConnTxt = $("aq-d5-conn");
+    if (d5Dot) d5Dot.className = "dot " + (d5Conn ? "dot-emerald" : "dot-muted");
+    if (d5ConnTxt) {
+      d5ConnTxt.textContent = d5Conn ? "Đã kết nối" : (d5 || d5Info ? "Mất kết nối" : "Chưa có dữ liệu");
+    }
+
+    const d5Fw = $("aq-d5-fw");
+    if (d5Fw) {
+      d5Fw.textContent = (d5 && d5.firmware != null) ? `FW ${d5.firmware}` : "FW --";
+    }
+
+    const d5RestoreBtn = $("btn-aqua-restore-d5");
+    const d5BackupVal = $("aq-d5-backup");
+    const d5Backup = d5Info && d5Info.backup ? String(d5Info.backup) : null;
+    if (d5RestoreBtn) {
+      d5RestoreBtn.classList.toggle("hidden", !d5Backup);
+      d5RestoreBtn.disabled = !d5Conn || !!aqua.busy["restore:d5"];
+    }
+    if (d5BackupVal) {
+      d5BackupVal.textContent = d5Backup || "Chưa có";
+    }
+
+    const setT = (id, txt) => { const el = $(id); if (el) el.textContent = txt; };
+    const pump = (d5 && d5.pump) || null;
+    setT("aq-d5-coolant", (d5Conn && aquaFin(d5 && d5.coolant)) ? `${aquaFmt(d5.coolant, 1)}°C` : "--°C");
+    setT("aq-d5-rpm", (d5Conn && pump && aquaFin(pump.rpm)) ? `${aquaInt(pump.rpm)}` : "--");
+    setT("aq-d5-pct", (d5Conn && pump && aquaFin(pump.pct)) ? `${aquaFmt(pump.pct, 0)}%` : "--%");
+    setT("aq-d5-watt", (d5Conn && pump && aquaFin(pump.watt)) ? `${aquaFmt(pump.watt, 2)} W` : "-- W");
+    setT("aq-d5-ma", (d5Conn && pump && aquaFin(pump.ma)) ? `${aquaInt(pump.ma)} mA` : "-- mA");
+    setT("aq-d5-volts", (d5Conn && d5 && (aquaFin(d5.v12) || aquaFin(d5.v5)))
+      ? `${aquaFmt(d5.v12, 2)} V / ${aquaFmt(d5.v5, 2)} V`
+      : "-- V / -- V");
+
+    const fanLine = $("aq-d5-fan-line");
+    if (fanLine) {
+      const fan = (d5 && d5.fan) || null;
+      if (!d5Conn || !fan) {
+        fanLine.textContent = d5 ? "Mất kết nối" : "Chưa có dữ liệu";
+        fanLine.classList.add("is-muted");
+      } else if (aquaFin(fan.rpm) && aquaFin(fan.ma) && Number(fan.rpm) === 0 && Number(fan.ma) === 0) {
+        fanLine.textContent = "Chưa cắm quạt";
+        fanLine.classList.add("is-muted");
+      } else {
+        const parts = [];
+        parts.push(`${aquaInt(fan.rpm)} RPM`);
+        if (aquaFin(fan.pct)) parts.push(`${aquaFmt(fan.pct, 0)}%`);
+        if (aquaFin(fan.watt)) parts.push(`${aquaFmt(fan.watt, 1)} W`);
+        if (aquaFin(fan.ma)) parts.push(`${aquaInt(fan.ma)} mA`);
+        fanLine.textContent = parts.join(" · ");
+        fanLine.classList.remove("is-muted");
+      }
+    }
+
+    const d5ErrEl = $("aq-d5-err");
+    if (d5ErrEl) {
+      const errMsg = d5Info && !d5Info.ok && d5Info.error ? String(d5Info.error) : "";
+      d5ErrEl.classList.toggle("hidden", !errMsg);
+      d5ErrEl.textContent = errMsg;
+    }
+
+    // --- LEAKSHIELD Hero ---
+    const leak = live && live.leak;
+    const leakInfo = info && info.leak;
+    const leakConn = aquaDeviceConnected("leak");
+    const heroLeak = $("aqua-hero-leak");
+    if (heroLeak) heroLeak.classList.toggle("aqua-is-offline", !leakConn);
+
+    const leakDot = $("aq-leak-dot");
+    const leakConnTxt = $("aq-leak-conn");
+    if (leakDot) leakDot.className = "dot " + (leakConn ? "dot-emerald" : "dot-muted");
+    if (leakConnTxt) {
+      leakConnTxt.textContent = leakConn ? "Đã kết nối" : (leak || leakInfo ? "Mất kết nối" : "Chưa có dữ liệu");
+    }
+
+    const leakRestoreBtn = $("btn-aqua-restore-leak");
+    const leakBackup = leakInfo && leakInfo.backup ? String(leakInfo.backup) : null;
+    if (leakRestoreBtn) {
+      leakRestoreBtn.classList.toggle("hidden", !leakBackup);
+      leakRestoreBtn.disabled = !leakConn || !!aqua.busy["restore:leak"];
+    }
+
+    setT("aq-leak-press", (leakConn && leak && aquaFin(leak.pressure_mbar)) ? aquaFmt(leak.pressure_mbar, 1) : "--");
+    setT("aq-leak-pmin", (leakConn && leak && aquaFin(leak.pressure_min)) ? `${aquaFmt(leak.pressure_min, 1)} mbar` : "-- mbar");
+    setT("aq-leak-ptgt", (leakConn && leak && aquaFin(leak.pressure_target)) ? `${aquaFmt(leak.pressure_target, 1)} mbar` : "-- mbar");
+    setT("aq-leak-pmax", (leakConn && leak && aquaFin(leak.pressure_max)) ? `${aquaFmt(leak.pressure_max, 1)} mbar` : "-- mbar");
+
+    let tempStr = "-- °C";
+    if (leakConn && leak) {
+      const hasT1 = aquaFin(leak.temp1);
+      const hasT2 = aquaFin(leak.temp2) && Number(leak.temp2) > 0.5; // ~0 do = khong gan cam bien
+      if (hasT1 && hasT2) tempStr = `${aquaFmt(leak.temp1, 1)} / ${aquaFmt(leak.temp2, 1)} °C`;
+      else if (hasT1) tempStr = `${aquaFmt(leak.temp1, 1)} °C`;
+      else if (hasT2) tempStr = `${aquaFmt(leak.temp2, 1)} °C`;
+    }
+    setT("aq-leak-temp", tempStr);
+    setT("aq-leak-res", (leakConn && leak && aquaFin(leak.reservoir_ml)) ? `${aquaInt(leak.reservoir_ml)} ml` : "-- ml");
+    setT("aq-leak-fill", (leakConn && leak && aquaFin(leak.filled_ml)) ? `${aquaInt(leak.filled_ml)} ml` : "-- ml");
+
+    const atmoNote = $("aq-leak-atmo-note");
+    if (atmoNote) {
+      const showAtmo = !!(
+        leakConn && leak &&
+        aquaFin(leak.pressure_target) && aquaFin(leak.pressure_mbar) &&
+        Number(leak.pressure_target) === 0 && Math.abs(Number(leak.pressure_mbar)) < 5
+      );
+      atmoNote.classList.toggle("hidden", !showAtmo);
+    }
+
+    const leakErrEl = $("aq-leak-err");
+    if (leakErrEl) {
+      const errMsg = leakInfo && !leakInfo.ok && leakInfo.error ? String(leakInfo.error) : "";
+      leakErrEl.classList.toggle("hidden", !errMsg);
+      leakErrEl.textContent = errMsg;
+    }
+
+    // Update control card offline classes if connectivity flipped (without deleting drafts!)
+    aquaSyncOfflineLock("d5", d5Conn);
+    aquaSyncOfflineLock("leak", leakConn);
+  }
+
+  function aquaSyncOfflineLock(device, connected) {
+    const cards = device === "d5"
+      ? [$("aqua-ch-pump"), $("aqua-ch-fan"), $("aqua-light-d5")]
+      : [$("aqua-light-leak")];
+    cards.forEach((c) => {
+      if (!c) return;
+      c.classList.toggle("aqua-is-offline", !connected);
+      c.querySelectorAll("input, select, button").forEach((el) => {
+        if (el.hasAttribute("data-aqua-apply") || el.hasAttribute("data-aqua-revert")) return;
+        el.disabled = !connected;
+      });
+    });
+    if (aqua.lastConn[device] !== null && aqua.lastConn[device] !== connected) {
+      aqua.lastConn[device] = connected;
+      if (device === "d5") {
+        aquaUpdateBlockButtons("pump");
+        aquaUpdateBlockButtons("fan");
+        aquaUpdateBlockButtons("light:d5");
+        aquaUpdateBlockButtons("rgb:d5:ring");
+        aquaUpdateBlockButtons("rgb:d5:header");
+      } else {
+        aquaUpdateBlockButtons("light:leak");
+        aquaUpdateBlockButtons("rgb:leak:ring");
+      }
+    } else {
+      aqua.lastConn[device] = connected;
+    }
+  }
+
+  function aquaApplyTelemetry(tel) {
+    if (tel && tel.aqua && typeof tel.aqua === "object") {
+      aqua.live = tel.aqua;
+    }
+    aquaRenderHomeCard();
+    if (state.view !== "aqua") return;
+    aquaUpdateHeroLive();
+
+    // Update live coolant marker on visible 16-pt curves without touching handles or drafts
+    if (!aqua.dragging) {
+      ["pump", "fan"].forEach((chKey) => {
+        const box = document.getElementById(`aqua-curve-box-${chKey}`);
+        if (box && box.__aquaCurve) {
+          aquaUpdateCurveLiveMarker(box, chKey);
+        }
+      });
+    }
+  }
+
+  function aquaRenderAll() {
+    aquaRenderHomeCard();
+    if (state.view !== "aqua") return;
+    aquaRenderChannel("pump");
+    aquaRenderChannel("fan");
+    aquaRenderLightBar("d5");
+    aquaRenderRgbZone("d5", "ring");
+    aquaRenderRgbZone("d5", "header");
+    aquaRenderLightBar("leak");
+    aquaRenderRgbZone("leak", "ring");
+    aquaUpdateHeroLive();
+  }
+
+  function aquaUpdateBlockButtons(blockKey) {
+    const applyBtn = document.querySelector(`[data-aqua-apply="${blockKey}"]`);
+    const revertBtn = document.querySelector(`[data-aqua-revert="${blockKey}"]`);
+    const statusEl = document.querySelector(`[data-aqua-status="${blockKey}"]`);
+    const busy = !!aqua.busy[blockKey];
+
+    let device = "d5";
+    let canApply = false;
+    let canRevert = false;
+
+    if (blockKey === "pump" || blockKey === "fan") {
+      device = "d5";
+      const st = aquaChannelDirtyState(blockKey);
+      canApply = st.canApply;
+      canRevert = st.canRevert;
+    } else if (blockKey === "light:d5" || blockKey === "light:leak") {
+      device = blockKey.split(":")[1];
+      const dirty = aquaIsLightDirty(device);
+      canApply = dirty;
+      canRevert = dirty;
+    } else if (blockKey.startsWith("rgb:")) {
+      const parts = blockKey.split(":");
+      device = parts[1];
+      const st = aquaIsRgbDirty(device, parts[2]);
+      canApply = st.canApply;
+      canRevert = st.canRevert;
+    }
+
+    const okDev = aquaDeviceConfigurable(device) && !aqua.busy[`restore:${device}`];
+    if (applyBtn) {
+      applyBtn.disabled = busy || !okDev || !canApply;
+      applyBtn.textContent = busy ? "Đang ghi..." : "Áp dụng";
+    }
+    if (revertBtn) {
+      revertBtn.disabled = busy || !okDev || !canRevert;
+    }
+    if (statusEl) {
+      const dirty = canApply || canRevert;
+      statusEl.classList.toggle("is-dirty", dirty);
+      const lbl = statusEl.querySelector("span");
+      if (lbl) {
+        if (busy) lbl.textContent = "Đang ghi vào thiết bị...";
+        else if (!aquaDeviceConnected(device)) lbl.textContent = "Thiết bị mất kết nối";
+        else if (dirty) lbl.textContent = "Có thay đổi chưa áp dụng";
+        else lbl.textContent = "Khớp với thiết bị";
+      }
+    }
+  }
+
+  function aquaBuildFooter(blockKey, onRevert, onApply) {
+    const foot = document.createElement("div");
+    foot.className = "aqua-block-foot";
+
+    const status = document.createElement("span");
+    status.className = "aqua-dirty-status";
+    status.dataset.aquaStatus = blockKey;
+    const dot = document.createElement("i");
+    const txt = document.createElement("span");
+    txt.textContent = "Khớp với thiết bị";
+    status.append(dot, txt);
+
+    const btns = document.createElement("div");
+    btns.className = "aqua-block-btns";
+
+    const revBtn = document.createElement("button");
+    revBtn.type = "button";
+    revBtn.className = "glass-pill pill-sm";
+    revBtn.dataset.aquaRevert = blockKey;
+    revBtn.textContent = "Hoàn tác";
+    revBtn.addEventListener("click", onRevert);
+
+    const appBtn = document.createElement("button");
+    appBtn.type = "button";
+    appBtn.className = "btn-garnet";
+    appBtn.dataset.aquaApply = blockKey;
+    appBtn.textContent = "Áp dụng";
+    appBtn.addEventListener("click", onApply);
+
+    btns.append(revBtn, appBtn);
+    foot.append(status, btns);
+    return foot;
+  }
+
+  function aquaModeDisplayName(mode, modeRaw) {
+    if (mode === "manual") return "Cố định";
+    if (mode === "curve") return "Theo nhiệt nước";
+    if (mode === "pid") return "PID";
+    return modeRaw != null ? `Chế độ khác (#${modeRaw})` : "Chế độ khác";
+  }
+
+  function aquaFormatChannelSummary(chObj) {
+    if (!chObj) return "không xác định";
+    if (chObj.mode === "manual") return `Cố định ${Math.round(Number(chObj.pct))}%`;
+    if (chObj.mode === "curve") {
+      const pts = Array.isArray(chObj.curve) ? chObj.curve : [];
+      if (!pts.length) return "Theo nhiệt nước";
+      const pcts = pts.map((p) => Number(p[1]));
+      const mn = Math.round(Math.min(...pcts));
+      const mx = Math.round(Math.max(...pcts));
+      return `Theo nhiệt nước (${mn}% – ${mx}%, ${pts.length} điểm)`;
+    }
+    return `${aquaModeDisplayName(chObj.mode, chObj.mode_raw)} (đặt từ aquasuite)`;
+  }
+
+  // -------------------- D5 NEXT Channel Rendering & Curve --------------------
+  function aquaRenderChannel(chKey) {
+    const card = $(chKey === "pump" ? "aqua-ch-pump" : "aqua-ch-fan");
+    if (!card) return;
+    card.innerHTML = "";
+    const d5Conn = aquaDeviceConnected("d5");
+    card.classList.toggle("aqua-is-offline", !d5Conn);
+
+    const head = document.createElement("div");
+    head.className = "aqua-card-head";
+    const titleWrap = document.createElement("div");
+    const micro = document.createElement("div");
+    micro.className = "micro-label";
+    micro.textContent = chKey === "pump" ? "D5 NEXT · KÊNH BƠM" : "D5 NEXT · KÊNH QUẠT";
+    const h3 = document.createElement("h3");
+    h3.textContent = AQUA_CHANNEL_LABELS[chKey] || chKey;
+    titleWrap.append(micro, h3);
+    head.appendChild(titleWrap);
+
+    const draft = aqua.draft[chKey];
+    const base = aqua.base[chKey];
+    const d5Info = aqua.info && aqua.info.d5;
+
+    if (!draft || !d5Info || !d5Info.ok) {
+      card.appendChild(head);
+      const empty = document.createElement("div");
+      empty.className = "aqua-empty-state";
+      empty.textContent = (d5Info && !d5Info.ok && d5Info.error) ? String(d5Info.error) : "Chưa có dữ liệu";
+      card.appendChild(empty);
+      return;
+    }
+
+    const isExtMode = draft.mode === "pid" || draft.mode === "other";
+    if (isExtMode) {
+      const badge = document.createElement("span");
+      badge.className = "aqua-mode-badge";
+      badge.textContent = `${aquaModeDisplayName(draft.mode, draft.mode_raw)} · đặt từ aquasuite`;
+      head.appendChild(badge);
+    }
+    card.appendChild(head);
+
+    const body = document.createElement("div");
+    body.className = "aqua-ctrl-body";
+
+    // Mode selector row
+    const modeRow = document.createElement("div");
+    modeRow.className = "aqua-mode-row";
+    const seg = document.createElement("div");
+    seg.className = "seg-trough seg-compact";
+    [
+      { id: "manual", label: "Cố định" },
+      { id: "curve", label: "Theo nhiệt nước" },
+    ].forEach((opt) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.textContent = opt.label;
+      if (draft.mode === opt.id) btn.classList.add("active");
+      btn.addEventListener("click", () => {
+        if (draft.mode === opt.id) return;
+        draft.mode = opt.id;
+        aquaRenderChannel(chKey);
+      });
+      seg.appendChild(btn);
+    });
+    modeRow.appendChild(seg);
+
+    const limHint = document.createElement("span");
+    limHint.className = "aqua-limits-hint";
+    limHint.textContent = chKey === "pump"
+      ? `Giới hạn: ${Math.round(draft.min)}% – ${Math.round(draft.max)}%`
+      : `Phạm vi: ${Math.round(draft.min)}% – ${Math.round(draft.max)}%`;
+    modeRow.appendChild(limHint);
+    body.appendChild(modeRow);
+
+    if (isExtMode) {
+      const extBox = document.createElement("div");
+      extBox.className = "aqua-ext-mode-box";
+      const st = document.createElement("strong");
+      st.textContent = aquaModeDisplayName(draft.mode, draft.mode_raw);
+      const sp = document.createElement("span");
+      sp.textContent = " (đặt từ aquasuite). Bạn có thể chọn \"Cố định\" hoặc \"Theo nhiệt nước\" ở trên rồi bấm Áp dụng để chuyển chế độ.";
+      extBox.append(st, sp);
+      body.appendChild(extBox);
+    } else if (draft.mode === "manual") {
+      const wrap = document.createElement("div");
+      wrap.className = "leica-slider-wrap";
+      wrap.style.padding = "10px 0 4px";
+
+      const lbl = document.createElement("span");
+      lbl.className = "micro-label";
+      lbl.textContent = "TỐC ĐỘ";
+
+      const track = document.createElement("div");
+      track.className = "leica-track";
+      const rng = document.createElement("input");
+      rng.type = "range";
+      rng.min = String(Math.round(draft.min));
+      rng.max = String(Math.round(draft.max));
+      rng.step = "1";
+      rng.value = String(Math.max(Math.round(draft.min), Math.min(Math.round(draft.max), Math.round(draft.pct))));
+      rng.setAttribute("aria-label", chKey === "pump" ? "Tốc độ bơm cố định (%)" : "Tốc độ cổng quạt cố định (%)");
+      const ticks = document.createElement("div");
+      ticks.className = "leica-ticks";
+      ticks.setAttribute("aria-hidden", "true");
+      track.append(rng, ticks);
+
+      const readout = document.createElement("span");
+      readout.className = "slider-readout";
+      readout.textContent = `${rng.value}%`;
+
+      rng.addEventListener("input", () => {
+        draft.pct = Number(rng.value);
+        readout.textContent = `${draft.pct}%`;
+        aquaUpdateBlockButtons(chKey);
+      });
+
+      wrap.append(lbl, track, readout);
+      body.appendChild(wrap);
+    } else if (draft.mode === "curve") {
+      const cWrap = document.createElement("div");
+      cWrap.className = "aqua-curve-wrap";
+
+      if (chKey === "pump" && aqua.pumpRaisedCount > 0) {
+        const note = document.createElement("div");
+        note.className = "aqua-raised-note";
+        const lim = aquaLimits();
+        note.textContent = `Đường cong đọc từ thiết bị có ${aqua.pumpRaisedCount} điểm dưới ${Math.round(lim.pumpMin)}%; bản nháp đã được nâng lên tối thiểu ${Math.round(lim.pumpMin)}% (điểm cuối ≥ 60%, không giảm).`;
+        cWrap.appendChild(note);
+      }
+
+      const stage = document.createElement("div");
+      stage.className = "curve-stage aqua-curve-stage";
+      stage.id = `aqua-curve-box-${chKey}`;
+      cWrap.appendChild(stage);
+
+      const ptBar = document.createElement("div");
+      ptBar.className = "aqua-curve-pointbar";
+
+      const nav = document.createElement("div");
+      nav.className = "aqua-pt-nav";
+      const prevBtn = document.createElement("button");
+      prevBtn.type = "button";
+      prevBtn.className = "aqua-icon-btn";
+      prevBtn.textContent = "‹";
+      prevBtn.setAttribute("aria-label", "Chọn điểm trước trên đường cong");
+
+      const readout = document.createElement("span");
+      readout.className = "aqua-pt-readout";
+      readout.id = `aqua-pt-readout-${chKey}`;
+
+      const nextBtn = document.createElement("button");
+      nextBtn.type = "button";
+      nextBtn.className = "aqua-icon-btn";
+      nextBtn.textContent = "›";
+      nextBtn.setAttribute("aria-label", "Chọn điểm kế tiếp trên đường cong");
+
+      prevBtn.addEventListener("click", () => {
+        const n = (draft.curve && draft.curve.length) || 16;
+        aqua.selIdx[chKey] = (aqua.selIdx[chKey] - 1 + n) % n;
+        aquaRenderCurveSvg(stage, chKey);
+      });
+      nextBtn.addEventListener("click", () => {
+        const n = (draft.curve && draft.curve.length) || 16;
+        aqua.selIdx[chKey] = (aqua.selIdx[chKey] + 1) % n;
+        aquaRenderCurveSvg(stage, chKey);
+      });
+
+      nav.append(prevBtn, readout, nextBtn);
+
+      const hint = document.createElement("span");
+      hint.className = "aqua-pt-hint";
+      hint.textContent = chKey === "pump"
+        ? "Kéo điểm để chỉnh · ≥ 20%, điểm cuối ≥ 60%, không giảm"
+        : "Kéo từng điểm trực tiếp trên đồ thị (16 điểm)";
+
+      ptBar.append(nav, hint);
+      cWrap.appendChild(ptBar);
+      body.appendChild(cWrap);
+
+      requestAnimationFrame(() => {
+        if (stage.isConnected) aquaRenderCurveSvg(stage, chKey);
+      });
+    }
+
+    card.appendChild(body);
+
+    // Footer: Hoàn tác + Áp dụng
+    const foot = aquaBuildFooter(
+      chKey,
+      () => {
+        if (!base) return;
+        aqua.draft[chKey] = {
+          mode: base.mode,
+          mode_raw: base.mode_raw,
+          pct: base.pct,
+          min: base.min,
+          max: base.max,
+          curve: aquaCloneCurve(base.curve),
+        };
+        aquaRenderChannel(chKey);
+      },
+      () => aquaApplyChannel(chKey)
+    );
+    card.appendChild(foot);
+    aquaUpdateBlockButtons(chKey);
+  }
+
+  function aquaCurveGeom(box) {
+    const W = Math.max(320, Math.round(box.clientWidth || 540));
+    const H = Math.max(160, Math.round(box.clientHeight || 236));
+    const lim = aquaLimits();
+    const padL = 42, padR = 20, padT = 32, padB = 28;
+    const cw = W - padL - padR;
+    const ch = H - padT - padB;
+    const xOf = (t) => padL + ((Math.max(lim.tMin, Math.min(lim.tMax, t)) - lim.tMin) / (lim.tMax - lim.tMin)) * cw;
+    const yOf = (p) => padT + (1 - Math.max(0, Math.min(100, p)) / 100) * ch;
+    const tOf = (x) => lim.tMin + ((x - padL) / cw) * (lim.tMax - lim.tMin);
+    const pOf = (y) => (1 - (y - padT) / ch) * 100;
+    return { W, H, lim, padL, padR, padT, padB, cw, ch, xOf, yOf, tOf, pOf };
+  }
+
+  function aquaLiveMarkerSvg(g, pts) {
+    const liveT = aquaLiveCoolant();
+    if (liveT == null || !pts || !pts.length) return "";
+    const ct = Math.max(g.lim.tMin, Math.min(g.lim.tMax, liveT));
+    const cp = Math.round(aquaEvalCurve(pts, ct));
+    const lx = g.xOf(ct);
+    const ly = g.yOf(cp);
+    const pillHalf = 54;
+    const pillX = Math.max(g.padL + pillHalf + 2, Math.min(g.W - g.padR - pillHalf - 2, lx));
+    const tail = Math.max(-(pillHalf - 12), Math.min(pillHalf - 12, lx - pillX));
+    return `
+      <line x1="${lx.toFixed(1)}" y1="${g.padT - 4}" x2="${lx.toFixed(1)}" y2="${g.padT + g.ch}" stroke="var(--emerald)" stroke-width="1.4" stroke-dasharray="3 3" opacity="0.8"/>
+      <circle cx="${lx.toFixed(1)}" cy="${ly.toFixed(1)}" r="4.8" fill="var(--emerald)" stroke="var(--bg-base)" stroke-width="2"/>
+      <g class="live-chip" transform="translate(${pillX.toFixed(1)}, 14)">
+        <rect x="${-pillHalf}" y="-10.5" width="${pillHalf * 2}" height="21" rx="10.5"/>
+        <path class="lc-tail" d="M ${(tail - 4).toFixed(1)} 10 L ${tail.toFixed(1)} 14.5 L ${(tail + 4).toFixed(1)} 10 Z"/>
+        <circle cx="${-(pillHalf - 11)}" cy="0" r="3" fill="var(--emerald)"/>
+        <text class="lc-temp" x="${-(pillHalf - 19)}" y="3.8">${liveT.toFixed(1)}°C</text>
+        <path class="lc-arrow" d="M 6 -3 L 9.5 0 L 6 3"/>
+        <text class="lc-pct" x="${pillHalf - 8}" y="4" text-anchor="end">${cp}%</text>
+      </g>
+    `;
+  }
+
+  function aquaUpdateCurveLiveMarker(box, chKey) {
+    const draft = aqua.draft[chKey];
+    if (!draft || draft.mode !== "curve") return;
+    const liveG = box.querySelector(".aqua-live-marker");
+    if (!liveG) return;
+    const g = aquaCurveGeom(box);
+    liveG.innerHTML = aquaLiveMarkerSvg(g, draft.curve);
+  }
+
+  function aquaUpdatePointReadout(chKey) {
+    const draft = aqua.draft[chKey];
+    const el = $(`aqua-pt-readout-${chKey}`);
+    if (!el || !draft || !Array.isArray(draft.curve) || !draft.curve.length) return;
+    const idx = Math.max(0, Math.min(draft.curve.length - 1, aqua.selIdx[chKey] || 0));
+    const [t, p] = draft.curve[idx];
+    el.textContent = `Điểm #${idx + 1}/${draft.curve.length} · ${Number(t).toFixed(1)}°C → ${Math.round(Number(p))}%`;
+  }
+
+  function aquaRenderCurveSvg(box, chKey) {
+    const draft = aqua.draft[chKey];
+    if (!box || !draft || !Array.isArray(draft.curve) || !draft.curve.length) return;
+    const isPump = chKey === "pump";
+    const g = aquaCurveGeom(box);
+    box.__aquaCurve = { chKey, w: g.W, h: g.H };
+    if (aquaCurveObs && !box.__aquaObserved) {
+      aquaCurveObs.observe(box);
+      box.__aquaObserved = true;
+    }
+
+    const pts = draft.curve;
+    const n = pts.length;
+    const selIdx = Math.max(0, Math.min(n - 1, aqua.selIdx[chKey] || 0));
+    aqua.selIdx[chKey] = selIdx;
+    aquaUpdatePointReadout(chKey);
+
+    const buildInner = () => {
+      const ext = [[g.lim.tMin, pts[0][1]], ...pts, [g.lim.tMax, pts[n - 1][1]]];
+      const coords = ext.map(([t, p]) => [g.xOf(t), g.yOf(p)]);
+      const lineD = coords.map((pt, i) => `${i === 0 ? "M" : "L"} ${pt[0].toFixed(1)} ${pt[1].toFixed(1)}`).join(" ");
+      const areaD = `${lineD} L ${g.xOf(g.lim.tMax).toFixed(1)} ${(g.padT + g.ch).toFixed(1)} L ${g.xOf(g.lim.tMin).toFixed(1)} ${(g.padT + g.ch).toFixed(1)} Z`;
+      const gid = `aq-cg-${chKey}`;
+
+      let gridHtml = "";
+      [0, 25, 50, 75, 100].forEach((p) => {
+        const y = g.yOf(p);
+        gridHtml += `<line x1="${g.padL}" y1="${y.toFixed(1)}" x2="${g.W - g.padR}" y2="${y.toFixed(1)}" stroke="var(--curve-grid)" stroke-width="1"/>`;
+        gridHtml += `<text x="${g.padL - 7}" y="${(y + 4).toFixed(1)}" text-anchor="end" fill="var(--text-muted)" font-size="10.5">${p}%</text>`;
+      });
+      const stepT = (g.lim.tMax - g.lim.tMin) <= 30 ? 5 : 10;
+      for (let t = g.lim.tMin; t <= g.lim.tMax + 0.01; t += stepT) {
+        const x = g.xOf(t);
+        gridHtml += `<line x1="${x.toFixed(1)}" y1="${g.padT}" x2="${x.toFixed(1)}" y2="${g.padT + g.ch}" stroke="var(--curve-grid)" stroke-width="1"/>`;
+        gridHtml += `<text x="${x.toFixed(1)}" y="${g.H - 8}" text-anchor="middle" fill="var(--text-muted)" font-size="10.5">${Math.round(t)}°C</text>`;
+      }
+
+      let safetyHtml = "";
+      if (isPump) {
+        const yMin = g.yOf(g.lim.pumpMin);
+        const y60 = g.yOf(60);
+        safetyHtml = `
+          <rect x="${g.padL}" y="${yMin.toFixed(1)}" width="${g.cw}" height="${(g.padT + g.ch - yMin).toFixed(1)}" fill="var(--danger)" opacity="0.08"/>
+          <line x1="${g.padL}" y1="${yMin.toFixed(1)}" x2="${g.W - g.padR}" y2="${yMin.toFixed(1)}" stroke="var(--danger)" stroke-width="1" stroke-dasharray="4 3" opacity="0.65"/>
+          <text x="${g.padL + 6}" y="${(yMin - 4).toFixed(1)}" fill="var(--danger)" font-size="9.5" opacity="0.85">Tối thiểu ${Math.round(g.lim.pumpMin)}%</text>
+          <line x1="${(g.W - g.padR - 26).toFixed(1)}" y1="${y60.toFixed(1)}" x2="${g.W - g.padR}" y2="${y60.toFixed(1)}" stroke="var(--accent-2)" stroke-width="1.2" stroke-dasharray="3 2" opacity="0.75"/>
+        `;
+      }
+
+      const curSel = aqua.selIdx[chKey] || 0;
+      let nodesHtml = "";
+      pts.forEach(([t, p], i) => {
+        const cx = g.xOf(t);
+        const cy = g.yOf(p);
+        const isSel = i === curSel;
+        const showLbl = isSel || i === 0 || i === n - 1;
+        const lblY = cy < g.padT + 20 ? cy + 18 : cy - 11;
+        nodesHtml += `
+          <g class="curve-node" data-idx="${i}">
+            ${showLbl ? `<text x="${cx.toFixed(1)}" y="${lblY.toFixed(1)}" text-anchor="middle" fill="${isSel ? "var(--text-primary)" : "var(--text-secondary)"}" font-size="${isSel ? "12" : "10"}" font-weight="${isSel ? "700" : "600"}">${Math.round(p)}%</text>` : ""}
+            ${isSel ? `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="10" fill="var(--curve-stroke)" fill-opacity="0.22"/>` : ""}
+            <circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${isSel ? 6.5 : 4.6}" fill="var(--bg-base)" stroke="var(--curve-stroke)" stroke-width="${isSel ? 2.6 : 2}" class="curve-handle" data-idx="${i}"/>
+            <circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="12" fill="transparent" class="curve-handle" data-idx="${i}"/>
+          </g>
+        `;
+      });
+
+      return `
+        <defs>
+          <linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="var(--curve-stroke)" stop-opacity="0.28"/>
+            <stop offset="100%" stop-color="var(--curve-stroke)" stop-opacity="0.01"/>
+          </linearGradient>
+        </defs>
+        ${gridHtml}
+        ${safetyHtml}
+        <path d="${areaD}" fill="url(#${gid})"/>
+        <path d="${lineD}" fill="none" stroke="var(--curve-stroke)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+        <g class="aqua-live-marker">${aquaLiveMarkerSvg(g, pts)}</g>
+        ${nodesHtml}
+      `;
+    };
+
+    box.innerHTML = `<svg class="curve-svg" viewBox="0 0 ${g.W} ${g.H}">${buildInner()}</svg>`;
+    const svg = box.querySelector("svg");
+    if (!svg) return;
+
+    svg.addEventListener("pointerdown", (ev) => {
+      const target = ev.target && ev.target.closest ? ev.target.closest(".curve-handle") : null;
+      if (!target) return;
+      if (!aquaDeviceConfigurable("d5") || aqua.busy[chKey] || aqua.busy["restore:d5"]) return;
+      ev.preventDefault();
+      const idx = Number(target.dataset.idx);
+      aqua.selIdx[chKey] = idx;
+      aqua.dragging = true;
+      state.activeDrag = true;
+      svg.setPointerCapture(ev.pointerId);
+
+      const move = (e) => {
+        const rect = svg.getBoundingClientRect();
+        const sx = ((e.clientX - rect.left) / rect.width) * g.W;
+        const sy = ((e.clientY - rect.top) / rect.height) * g.H;
+        const prevT = idx === 0 ? g.lim.tMin : pts[idx - 1][0] + 0.1;
+        const nextT = idx === n - 1 ? g.lim.tMax : pts[idx + 1][0] - 0.1;
+        const rawT = Math.round(g.tOf(sx) * 2) / 2;
+        const nt = Math.round(Math.max(prevT, Math.min(nextT, rawT)) * 10) / 10;
+        const minP = isPump ? (idx === n - 1 ? 60 : g.lim.pumpMin) : 0;
+        const np = Math.max(minP, Math.min(100, Math.round(g.pOf(sy))));
+        pts[idx] = [nt, np];
+
+        if (isPump) {
+          for (let j = idx + 1; j < n; j++) {
+            if (pts[j][1] < np) pts[j][1] = np;
+          }
+          for (let j = idx - 1; j >= 0; j--) {
+            if (pts[j][1] > np) pts[j][1] = Math.max(g.lim.pumpMin, np);
+          }
+          if (pts[n - 1][1] < 60) pts[n - 1][1] = 60;
+        }
+        svg.innerHTML = buildInner();
+        aquaUpdatePointReadout(chKey);
+        aquaUpdateBlockButtons(chKey);
+      };
+
+      const up = () => {
+        aqua.dragging = false;
+        state.activeDrag = false;
+        svg.removeEventListener("pointermove", move);
+        svg.removeEventListener("pointerup", up);
+        svg.removeEventListener("pointercancel", up);
+        aquaRenderCurveSvg(box, chKey);
+        aquaUpdateBlockButtons(chKey);
+      };
+
+      svg.innerHTML = buildInner();
+      aquaUpdatePointReadout(chKey);
+      svg.addEventListener("pointermove", move);
+      svg.addEventListener("pointerup", up);
+      svg.addEventListener("pointercancel", up);
+    });
+  }
+
+  async function aquaApplyChannel(chKey) {
+    const draft = aqua.draft[chKey];
+    const base = aqua.base[chKey];
+    if (!draft || !aquaDeviceConfigurable("d5")) return;
+    if (draft.mode !== "manual" && draft.mode !== "curve") return;
+
+    const fn = aquaApi("aqua_set_channel");
+    if (!fn) {
+      toast("Chưa có dữ liệu (API chưa sẵn sàng).", true);
+      return;
+    }
+
+    if (chKey === "pump") {
+      const fromSrc = base && base.mode === "curve" && aqua.pumpRawCurve
+        ? Object.assign({}, base, { curve: aqua.pumpRawCurve })
+        : (base && base.mode === "manual" && aquaFin(base.rawPct)
+          ? Object.assign({}, base, { pct: base.rawPct })
+          : base);
+      const fromTxt = aquaFormatChannelSummary(fromSrc);
+      const toTxt = aquaFormatChannelSummary(draft);
+      const ok = await askConfirm({
+        eyebrow: "BƠM D5 NEXT",
+        title: "Xác nhận áp dụng cho bơm",
+        message: `Thay đổi bơm D5 NEXT từ ${fromTxt} sang ${toTxt}? Cấu hình sẽ được ghi trực tiếp vào thiết bị.`,
+        okText: "Áp dụng cho bơm",
+        cancelText: "Huỷ",
+      });
+      if (!ok) return;
+    }
+
+    const patch = draft.mode === "manual"
+      ? { mode: "manual", pct: Number(draft.pct) }
+      : { mode: "curve", curve: draft.curve.map(([t, p]) => [Number(t), Number(p)]) };
+
+    aqua.busy[chKey] = true;
+    aquaUpdateBlockButtons(chKey);
+    try {
+      const res = await fn(chKey, patch);
+      if (res && res.ok) {
+        if (res.d5 && typeof res.d5 === "object") {
+          if (!aqua.info) aqua.info = {};
+          aqua.info.d5 = res.d5;
+          if (res.d5[chKey]) aquaSyncChannel(chKey, res.d5[chKey], true);
+          aquaUpdateHeroLive();
+        } else {
+          aquaSyncChannel(chKey, Object.assign({}, draft), true);
+        }
+        aquaRenderChannel(chKey);
+        toast(`Đã áp dụng cấu hình ${AQUA_CHANNEL_LABELS[chKey] || chKey} D5 NEXT.`);
+      } else {
+        toast((res && res.error) ? String(res.error) : "Không áp dụng được cấu hình kênh.", true);
+      }
+    } catch (e) {
+      toast((e && e.message) || "Lỗi khi ghi cấu hình kênh.", true);
+    } finally {
+      aqua.busy[chKey] = false;
+      aquaUpdateBlockButtons(chKey);
+    }
+  }
+
+  // -------------------- Lighting: Brightness / On-Off --------------------
+  function aquaRenderLightBar(device) {
+    const wrap = $(`aqua-light-bar-${device}`);
+    const card = $(`aqua-light-${device}`);
+    if (!wrap) return;
+    wrap.innerHTML = "";
+    const conn = aquaDeviceConnected(device);
+    if (card) card.classList.toggle("aqua-is-offline", !conn);
+
+    const k = `light:${device}`;
+    const draft = aqua.draft[k];
+    const base = aqua.base[k];
+    const devInfo = aqua.info && aqua.info[device];
+
+    if (!draft || !devInfo || !devInfo.ok) {
+      const empty = document.createElement("div");
+      empty.className = "aqua-empty-state";
+      empty.textContent = (devInfo && !devInfo.ok && devInfo.error) ? String(devInfo.error) : "Chưa có dữ liệu";
+      wrap.appendChild(empty);
+      return;
+    }
+
+    const devName = device === "d5" ? "D5 NEXT" : "LEAKSHIELD";
+    const top = document.createElement("div");
+    top.className = "aqua-light-bar-top";
+
+    const swGrp = document.createElement("div");
+    swGrp.className = "aqua-light-sw-group";
+    const swLbl = document.createElement("span");
+    swLbl.textContent = draft.on ? "Bật đèn" : "Tắt đèn";
+    const sw = document.createElement("button");
+    sw.type = "button";
+    sw.className = "watch-switch";
+    sw.setAttribute("role", "switch");
+    sw.setAttribute("aria-checked", draft.on ? "true" : "false");
+    sw.setAttribute("aria-label", `Bật hoặc tắt đèn ${devName}`);
+    const knob = document.createElement("span");
+    knob.className = "knob";
+    sw.appendChild(knob);
+    sw.addEventListener("click", () => {
+      draft.on = !draft.on;
+      setSwitch(sw, draft.on);
+      swLbl.textContent = draft.on ? "Bật đèn" : "Tắt đèn";
+      aquaUpdateBlockButtons(k);
+    });
+    swGrp.append(swLbl, sw);
+
+    const slWrap = document.createElement("div");
+    slWrap.className = "leica-slider-wrap";
+    const brMicro = document.createElement("span");
+    brMicro.className = "micro-label";
+    brMicro.textContent = "ĐỘ SÁNG";
+
+    const track = document.createElement("div");
+    track.className = "leica-track";
+    const rng = document.createElement("input");
+    rng.type = "range";
+    rng.min = "0";
+    rng.max = "100";
+    rng.step = "1";
+    rng.value = String(Math.round(draft.brightness));
+    rng.setAttribute("aria-label", `Độ sáng đèn ${devName}`);
+    const ticks = document.createElement("div");
+    ticks.className = "leica-ticks";
+    ticks.setAttribute("aria-hidden", "true");
+    track.append(rng, ticks);
+
+    const readout = document.createElement("span");
+    readout.className = "slider-readout";
+    readout.textContent = `${Math.round(draft.brightness)}%`;
+
+    rng.addEventListener("input", () => {
+      draft.brightness = Number(rng.value);
+      readout.textContent = `${draft.brightness}%`;
+      aquaUpdateBlockButtons(k);
+    });
+    slWrap.append(brMicro, track, readout);
+
+    top.append(swGrp, slWrap);
+    wrap.appendChild(top);
+
+    const foot = aquaBuildFooter(
+      k,
+      () => {
+        if (!base) return;
+        aqua.draft[k] = { brightness: base.brightness, on: base.on };
+        aquaRenderLightBar(device);
+      },
+      () => aquaApplyLight(device)
+    );
+    wrap.appendChild(foot);
+    aquaUpdateBlockButtons(k);
+  }
+
+  async function aquaApplyLight(device) {
+    const k = `light:${device}`;
+    const draft = aqua.draft[k];
+    const base = aqua.base[k];
+    if (!draft || !base || !aquaDeviceConfigurable(device)) return;
+
+    const fn = aquaApi("aqua_set_light");
+    if (!fn) {
+      toast("Chưa có dữ liệu (API chưa sẵn sàng).", true);
+      return;
+    }
+
+    const patch = {};
+    if (Math.round(draft.brightness) !== Math.round(base.brightness)) patch.brightness = Math.round(draft.brightness);
+    if (!!draft.on !== !!base.on) patch.on = !!draft.on;
+    if (!Object.keys(patch).length) return;
+
+    aqua.busy[k] = true;
+    aquaUpdateBlockButtons(k);
+    try {
+      const res = await fn(device, patch);
+      if (res && res.ok) {
+        const devData = res[device];
+        if (devData && typeof devData === "object") {
+          if (!aqua.info) aqua.info = {};
+          aqua.info[device] = devData;
+          if (devData.light) aquaSyncLight(device, devData.light, true);
+          aquaUpdateHeroLive();
+        } else {
+          aquaSyncLight(device, draft, true);
+        }
+        aquaRenderLightBar(device);
+        toast(`Đã áp dụng độ sáng đèn ${device === "d5" ? "D5 NEXT" : "LEAKSHIELD"}.`);
+      } else {
+        toast((res && res.error) ? String(res.error) : "Không áp dụng được cài đặt đèn.", true);
+      }
+    } catch (e) {
+      toast((e && e.message) || "Lỗi khi ghi cài đặt đèn.", true);
+    } finally {
+      aqua.busy[k] = false;
+      aquaUpdateBlockButtons(k);
+    }
+  }
+
+  // -------------------- Lighting: Dynamic RGB Zones --------------------
+  function aquaRenderRgbZone(device, zone) {
+    const box = $(`aqua-rgb-${device}-${zone}`);
+    if (!box) return;
+    box.innerHTML = "";
+
+    const zoneKey = `${device}:${zone}`;
+    const blockKey = `rgb:${zoneKey}`;
+    const zoneTitle = AQUA_ZONE_LABELS[zoneKey] || zone;
+    const devName = device === "d5" ? "D5 NEXT" : "LEAKSHIELD";
+
+    const head = document.createElement("div");
+    head.className = "aqua-zone-head";
+    const title = document.createElement("span");
+    title.className = "aqua-zone-title";
+    title.textContent = zoneTitle;
+    head.appendChild(title);
+    box.appendChild(head);
+
+    const draft = aqua.draft[blockKey];
+    const base = aqua.base[blockKey];
+    const devInfo = aqua.info && aqua.info[device];
+
+    if (!draft || !devInfo || !devInfo.ok) {
+      const empty = document.createElement("div");
+      empty.className = "aqua-empty-state";
+      empty.textContent = "Chưa có dữ liệu";
+      box.appendChild(empty);
+      return;
+    }
+
+    const effects = aquaEffectsFor(device);
+    const effDef = aquaFindEffect(device, draft.effect);
+
+    const fields = document.createElement("div");
+    fields.className = "aqua-zone-fields";
+
+    // Effect dropdown
+    const effBlock = document.createElement("div");
+    effBlock.className = "field-block";
+    const effLbl = document.createElement("span");
+    effLbl.className = "field-label";
+    effLbl.textContent = "Hiệu ứng";
+    const effSel = document.createElement("select");
+    effSel.className = "glass-select";
+    effSel.setAttribute("aria-label", `Hiệu ứng ${zoneTitle} ${devName}`);
+
+    if (!effDef) {
+      const unkOpt = document.createElement("option");
+      unkOpt.value = "";
+      unkOpt.textContent = "Hiệu ứng khác (đặt từ aquasuite)";
+      unkOpt.selected = true;
+      effSel.appendChild(unkOpt);
+    }
+    effects.forEach((ef) => {
+      const opt = document.createElement("option");
+      opt.value = String(ef.id);
+      opt.textContent = String(ef.name || ef.id);
+      if (effDef && ef.id === effDef.id) opt.selected = true;
+      effSel.appendChild(opt);
+    });
+
+    effSel.addEventListener("change", () => {
+      const picked = effSel.value;
+      if (!picked) {
+        draft.effect = null;
+      } else {
+        draft.effect = picked;
+        const nextDef = aquaFindEffect(device, picked);
+        if (nextDef) aquaEnsureRgbDefaults(draft, nextDef);
+      }
+      aquaRenderRgbZone(device, zone);
+    });
+
+    effBlock.append(effLbl, effSel);
+    fields.appendChild(effBlock);
+
+    if (!effDef) {
+      const unkNote = document.createElement("div");
+      unkNote.className = "aqua-unknown-eff-note";
+      const rawSuffix = draft.effect_raw != null ? ` (mã #${draft.effect_raw})` : "";
+      unkNote.textContent = `Hiệu ứng khác (đặt từ aquasuite)${rawSuffix}. Chọn một hiệu ứng trong danh sách ở trên để chỉnh sửa.`;
+      fields.appendChild(unkNote);
+    } else {
+      aquaEnsureRgbDefaults(draft, effDef);
+
+      // 1. Colors
+      const cSpec = effDef.colors || {};
+      const cMin = Math.max(0, Number(cSpec.min || 0));
+      const cMax = Math.max(cMin, Number(cSpec.max || 0));
+      const cLabels = Array.isArray(cSpec.labels) ? cSpec.labels : [];
+
+      if (cMax > 0) {
+        const colBlock = document.createElement("div");
+        colBlock.className = "field-block";
+        const colLbl = document.createElement("span");
+        colLbl.className = "field-label";
+        colLbl.textContent = cMax > 1 ? `Màu sắc (${draft.colors.length}/${cMax})` : "Màu sắc";
+        colBlock.appendChild(colLbl);
+
+        const colList = document.createElement("div");
+        colList.className = "aqua-color-list";
+
+        draft.colors.forEach((hexVal, ci) => {
+          const item = document.createElement("div");
+          item.className = "aqua-color-item";
+
+          const topRow = document.createElement("div");
+          topRow.className = "aqua-color-item-top";
+
+          const inp = document.createElement("input");
+          inp.type = "color";
+          inp.className = "color-input";
+          inp.value = aquaValidHex(hexVal);
+          const lblTxt = cLabels[ci] ? String(cLabels[ci]) : `Màu ${ci + 1}`;
+          inp.setAttribute("aria-label", `${lblTxt} - ${zoneTitle} ${devName}`);
+
+          const lblSpan = document.createElement("span");
+          lblSpan.className = "aqua-color-lbl";
+          lblSpan.textContent = lblTxt;
+
+          const hexSpan = document.createElement("span");
+          hexSpan.className = "aqua-color-hex";
+          hexSpan.textContent = inp.value.toUpperCase();
+
+          inp.addEventListener("input", () => {
+            draft.colors[ci] = aquaValidHex(inp.value);
+            hexSpan.textContent = draft.colors[ci].toUpperCase();
+            aquaUpdateBlockButtons(blockKey);
+          });
+
+          topRow.append(inp, lblSpan, hexSpan);
+
+          if (draft.colors.length > cMin) {
+            const delBtn = document.createElement("button");
+            delBtn.type = "button";
+            delBtn.className = "aqua-icon-btn";
+            delBtn.textContent = "×";
+            delBtn.setAttribute("aria-label", `Xoá ${lblTxt}`);
+            delBtn.addEventListener("click", () => {
+              draft.colors.splice(ci, 1);
+              aquaRenderRgbZone(device, zone);
+            });
+            topRow.appendChild(delBtn);
+          }
+
+          const swRow = document.createElement("div");
+          swRow.className = "aqua-color-swatches";
+          SWATCHES.forEach((swHex) => {
+            const swBtn = document.createElement("button");
+            swBtn.type = "button";
+            swBtn.className = "swatch-btn";
+            swBtn.style.background = swHex;
+            swBtn.title = swHex;
+            swBtn.setAttribute("aria-label", `Chọn màu ${swHex}`);
+            swBtn.addEventListener("click", () => {
+              draft.colors[ci] = aquaValidHex(swHex);
+              inp.value = draft.colors[ci];
+              hexSpan.textContent = draft.colors[ci].toUpperCase();
+              aquaUpdateBlockButtons(blockKey);
+            });
+            swRow.appendChild(swBtn);
+          });
+
+          item.append(topRow, swRow);
+          colList.appendChild(item);
+        });
+
+        colBlock.appendChild(colList);
+
+        if (draft.colors.length < cMax) {
+          const addBtn = document.createElement("button");
+          addBtn.type = "button";
+          addBtn.className = "glass-pill pill-sm";
+          addBtn.style.alignSelf = "flex-start";
+          addBtn.textContent = "+ Thêm màu";
+          addBtn.addEventListener("click", () => {
+            draft.colors.push(SWATCHES[draft.colors.length % SWATCHES.length].toLowerCase());
+            aquaRenderRgbZone(device, zone);
+          });
+          colBlock.appendChild(addBtn);
+        }
+
+        fields.appendChild(colBlock);
+      }
+
+      // 2. Dynamic Params (sliders)
+      (effDef.params || []).forEach((p) => {
+        const pRow = document.createElement("div");
+        pRow.className = "aqua-param-row";
+
+        const pHead = document.createElement("div");
+        pHead.className = "aqua-param-head";
+        const pLbl = document.createElement("span");
+        pLbl.className = "field-label";
+        const lblText = String(p.label || p.key);
+        pLbl.textContent = lblText;
+
+        const curVal = aquaFin(draft.params[p.key]) ? Number(draft.params[p.key]) : Number(p.default ?? p.min ?? 0);
+        const pVal = document.createElement("span");
+        pVal.className = "aqua-param-val";
+        pVal.textContent = String(curVal);
+        pHead.append(pLbl, pVal);
+
+        const track = document.createElement("div");
+        track.className = "leica-track";
+        track.style.paddingBottom = "4px";
+        const rng = document.createElement("input");
+        rng.type = "range";
+        rng.min = String(aquaFin(p.min) ? Number(p.min) : 0);
+        rng.max = String(aquaFin(p.max) ? Number(p.max) : 100);
+        rng.step = "1";
+        rng.value = String(curVal);
+        rng.setAttribute("aria-label", `${lblText} - ${zoneTitle} ${devName}`);
+        rng.addEventListener("input", () => {
+          draft.params[p.key] = Number(rng.value);
+          pVal.textContent = String(draft.params[p.key]);
+          aquaUpdateBlockButtons(blockKey);
+        });
+        track.appendChild(rng);
+
+        pRow.append(pHead, track);
+        fields.appendChild(pRow);
+      });
+
+      // 3. Dynamic Flags (switches)
+      (effDef.flags || []).forEach((f) => {
+        const fRow = document.createElement("div");
+        fRow.className = "aqua-flag-row";
+        const fLbl = document.createElement("span");
+        const lblText = String(f.label || f.key);
+        fLbl.textContent = lblText;
+
+        const sw = document.createElement("button");
+        sw.type = "button";
+        sw.className = "watch-switch";
+        sw.setAttribute("role", "switch");
+        const checked = !!(draft.flags[f.key] !== undefined ? draft.flags[f.key] : f.default);
+        sw.setAttribute("aria-checked", checked ? "true" : "false");
+        sw.setAttribute("aria-label", `${lblText} - ${zoneTitle} ${devName}`);
+        const knob = document.createElement("span");
+        knob.className = "knob";
+        sw.appendChild(knob);
+
+        sw.addEventListener("click", () => {
+          draft.flags[f.key] = !draft.flags[f.key];
+          setSwitch(sw, draft.flags[f.key]);
+          aquaUpdateBlockButtons(blockKey);
+        });
+
+        fRow.append(fLbl, sw);
+        fields.appendChild(fRow);
+      });
+    }
+
+    box.appendChild(fields);
+
+    const foot = aquaBuildFooter(
+      blockKey,
+      () => {
+        if (!base) return;
+        const reverted = aquaCloneRgb(base);
+        const bDef = aquaFindEffect(device, reverted.effect);
+        if (bDef) aquaEnsureRgbDefaults(reverted, bDef);
+        aqua.draft[blockKey] = reverted;
+        aquaRenderRgbZone(device, zone);
+      },
+      () => aquaApplyRgb(device, zone)
+    );
+    box.appendChild(foot);
+    aquaUpdateBlockButtons(blockKey);
+  }
+
+  async function aquaApplyRgb(device, zone) {
+    const blockKey = `rgb:${device}:${zone}`;
+    const draft = aqua.draft[blockKey];
+    if (!draft || !draft.effect || !aquaDeviceConfigurable(device)) return;
+
+    const fn = aquaApi("aqua_set_rgb");
+    if (!fn) {
+      toast("Chưa có dữ liệu (API chưa sẵn sàng).", true);
+      return;
+    }
+
+    const effDef = aquaFindEffect(device, draft.effect);
+    if (!effDef) return;
+    aquaEnsureRgbDefaults(draft, effDef);
+
+    const paramsOut = {};
+    (effDef.params || []).forEach((p) => { paramsOut[p.key] = Number(draft.params[p.key]); });
+    const flagsOut = {};
+    (effDef.flags || []).forEach((f) => { flagsOut[f.key] = !!draft.flags[f.key]; });
+
+    const payload = {
+      effect: draft.effect,
+      colors: draft.colors.slice(),
+      params: paramsOut,
+      flags: flagsOut,
+    };
+
+    aqua.busy[blockKey] = true;
+    aquaUpdateBlockButtons(blockKey);
+    try {
+      const res = await fn(device, zone, payload);
+      if (res && res.ok) {
+        const devData = res[device];
+        if (devData && typeof devData === "object") {
+          if (!aqua.info) aqua.info = {};
+          aqua.info[device] = devData;
+          if (devData.rgb && devData.rgb[zone]) aquaSyncRgb(device, zone, devData.rgb[zone], true);
+          aquaUpdateHeroLive();
+        } else {
+          aquaSyncRgb(device, zone, payload, true);
+        }
+        aquaRenderRgbZone(device, zone);
+        toast(`Đã áp dụng đèn ${AQUA_ZONE_LABELS[`${device}:${zone}`] || zone}.`);
+      } else {
+        toast((res && res.error) ? String(res.error) : "Không áp dụng được hiệu ứng đèn.", true);
+      }
+    } catch (e) {
+      toast((e && e.message) || "Lỗi khi ghi hiệu ứng đèn.", true);
+    } finally {
+      aqua.busy[blockKey] = false;
+      aquaUpdateBlockButtons(blockKey);
+    }
+  }
+
+  // -------------------- Restore Device Backup --------------------
+  async function aquaRestoreDevice(device) {
+    if (!aquaDeviceConfigurable(device)) return;
+    const fn = aquaApi("aqua_restore");
+    if (!fn) {
+      toast("Chưa có dữ liệu (API chưa sẵn sàng).", true);
+      return;
+    }
+    const devInfo = aqua.info && aqua.info[device];
+    const backup = devInfo && devInfo.backup ? String(devInfo.backup) : null;
+    if (!backup) return;
+
+    const devName = device === "d5" ? "D5 NEXT" : "LEAKSHIELD";
+    const ok = await askConfirm({
+      eyebrow: "KHÔI PHỤC CẤU HÌNH GỐC",
+      title: `Khôi phục ${devName}?`,
+      message: `Đưa ${device === "d5" ? "tốc độ bơm, tốc độ quạt và đèn" : "đèn"} của ${devName} về như lúc sao lưu (${backup})? Các cài đặt khác chỉnh trong aquasuite được giữ nguyên.`,
+      okText: "Khôi phục",
+      cancelText: "Huỷ",
+    });
+    if (!ok) return;
+
+    const rKey = `restore:${device}`;
+    aqua.busy[rKey] = true;
+    aquaUpdateHeroLive();
+    if (device === "d5") {
+      ["pump", "fan", "light:d5", "rgb:d5:ring", "rgb:d5:header"].forEach(aquaUpdateBlockButtons);
+    } else {
+      ["light:leak", "rgb:leak:ring"].forEach(aquaUpdateBlockButtons);
+    }
+
+    try {
+      const res = await fn(device);
+      if (res && res.ok) {
+        if (res[device] && typeof res[device] === "object") {
+          if (!aqua.info) aqua.info = {};
+          aqua.info[device] = res[device];
+          aquaSyncDevice(device, res[device], true);
+        }
+        aquaRenderAll();
+        toast(`Đã khôi phục cấu hình gốc cho ${devName}.`);
+      } else {
+        toast((res && res.error) ? String(res.error) : `Không khôi phục được ${devName}.`, true);
+      }
+    } catch (e) {
+      toast((e && e.message) || `Lỗi khi khôi phục ${devName}.`, true);
+    } finally {
+      aqua.busy[rKey] = false;
+      aquaUpdateHeroLive();
+      if (device === "d5") {
+        ["pump", "fan", "light:d5", "rgb:d5:ring", "rgb:d5:header"].forEach(aquaUpdateBlockButtons);
+      } else {
+        ["light:leak", "rgb:leak:ring"].forEach(aquaUpdateBlockButtons);
+      }
+    }
+  }
+
+  // =========================================================================
   //  GLOBAL EVENT WIRING & BOOTSTRAP
   // =========================================================================
   function bindStaticEvents() {
@@ -5505,10 +7324,27 @@
     $("btn-back-home").addEventListener("click", () => navigate("home"));
     $("btn-quick-swap").addEventListener("click", () => {
       if (state.view === "mb") navigate("gpu", state.gpuSub);
+      else if (state.view === "gpu") navigate("aqua");
       else navigate("mb", state.mbSub);
     });
     $("home-mb-trigger").addEventListener("click", () => navigate("mb", "lcd"));
     $("home-gpu-trigger").addEventListener("click", () => navigate("gpu", "turzx"));
+    const homeAqua = $("home-aqua-trigger");
+    if (homeAqua) {
+      homeAqua.addEventListener("click", () => navigate("aqua"));
+      homeAqua.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          navigate("aqua");
+        }
+      });
+    }
+    const aquaReload = $("btn-aqua-reload");
+    if (aquaReload) aquaReload.addEventListener("click", () => aquaLoadInfo(true, true));
+    const aquaRestD5 = $("btn-aqua-restore-d5");
+    if (aquaRestD5) aquaRestD5.addEventListener("click", () => aquaRestoreDevice("d5"));
+    const aquaRestLeak = $("btn-aqua-restore-leak");
+    if (aquaRestLeak) aquaRestLeak.addEventListener("click", () => aquaRestoreDevice("leak"));
     document.querySelectorAll(".chan-row[data-nav]").forEach((row) => {
       row.addEventListener("click", () => {
         const [v, s] = row.dataset.nav.split(":");

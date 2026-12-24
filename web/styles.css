@@ -872,13 +872,6 @@ html[data-theme="light"] .brand-icon-light { display: block; }
 .editorial-stats.ed-six .ed-lbl {
   margin-top: 5px;
 }
-.ed-unit {
-  font-size: 0.38em;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  margin-left: 6px;
-  color: var(--text-secondary);
-}
 .ed-stat.ed-alarm .ed-val { color: var(--water-hot, var(--danger)); }
 .ed-stat.ed-alarm .ed-lbl .dot { background: var(--danger); box-shadow: 0 0 10px var(--danger); }
 
@@ -4302,7 +4295,9 @@ html[data-skin="astral"] .home-telemetry-block .hairline-strong {
 
 
 /* Canh bao nuoc tren trang chu: thang cac skin to chu gradient (Astral) */
-html[data-skin] .ed-stat.ed-alarm .ed-val {
+html[data-skin] .ed-stat.ed-alarm .ed-val,
+.ha-val.ha-alarm,
+html[data-skin] .ha-val.ha-alarm {
   background: none;
   color: var(--water-hot, var(--danger));
   -webkit-text-fill-color: currentColor;
@@ -4766,4 +4761,884 @@ html[data-skin] .ed-stat.ed-alarm .ed-val {
   font-size: 11px;
   color: var(--text-muted);
   margin-top: 2px;
+}
+
+/* =========================================================================
+   HOME AQUA COMPUTER CARD & VIEW-AQUA (D5 NEXT + LEAKSHIELD)
+   ========================================================================= */
+
+/* Home showroom bottom row: GPU + Aqua Computer card side-by-side */
+.home-devices-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.32fr) minmax(220px, 0.94fr);
+  gap: 16px;
+  align-items: end;
+  /* chiem dung phan cao con lai; con ben trong co theo cqh nen khong de len so lieu / console */
+  flex: 1 1 0;
+  min-height: 0;
+  margin-top: 8px;
+  container-type: size;
+}
+.home-devices-row .home-gpu-block {
+  padding-top: 0;
+  min-width: 0;
+}
+.home-devices-row .gpu-side-hero {
+  width: 100%;
+  max-width: 520px;
+  max-height: min(240px, calc(100cqh - 34px));
+}
+.home-aqua-block {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  min-width: 0;
+  min-height: 0;
+}
+.home-aqua-card {
+  padding: 11px 13px 12px;
+  border-radius: var(--radius-subpanel);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  cursor: pointer;
+  outline: none;
+  transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1), border-color 0.18s ease, box-shadow 0.2s ease;
+}
+.home-aqua-card:hover,
+.home-aqua-card:focus-visible {
+  transform: translateY(-3px);
+  border-color: var(--glass-edge-hi);
+  box-shadow: var(--glass-shadow), 0 0 0 1px var(--accent-ring), inset 0 1px 0 var(--glass-shine-top);
+}
+.home-aqua-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-right: 6px;
+}
+.home-aqua-st {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.home-aqua-chev {
+  font-size: 16px;
+  line-height: 1;
+  color: var(--text-muted);
+  transition: transform 0.16s ease, color 0.16s ease;
+}
+.home-aqua-card:hover .home-aqua-chev {
+  transform: translateX(3px);
+  color: var(--text-primary);
+}
+.home-aqua-thumbs {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 14px;
+  padding: 2px 4px;
+}
+.home-aqua-thumbs img {
+  height: clamp(50px, 8.8vh, 84px);
+  width: auto;
+  max-width: 44%;
+  object-fit: contain;
+  filter: var(--hw-shadow);
+  transition: transform 0.22s ease;
+}
+.home-aqua-card:hover .home-aqua-thumbs img {
+  transform: translateY(-2px);
+}
+.home-aqua-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  padding-top: 7px;
+  border-top: 1px solid var(--hairline);
+  grid-template-columns: repeat(3, auto);
+  justify-content: space-between;
+}
+.ha-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.ha-val {
+  font-family: var(--font-display);
+  font-size: clamp(13px, 1.2vw, 16px);
+  font-weight: 600;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ha-lbl {
+  font-family: var(--font-label);
+  font-size: 8.5px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+@media (max-width: 1180px) {
+  .home-devices-row {
+    grid-template-columns: minmax(0, 1.15fr) minmax(200px, 1fr);
+    gap: 12px;
+  }
+  .home-aqua-card {
+    padding: 9px 10px 10px;
+    gap: 6px;
+  }
+  .home-aqua-thumbs img {
+    height: clamp(44px, 7vh, 66px);
+  }
+}
+/* Hang thiet bi thap: bo dong tieu de trong the, thu nho anh */
+@container (max-height: 245px) {
+  .home-aqua-head { display: none; }
+  .home-aqua-card { padding: 8px 12px 9px; gap: 5px; }
+  .home-aqua-thumbs img { height: clamp(40px, calc(100cqh - 100px), 84px); }
+  .home-aqua-stats { padding-top: 5px; }
+}
+/* Rat thap: anh va so lieu nam chung mot hang */
+@container (max-height: 138px) {
+  .home-devices-row .hw-eyebrow { display: none; }
+  .home-devices-row .hw-gpu-click { padding: 0; }
+  .home-devices-row .gpu-side-hero { max-height: 100cqh; }
+  .home-aqua-card { flex-direction: row; align-items: center; gap: 10px; padding: 6px 10px; }
+  .home-aqua-thumbs { flex: 0 0 auto; gap: 6px; padding: 0; }
+  .home-aqua-thumbs img { height: 34px; max-width: none; }
+  .home-aqua-stats { flex: 1 1 auto; padding-top: 0; border-top: 0; grid-template-columns: repeat(3, auto); justify-content: space-between; }
+  .home-aqua-stats .ha-val { font-size: 13px; }
+  .home-aqua-stats .ha-lbl { letter-spacing: 0.04em; }
+}
+@container (max-height: 138px) and (max-width: 600px) {
+  .home-aqua-thumbs { display: none; }
+}
+@container (max-height: 60px) {
+  .home-aqua-thumbs { display: none; }
+  .home-aqua-card { padding: 4px 12px; }
+}
+@media (max-height: 820px) {
+  .home-devices-row { grid-template-columns: minmax(0, 1.05fr) minmax(200px, 1fr); }
+}
+@media (max-height: 760px) {
+  .home-right-col { padding-top: 6px; }
+  .view-home { gap: 8px; }
+  .home-right-col .home-telemetry-block .telemetry-eyebrow { margin-bottom: 8px; letter-spacing: 0.06em; flex-wrap: nowrap; white-space: nowrap; overflow: hidden; }
+  .home-right-col #home-rig-line { letter-spacing: 0.02em; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .home-telemetry-block .hairline { margin: 8px 0 0; }
+  .editorial-stats.ed-six { row-gap: 6px; }
+}
+
+/* ---------------- VIEW 4: AQUA COMPUTER ---------------- */
+.view-aqua {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.aqua-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  margin: 0 -10px;
+  padding: 2px 14px 24px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.aqua-scroll .glass-panel {
+  box-shadow: var(--ws-panel-shadow), inset 0 1px 0 var(--glass-shine-top), inset 0 -1px 0 var(--glass-shine-bot);
+}
+
+.aqua-topbar {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 0 2px;
+}
+.aqua-title-row {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 3px;
+}
+.aqua-title-row h2 {
+  font-family: var(--font-heading);
+  font-size: 22px;
+  font-weight: var(--heading-weight);
+  letter-spacing: -0.01em;
+}
+.aqua-topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Notice banners */
+.aqua-notice-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: var(--radius-card);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+.aqua-notice-warn {
+  border: 1px solid var(--warn-note-border);
+  background: var(--warn-note-bg);
+  color: var(--warn-note-strong);
+  font-weight: 500;
+}
+.aqua-notice-info {
+  border: 1px solid var(--hairline-strong);
+  background: var(--surface-subtle);
+  color: var(--text-secondary);
+}
+
+/* 1. Hero Cards Row */
+.aqua-hero-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.aqua-hero-card {
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  transition: opacity 0.22s ease, filter 0.22s ease;
+}
+.aqua-hero-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.aqua-hero-name-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 3px;
+  flex-wrap: wrap;
+}
+.aqua-hero-name-row h3 {
+  font-family: var(--font-heading);
+  font-size: 19px;
+  font-weight: var(--heading-weight);
+}
+.aqua-conn-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--hairline);
+  background: var(--surface-subtle);
+  font-size: 11px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+.aqua-hero-head-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.aqua-fw-badge {
+  padding: 4px 9px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--hairline);
+  background: var(--trough-bg);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.aqua-hero-body {
+  display: grid;
+  grid-template-columns: 142px minmax(0, 1fr);
+  gap: 18px;
+  align-items: center;
+}
+.aqua-hero-art {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 192px;
+  padding: 4px;
+}
+.aqua-hero-art img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  filter: var(--hw-shadow);
+}
+.aqua-hero-metrics {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.aqua-primary-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--hairline);
+}
+.aqua-big-metric {
+  min-width: 0;
+}
+.aqua-big-val {
+  font-family: var(--font-display);
+  font-size: clamp(22px, 2vw, 28px);
+  font-weight: var(--display-weight);
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.aqua-big-lbl {
+  font-family: var(--font-label);
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  color: var(--text-muted);
+  margin-top: 3px;
+}
+
+.aqua-leak-pressure-box {
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--hairline);
+}
+.aqua-pressure-val {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  margin-top: 4px;
+  font-family: var(--font-display);
+  font-size: clamp(32px, 3vw, 42px);
+  font-weight: var(--display-weight);
+  line-height: 1.05;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+}
+.aqua-pressure-val small {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.aqua-kv-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px 10px;
+}
+.aqua-kv-grid-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.aqua-kv {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 6px 9px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--hairline);
+  background: var(--surface-subtle);
+  min-width: 0;
+}
+.aqua-kv-lbl {
+  font-size: 10px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.aqua-kv-val {
+  font-size: 12.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.aqua-fan-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 11px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--hairline);
+  background: var(--surface-subtle);
+  font-size: 12px;
+}
+.aqua-fan-strip-lbl {
+  font-weight: 600;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+.aqua-fan-strip-val {
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.aqua-fan-strip-val.is-muted {
+  color: var(--text-muted);
+  font-style: italic;
+}
+
+.aqua-atmo-note {
+  padding: 7px 10px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--hairline-strong);
+  background: var(--surface-subtle);
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--text-secondary);
+}
+.aqua-readonly-note {
+  font-size: 11px;
+  color: var(--text-muted);
+  line-height: 1.4;
+}
+.aqua-dev-err {
+  padding: 7px 11px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--warn-note-border);
+  background: var(--warn-note-bg);
+  color: var(--warn-note-strong);
+  font-size: 11.5px;
+}
+
+/* Offline device state: dim & lock controls without deleting draft */
+.aqua-is-offline {
+  opacity: 0.56;
+  filter: saturate(0.55);
+}
+.aqua-ctrl-card.aqua-is-offline .aqua-ctrl-body,
+.aqua-ctrl-card.aqua-is-offline .aqua-block-foot {
+  pointer-events: none;
+}
+
+/* Sections */
+.aqua-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.aqua-section-head {
+  padding: 0 2px;
+}
+
+/* 2. D5 NEXT Channel Control Cards */
+.aqua-channels-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  align-items: start;
+}
+.aqua-ctrl-card {
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  transition: opacity 0.22s ease, filter 0.22s ease;
+}
+.aqua-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.aqua-card-head h3 {
+  font-family: var(--font-heading);
+  font-size: 17px;
+  font-weight: var(--heading-weight);
+}
+.aqua-mode-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--warn-note-border);
+  background: var(--warn-note-bg);
+  color: var(--warn-note-strong);
+  font-size: 11px;
+  font-weight: 500;
+}
+.aqua-mode-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.aqua-limits-hint {
+  font-size: 11px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.aqua-ext-mode-box {
+  padding: 12px 14px;
+  border-radius: var(--radius-card);
+  border: 1px solid var(--hairline);
+  background: var(--surface-subtle);
+  font-size: 12px;
+  color: var(--text-secondary);
+  line-height: 1.5;
+}
+.aqua-ext-mode-box strong {
+  color: var(--text-primary);
+}
+.aqua-raised-note {
+  padding: 8px 11px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--warn-note-border);
+  background: var(--warn-note-bg);
+  color: var(--warn-note-strong);
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+
+/* 16-point Aqua curve stage & point inspector */
+.aqua-curve-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.aqua-curve-stage {
+  height: 236px;
+}
+.aqua-curve-pointbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 6px 10px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--hairline);
+  background: var(--surface-subtle);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+.aqua-pt-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.aqua-icon-btn {
+  width: 24px;
+  height: 24px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--glass-edge);
+  background: var(--pill-bg);
+  color: var(--text-primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  font-size: 13px;
+  line-height: 1;
+  transition: background 0.14s ease, border-color 0.14s ease;
+}
+.aqua-icon-btn:hover:not(:disabled) {
+  background: var(--pill-hover);
+  border-color: var(--glass-edge-hi);
+}
+.aqua-icon-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+.aqua-pt-readout {
+  font-weight: 600;
+  color: var(--text-primary);
+}
+.aqua-pt-hint {
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+/* Block Action Footer (Hoàn tác + Áp dụng) */
+.aqua-block-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--hairline);
+  flex-wrap: wrap;
+}
+.aqua-dirty-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+.aqua-dirty-status i {
+  width: 6.5px;
+  height: 6.5px;
+  border-radius: 50%;
+  background: var(--text-muted);
+  opacity: 0.45;
+}
+.aqua-dirty-status.is-dirty {
+  color: var(--text-primary);
+  font-weight: 500;
+}
+.aqua-dirty-status.is-dirty i {
+  background: var(--dirty-dot);
+  opacity: 1;
+  box-shadow: 0 0 8px var(--dirty-dot);
+}
+.aqua-block-btns {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.aqua-block-btns .btn-garnet {
+  padding: 7px 18px;
+  font-size: 12px;
+}
+.aqua-block-btns button:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+  box-shadow: none;
+  filter: none;
+}
+
+/* 3. Lighting Controls */
+.aqua-lighting-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+.aqua-dev-light-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.aqua-dev-light-head h3 {
+  font-family: var(--font-heading);
+  font-size: 18px;
+  font-weight: var(--heading-weight);
+  margin-top: 2px;
+}
+.aqua-light-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: var(--radius-card);
+  border: 1px solid var(--hairline);
+  background: var(--surface-subtle);
+}
+.aqua-light-bar-top {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.aqua-light-sw-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.aqua-light-bar .leica-slider-wrap {
+  min-width: 180px;
+}
+.aqua-light-bar .aqua-block-foot {
+  padding-top: 8px;
+}
+
+.aqua-rgb-zones {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+}
+.aqua-rgb-zones-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.aqua-rgb-zone {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  border-radius: var(--radius-card);
+  border: 1px solid var(--hairline);
+  background: var(--surface-subtle);
+  min-width: 0;
+}
+.aqua-zone-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.aqua-zone-title {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+.aqua-zone-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+.aqua-unknown-eff-note {
+  padding: 8px 10px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--hairline-strong);
+  background: var(--trough-bg);
+  font-size: 11.5px;
+  color: var(--text-secondary);
+  line-height: 1.4;
+}
+.aqua-color-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.aqua-color-item {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 7px 9px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--hairline);
+  background: var(--input-bg);
+}
+.aqua-color-item-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.aqua-color-lbl {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.aqua-color-hex {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-muted);
+}
+.aqua-color-swatches {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.aqua-color-swatches .swatch-btn {
+  width: 18px;
+  height: 18px;
+}
+.aqua-param-row {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.aqua-param-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11.5px;
+}
+.aqua-param-val {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+.aqua-flag-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--hairline);
+  font-size: 12px;
+  color: var(--text-primary);
+}
+.aqua-flag-row:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+.aqua-empty-state {
+  padding: 18px 8px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+/* Responsive adjustments for 1060x700 minimum window */
+@media (max-width: 1240px) {
+  .aqua-hero-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .aqua-channels-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .aqua-lighting-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 900px) {
+  .aqua-rgb-zones-2 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .aqua-hero-body {
+    grid-template-columns: 112px minmax(0, 1fr);
+    gap: 12px;
+  }
+  .aqua-hero-art {
+    height: 150px;
+  }
 }

@@ -333,7 +333,7 @@ class TestApplyCfg(unittest.TestCase):
             def __init__(self):
                 self.writes = []
                 self.effect_base = None
-                self.fw = "AULA3-AR36-0106"
+                self.fw = "AUMA0-TEST"
 
             def open(self):
                 pass

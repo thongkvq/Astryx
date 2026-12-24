@@ -22,6 +22,8 @@ from urllib.parse import parse_qs, unquote, urlparse
 from PIL import Image, ImageChops, ImageDraw, ImageOps
 
 import aorus_gpu as G
+import aqua_ctl
+import aqua_d5next
 import aqua_leakshield
 import aura_mb
 import ota
@@ -461,6 +463,9 @@ class AstryxController:
 
         self._lock = threading.RLock()
         self._render_lock = threading.RLock()
+        self._led_op_lock = threading.RLock()     # khoa thao tac LED main (ap dung / nhay thu / do lai)
+        self._identify_lock = threading.Lock()    # dang nhay thu: tu choi luot moi, khong xep hang
+        self._dl_warned = False                   # da log canh bao Windows Dynamic Lighting
         self._logs = collections.deque(maxlen=160)
         self._t0 = time.monotonic()
         self._hidden = False
@@ -471,6 +476,10 @@ class AstryxController:
         self._cpu_temp = None
         self._ram_temp = None
         self._temp_ts = 0.0          # luc cap nhat nhiet CPU/RAM gan nhat (cache het han sau TEMP_CACHE_TTL)
+        self._cpu_clock = None
+        self._cpu_clock_ts = 0.0
+        self._cpu_power = None
+        self._cpu_power_ts = 0.0
         self._gpu_sample = {}
         self._fan_snap = []
         self._fan_temps = {}
@@ -552,6 +561,13 @@ class AstryxController:
         # Màn TURZX 5.2" (thay cho màn/LED card AORUS). Feed nguồn dữ liệu dùng chung.
         self._turzx_feed = None
         self.turzx_runner = TS.TurzxRunner(self, log=self._log)
+
+        # Aqua Computer (D5 NEXT + LEAKSHIELD): manager chi tao khi tab Aqua goi
+        self._aqua_mgr_inst = None
+        self._aqua_proc_lock = threading.Lock()
+        self._aqua_proc_ts = 0.0
+        self._aqua_proc_val = False
+        self._aqua_proc_busy = False
 
         # Window / Tray hooks populated by astryx.py
         self.window = None
@@ -672,7 +688,11 @@ class AstryxController:
 
                 def _read_and_absorb():
                     data = _orig_read()
-                    self._absorb_clock(data)
+                    for absorb in (self._absorb_clock, self._absorb_power):
+                        try:
+                            absorb(data)
+                        except Exception:
+                            pass
                     return data
                 _hub.read = _read_and_absorb
             return self._sensor_hub
@@ -693,6 +713,32 @@ class AstryxController:
             if v is not None and float(v) > 100:
                 self._cpu_clock = float(v)
                 self._cpu_clock_ts = time.monotonic()
+        except Exception:
+            pass
+
+    def _absorb_power(self, data):
+        """Cong suat CPU (W) tu du lieu cam bien; bo khoa de trung."""
+        try:
+            clean = {}
+            for k, raw in data.items():
+                prefix, sensor, label = TS._hub_parts(k)
+                if ("gpu" in sensor or "gpu" in label
+                        or "d5" in prefix.lower() or "d5" in sensor
+                        or "bơm" in label or "pump" in label
+                        or any(x in label for x in ("core ", "soc", "ppt", "limit", "accumulated"))):
+                    continue
+                clean[k] = raw
+            found = TS._find_hub(
+                clean,
+                ("package power", "cpu package power",
+                 "mức tiêu thụ toàn bộ nguồn của cpu", "cpu power"),
+                sensor_pats=("cpu",),
+            )
+            v = TS._hub_num(found[0]) if found else None
+            if v is None or not math.isfinite(v) or v <= 0 or v > 1000:
+                return
+            self._cpu_power = float(v)
+            self._cpu_power_ts = time.monotonic()
         except Exception:
             pass
 
@@ -862,6 +908,10 @@ class AstryxController:
                 snap = aqua_leakshield.shared(self._log).start().snapshot()
             except Exception:
                 snap = {}
+            try:
+                aqua_d5next.shared(self._log).start()
+            except Exception:
+                pass
             with self._lock:
                 w = copy.deepcopy(water_cfg.fill_cfg(self.applied))
             alarm = water_cfg.evaluate_alarm(v, snap.get("pressure_mbar"), w)
@@ -950,6 +1000,10 @@ class AstryxController:
                 leak = aqua_leakshield.shared(self._log).start().snapshot()
             except Exception:
                 leak = aqua_leakshield.empty_snapshot(False)
+            try:
+                aqua_d5next.shared(self._log).start()
+            except Exception:
+                pass
             with self._water_lock:
                 hist = [[float(a), float(b)] for a, b in self._water_hist]
                 alarm = copy.deepcopy(self._water_alarm)
@@ -996,6 +1050,102 @@ class AstryxController:
 
     def water_default_curve(self):
         return water_cfg.default_curve()
+
+    # ------------------------------------------------------------ Aqua Computer --
+    AQUA_PROC_NAMES = ("aquasuite.exe", "aquacomputerservice.exe")
+
+    def _get_aqua_mgr(self):
+        mgr = self._aqua_mgr_inst
+        if mgr is None:
+            with self._lock:
+                mgr = self._aqua_mgr_inst
+                if mgr is None:
+                    mgr = aqua_ctl.AquaManager(log=self._log)
+                    self._aqua_mgr_inst = mgr
+        return mgr
+
+    def _aqua_proc_refresh(self):
+        """Do tien trinh aquasuite.exe / AquaComputerService.exe (toi da 1 lan / 30 s, luong nen)."""
+        now = time.monotonic()
+        with self._aqua_proc_lock:
+            if self._aqua_proc_busy or (now - self._aqua_proc_ts) < 30.0:
+                return
+            self._aqua_proc_busy = True
+
+        def job():
+            running = False
+            try:
+                import psutil
+                for p in psutil.process_iter(["name"]):
+                    name = str((p.info or {}).get("name") or "").lower()
+                    if name in self.AQUA_PROC_NAMES:
+                        running = True
+                        break
+            except Exception:
+                running = False
+            with self._aqua_proc_lock:
+                self._aqua_proc_val = running
+                self._aqua_proc_ts = time.monotonic()
+                self._aqua_proc_busy = False
+
+        try:
+            threading.Thread(target=job, daemon=True, name="AquaProc").start()
+        except Exception:
+            with self._aqua_proc_lock:
+                self._aqua_proc_busy = False
+
+    def _aqua_tel(self):
+        """Telemetry aqua: chi lay snapshot (khong doc feature report)."""
+        try:
+            d5 = aqua_d5next.shared(self._log).snapshot()
+        except Exception:
+            d5 = aqua_d5next.empty_snapshot(False)
+        try:
+            leak = aqua_leakshield.shared(self._log).snapshot()
+        except Exception:
+            leak = aqua_leakshield.empty_snapshot(False)
+        try:
+            self._aqua_proc_refresh()
+        except Exception:
+            pass
+        with self._aqua_proc_lock:
+            running = bool(self._aqua_proc_val)
+        return {"d5": d5, "leak": leak, "aquasuite": running}
+
+    def aqua_info(self, refresh=False):
+        """Doc cau hinh thiet bi (co cache; refresh=True doc lai). Luon tra dict."""
+        try:
+            res = self._get_aqua_mgr().info(bool(refresh), live=self._aqua_tel())
+            if not isinstance(res, dict):
+                return {"ok": False, "error": "Dữ liệu Aqua không hợp lệ"}
+            res.setdefault("live", self._aqua_tel())
+            return res
+        except Exception as e:
+            return {"ok": False, "error": str(e)}
+
+    def aqua_set_channel(self, channel, patch):
+        try:
+            return self._get_aqua_mgr().set_channel(channel, patch)
+        except Exception as e:
+            return {"ok": False, "error": str(e)}
+
+    def aqua_set_light(self, device, patch):
+        try:
+            return self._get_aqua_mgr().set_light(device, patch)
+        except Exception as e:
+            return {"ok": False, "error": str(e)}
+
+    def aqua_set_rgb(self, device, zone, rgb):
+        try:
+            return self._get_aqua_mgr().set_rgb(device, zone, rgb)
+        except Exception as e:
+            return {"ok": False, "error": str(e)}
+
+    def aqua_restore(self, device):
+        try:
+            return self._get_aqua_mgr().restore(device)
+        except Exception as e:
+            return {"ok": False, "error": str(e)}
 
     def _on_mb_live_update(self, shown):
         # Chi luu de hien thi. KHONG suy nhiet do tu nhan dong (vd "CPU PWR 53W" -> nham thanh 53 C).
@@ -1272,7 +1422,12 @@ class AstryxController:
                     try:
                         hub = self._get_hub()
                         if getattr(hub, "lhm", None) is not None:
-                            self._absorb_clock({"CPU / Clock": v for k, v in hub.lhm.read().items() if k == "CPU / Clock"})
+                            lhm_data = hub.lhm.read()
+                            for absorb in (self._absorb_clock, self._absorb_power):
+                                try:
+                                    absorb(lhm_data)
+                                except Exception:
+                                    pass
                     except Exception:
                         pass
                 self._idle_sensor_stop.wait(2.5)
@@ -1300,18 +1455,51 @@ class AstryxController:
                 except Exception:
                     pass
 
-    def _connect_and_restore_aura(self):
+    def _led_guard(self):
+        lk = getattr(self, "_led_op_lock", None)
+        if lk is None:
+            lk = threading.RLock()
+            self._led_op_lock = lk
+        return lk
+
+    def _identify_guard(self):
+        lk = getattr(self, "_identify_lock", None)
+        if lk is None:
+            lk = threading.Lock()
+            self._identify_lock = lk
+        return lk
+
+    def _mb_led_need_run(self, m):
         try:
+            fw = getattr(self.aura, "fw", "") or (m or {}).get("fw", "")
+            return bool(aura_mb.needs_runner(m, fw))
+        except Exception:
+            try:
+                return bool(aura_mb.sw_ports(m))
+            except Exception:
+                return False
+
+    def _connect_and_restore_aura(self, commit=True):
+        with self._led_guard():
             m = aura_mb.fill_cfg(self.applied)
-            self.aura.open()
-            self.aura.sync_cfg(m)
-            has_any = m.get("sync") or any(p.get("plug") != "none" for p in m.get("ports", {}).values())
-            if has_any:
-                self.aura.apply_cfg(m)
-            if aura_mb.sw_ports(m):
-                self.mb_temp.start()
-        except Exception as e:
-            self._log(f"Đèn ARGB main chưa sẵn sàng: {e}")
+            need_run = False
+            try:
+                if getattr(self.mb_temp, "running", False):
+                    self.mb_temp.stop()
+                self.aura.open()
+                self.aura.sync_cfg(m)
+                has_any = m.get("sync") or any(p.get("plug") != "none" for p in m.get("ports", {}).values())
+                if has_any:
+                    self.aura.apply_cfg(m, commit=commit)
+            except Exception as e:
+                self._log(f"Đèn ARGB main chưa sẵn sàng: {e}")
+            finally:
+                need_run = self._mb_led_need_run(m)
+                if need_run and not getattr(self, "_quitting", False):
+                    try:
+                        self.mb_temp.start()
+                    except Exception as e:
+                        self._log(f"LED main phần mềm chưa chạy lại: {e}")
 
     def _ensure_gpu(self):
         """Đã bỏ màn/LED AORUS: không tự mở/dò I2C card nữa."""
@@ -1334,16 +1522,23 @@ class AstryxController:
         return self._turzx_feed
 
     def _boot_led_reapply(self):
-        if self._quitting:
+        if getattr(self, "_quitting", False):
             return
-        try:
+        with self._led_guard():
             m = aura_mb.fill_cfg(self.applied)
-            if m.get("sync") or any(p.get("plug") != "none" for p in m.get("ports", {}).values()):
-                self.aura.apply_cfg(m)
-                if aura_mb.sw_ports(m):
-                    self.mb_temp.start()
-        except Exception:
-            pass
+            try:
+                if getattr(self.mb_temp, "running", False):
+                    self.mb_temp.stop()
+                if m.get("sync") or any(p.get("plug") != "none" for p in m.get("ports", {}).values()):
+                    self.aura.apply_cfg(m)
+            except Exception as e:
+                self._log(f"Áp lại đèn ARGB main lỗi: {e}")
+            finally:
+                if self._mb_led_need_run(m) and not getattr(self, "_quitting", False):
+                    try:
+                        self.mb_temp.start()
+                    except Exception as e:
+                        self._log(f"LED main phần mềm chưa chạy lại: {e}")
         try:
             self._apply_ram_led_hw()
         except Exception:
@@ -1425,6 +1620,10 @@ class AstryxController:
             aqua_leakshield.stop_shared()
         except Exception:
             pass
+        try:                                   # dung luong doc D5 NEXT
+            aqua_d5next.stop_shared()
+        except Exception:
+            pass
         self._save_cfg()
 
     # ------------------------------------------------------------ status & telemetry --
@@ -1501,6 +1700,9 @@ class AstryxController:
                 "cpu_clock": (int(round(self._cpu_clock))
                               if getattr(self, "_cpu_clock", None) is not None
                               and time.monotonic() - getattr(self, "_cpu_clock_ts", 0) < TEMP_CACHE_TTL else None),
+                "cpu_power": (int(round(self._cpu_power))
+                              if getattr(self, "_cpu_power", None) is not None
+                              and time.monotonic() - getattr(self, "_cpu_power_ts", 0) < TEMP_CACHE_TTL else None),
                 "gpu_temp": int(round(gs["temp"])) if gs.get("temp") is not None else None,
                 "gpu_power": int(round(gs["pw"])) if gs.get("pw") is not None else None,
                 "gpu_clock": int(round(gs["clk"])) if gs.get("clk") is not None else None,
@@ -1526,6 +1728,7 @@ class AstryxController:
                 "ram": self._ram_tel(),
                 "turzx": self.turzx_runner.info(),
                 "water": self._water_tel(),
+                "aqua": self._aqua_tel(),
                 "update": self.updater.telemetry(),
             }
 
@@ -1652,8 +1855,7 @@ class AstryxController:
             self._log("Đang quét lại toàn bộ kết nối phần cứng...")
             self._connect_mb_lcd(apply_saved=False)
             try:
-                if not self.aura.is_open:
-                    self.aura.open()
+                self._connect_and_restore_aura(commit=False)
             except Exception as e:
                 self._log(f"Đèn ARGB main: {e}")
             try:
@@ -2130,31 +2332,76 @@ class AstryxController:
 
     def mb_led_apply(self, only_id=None):
         """Áp LED main (bản đã áp dụng) + luôn áp LED RAM theo ram_led đã commit."""
-        self._commit("mb_led")
-        self._commit("ram_led")
+        only_id = str(only_id).strip() if only_id not in (None, "") else None
         err = None
-        try:
-            m = aura_mb.fill_cfg(self.applied)
-            only = [only_id] if only_id else None
-            self.aura.apply_cfg(m, only=only)
-            if aura_mb.sw_ports(m):
-                self.mb_temp.start()
-            else:
+        with self._led_guard():
+            with self._lock:
+                draft = copy.deepcopy(aura_mb.fill_cfg(self.cfg))
+                if only_id and only_id not in draft.get("ports", {}):
+                    return {"ok": False, "error": "Cổng không hợp lệ."}
+                prev_mb = copy.deepcopy(aura_mb.fill_cfg(self.applied))
+                cand_ram = copy.deepcopy(self.cfg.get("ram_led", {}))
+                if only_id and not draft.get("sync"):
+                    cand = copy.deepcopy(prev_mb)
+                    cand["sel"] = draft.get("sel", cand.get("sel"))
+                    cand["ports"][only_id] = copy.deepcopy(draft["ports"][only_id])
+                    if cand["ports"][only_id].get("mode") in (aura_mb.TEMP_MODE, aura_mb.PRISM_MODE):
+                        cand["temp"] = copy.deepcopy(draft.get("temp") or cand.get("temp"))
+                    cand["sync"] = False
+                else:
+                    cand = copy.deepcopy(draft)
+                cand = aura_mb.fill_cfg({"mb_led": cand})
+                sync_changed = bool(prev_mb.get("sync")) != bool(cand.get("sync"))
+            if getattr(self.mb_temp, "running", False):
                 self.mb_temp.stop()
-            self._log("Đã áp dụng đèn ARGB main.")
-        except Exception as e:
-            err = str(e)
-            self._log(f"Áp dụng đèn ARGB main lỗi: {e}")
-        ram_err = self._apply_ram_led_hw()
-        self._save_cfg()
+            only_group = [only_id] if (only_id and not cand.get("sync") and not sync_changed) else None
+            main_ok = False
+            try:
+                self.aura.apply_cfg(cand, only=only_group)
+                main_ok = True
+            except Exception as e:
+                err = str(e)
+                self._log(f"Áp dụng đèn ARGB main lỗi: {e}")
+            ram_err = None
+            if main_ok:
+                with self._lock:
+                    self.applied["mb_led"] = cand
+                    cand_applied = copy.deepcopy(self.applied)
+                    cand_applied["ram_led"] = cand_ram
+                ram_err = self._apply_ram_led_hw(cand_applied)
+                if ram_err is None:
+                    with self._lock:
+                        self.applied["ram_led"] = copy.deepcopy(cand_ram)
+                    self._log("Đã áp dụng đèn ARGB main.")
+            m_run = cand if main_ok else prev_mb
+            if self._mb_led_need_run(m_run) and not getattr(self, "_quitting", False):
+                try:
+                    self.mb_temp.start()
+                except Exception as e:
+                    self._log(f"LED main phần mềm chưa chạy lại: {e}")
+        if main_ok:
+            self._save_cfg()
         if err:
             res = {"ok": False, "error": err}
             if ram_err:
                 res["ram_error"] = ram_err
             return res
+        if not main_ok:
+            return {"ok": False, "error": err or "Không áp dụng được đèn ARGB main."}
         res = {"ok": True}
         if ram_err:
             res["error"] = ram_err
+        try:
+            dl = bool(aura_mb.windows_dynamic_lighting())
+        except Exception:
+            dl = False
+        res["dynamic_lighting"] = dl
+        if dl:
+            with self._lock:
+                warn = not getattr(self, "_dl_warned", False)
+                self._dl_warned = True
+            if warn:
+                self._log("Windows Dynamic Lighting đang bật cho bộ Aura, có thể giành quyền điều khiển LED main với Astryx.")
         return res
 
     def mb_led_all_off(self):
@@ -2186,10 +2433,11 @@ class AstryxController:
         s = self._mb_temp_sample
         return s.get("color") if isinstance(s, dict) else None
 
-    def _apply_ram_led_hw(self):
+    def _apply_ram_led_hw(self, applied=None):
         """Áp LED RAM theo self.applied. Lỗi phần cứng: chỉ ghi log, trả chuỗi lỗi."""
         try:
-            res = ene_dram.resolve(self.applied, temp_color=self._ram_temp_color())
+            cfg = self.applied if applied is None else applied
+            res = ene_dram.resolve(cfg, temp_color=self._ram_temp_color())
             if not res.get("enabled"):
                 return None
             if res["effect"] == "off":
@@ -2246,25 +2494,83 @@ class AstryxController:
         if not p:
             return {"ok": False, "error": "Cổng không hợp lệ."}
         ch = int(p.get("ch", aura_mb.PORT_BY_ID[pid]["ch"]))
+        lk = self._identify_guard()
+        if not lk.acquire(blocking=False):
+            return {"ok": False, "error": "Đang nháy thử, chờ xong rồi thử lại."}
 
         def job():
+            err = None
+            applied_m = None
             try:
-                self.aura.identify(ch)
-                self.aura.apply_cfg(aura_mb.fill_cfg(self.applied))
+                with self._lock:
+                    applied_m = copy.deepcopy(aura_mb.fill_cfg(self.applied))
+                with self._led_guard():
+                    if getattr(self.mb_temp, "running", False):
+                        self.mb_temp.stop()
+                    try:
+                        self.aura.identify(ch)
+                    except Exception as e:
+                        err = e
+                    try:
+                        self.aura.apply_cfg(applied_m, commit=False)
+                    except Exception as e:
+                        err = err or e
             except Exception as e:
-                self._log(f"Nháy thử lỗi: {e}")
+                err = err or e
+            finally:
+                try:
+                    if applied_m is None:
+                        with self._lock:
+                            applied_m = aura_mb.fill_cfg(self.applied)
+                    if self._mb_led_need_run(applied_m) and not getattr(self, "_quitting", False):
+                        self.mb_temp.start()
+                except Exception:
+                    pass
+                lk.release()
+            if err:
+                self._log(f"Nháy thử lỗi: {err}")
 
-        threading.Thread(target=job, daemon=True, name="AuraIdentify").start()
+        try:
+            threading.Thread(target=job, daemon=True, name="AuraIdentify").start()
+        except Exception as e:
+            lk.release()
+            self._log(f"Nháy thử lỗi: {e}")
+            return {"ok": False, "error": str(e)}
         return {"ok": True}
 
     def mb_led_detect(self):
         try:
-            self.aura.close()
-            self.aura.open()
-            m = aura_mb.fill_cfg(self.cfg)
-            self.aura.sync_cfg(m)
-            self._save_cfg()
-            return {"ok": True, "n_argb": self.aura.n_argb}
+            with self._led_guard():
+                with self._lock:
+                    m = copy.deepcopy(aura_mb.fill_cfg(self.applied))
+                err = None
+                ok = False
+                if getattr(self.mb_temp, "running", False):
+                    self.mb_temp.stop()
+                try:
+                    self.aura.close()
+                    self.aura.open()
+                    self.aura.sync_cfg(m)
+                    need_run = self._mb_led_need_run(m)
+                    has_any = m.get("sync") or any(
+                        p.get("plug") != "none" for p in m.get("ports", {}).values())
+                    if has_any or need_run:
+                        self.aura.apply_cfg(m, commit=False)
+                    with self._lock:
+                        self.applied["mb_led"] = m
+                    ok = True
+                except Exception as e:
+                    err = e
+                finally:
+                    if self._mb_led_need_run(m) and not getattr(self, "_quitting", False):
+                        try:
+                            self.mb_temp.start()
+                        except Exception:
+                            pass
+                if not ok:
+                    raise err
+                self._save_cfg()
+                return {"ok": True, "n_argb": self.aura.n_argb}
         except Exception as e:
             return {"ok": False, "error": str(e)}
 
@@ -3406,6 +3712,22 @@ class AstryxJsApi:
 
     def water_default_curve(self):
         return self._c.water_default_curve()
+
+    # Aqua Computer (D5 NEXT + LEAKSHIELD)
+    def aqua_info(self, refresh=False):
+        return self._c.aqua_info(refresh)
+
+    def aqua_set_channel(self, channel, patch):
+        return self._c.aqua_set_channel(channel, patch)
+
+    def aqua_set_light(self, device, patch):
+        return self._c.aqua_set_light(device, patch)
+
+    def aqua_set_rgb(self, device, zone, rgb):
+        return self._c.aqua_set_rgb(device, zone, rgb)
+
+    def aqua_restore(self, device):
+        return self._c.aqua_restore(device)
 
     # Main Fan
     def mb_fan_save(self, patch, apply_now=False):

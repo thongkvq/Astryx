@@ -16,6 +16,7 @@ Khong gui lenh 0x52 (SetGen1 cua OpenRGB) de khong ep cong ve Gen1.
 """
 
 import math
+import sys
 import threading
 import time
 
@@ -163,6 +164,106 @@ def prism_frame(phase, n, colors=None, brightness=100):
     return out
 
 
+def hsv_to_rgb(h, s=1.0, v=1.0):
+    """HSV (0..1) -> RGB 0..255."""
+    h = float(h) % 1.0
+    s = max(0.0, min(1.0, float(s)))
+    v = max(0.0, min(1.0, float(v)))
+    i = int(h * 6.0)
+    f = h * 6.0 - i
+    p = v * (1.0 - s)
+    q = v * (1.0 - f * s)
+    t = v * (1.0 - (1.0 - f) * s)
+    i %= 6
+    r, g, b = ((v, t, p), (q, v, p), (p, v, t),
+               (p, q, v), (t, p, v), (v, p, q))[i]
+    return (int(round(r * 255)), int(round(g * 255)), int(round(b * 255)))
+
+
+def _anim_scale(rgb, brightness, k=1.0):
+    """Nhan mau voi do sang (0..100) va he so k (0..1)."""
+    f = max(0.0, min(100.0, float(brightness))) / 100.0
+    f *= max(0.0, min(1.0, float(k)))
+    return tuple(int(round(float(v) * f)) for v in rgb[:3])
+
+
+def is_dynamic_mode(mode):
+    """Kieu chay theo thoi gian (khong phai tinh/Theo nhiet do/Lang kinh)."""
+    return str(mode or "") in (
+        "Breathing", "Flash", "Color Cycle", "Rainbow", "Wave",
+        "Chase", "Chase Fade", "Nhấp nháy",
+    )
+
+
+def anim_frame(mode, t, n, color="#ffffff", brightness=100):
+    """Khung hinh cho mot kieu trong EFFECTS tai thoi diem t (giay).
+
+    Tra list n mau RGB (0..255); do sang 0..100 ap dung cho moi kieu, ke ca
+    kieu nhieu mau. Kieu mot mau dung mau nguoi dung; kieu nhieu mau bo qua
+    mau nguoi dung. TEMP_MODE/PRISM_MODE giu cach tinh rieng cua runner.
+    """
+    n = max(1, int(n))
+    t = float(t or 0.0)
+    br = max(0, min(100, int(brightness)))
+    base = hex2rgb(color or "#ffffff")
+    mode = str(mode or "Static")
+    if mode in ("off", "Off", "OFF", "Tắt", "TAT"):
+        return [(0, 0, 0)] * n
+    if mode in ("Static", TEMP_MODE):
+        return [scale(base, br)] * n
+    if mode == PRISM_MODE:
+        return prism_frame((t / PRISM_PERIOD) % 1.0, n, brightness=br)
+    if mode == "Breathing":
+        k = 0.5 + 0.5 * math.cos(2.0 * math.pi * t / 3.0)
+        return [_anim_scale(base, br, k)] * n
+    if mode == "Flash":
+        on = (t % 1.0) < 0.5
+        c = scale(base, br) if on else (0, 0, 0)
+        return [c] * n
+    if mode == "Nhấp nháy":
+        on = (t % 0.4) < 0.2
+        c = scale(base, br) if on else (0, 0, 0)
+        return [c] * n
+    if mode == "Color Cycle":
+        c = _anim_scale(hsv_to_rgb((t / 6.0) % 1.0), br)
+        return [c] * n
+    if mode == "Rainbow":
+        out = []
+        for j in range(n):
+            c = hsv_to_rgb(((t / 6.0) + j / float(n)) % 1.0)
+            out.append(_anim_scale(c, br))
+        return out
+    if mode == "Wave":
+        out = []
+        for j in range(n):
+            hue = ((t / 8.0) + 0.5 * j / float(n)) % 1.0
+            c = hsv_to_rgb(hue)
+            k = 0.5 + 0.5 * math.sin(2.0 * math.pi * (j / float(n) - t / 2.0))
+            out.append(_anim_scale(c, br, 0.15 + 0.85 * k))
+        return out
+    if mode == "Chase":
+        pos = int(t * 8.0) % n
+        width = max(1, n // 10)
+        lit = scale(base, br)
+        return [lit if ((j - pos) % n) < width else (0, 0, 0) for j in range(n)]
+    if mode == "Chase Fade":
+        pos = int(t * 8.0) % n
+        tail = max(1, n // 5)
+        out = []
+        for j in range(n):
+            d = (j - pos) % n
+            if d < tail:
+                out.append(_anim_scale(base, br, 1.0 - d / float(tail)))
+            else:
+                out.append((0, 0, 0))
+        return out
+    return [scale(base, br)] * n
+
+
+def is_aula3(fw=""):
+    return str(fw or "").startswith("AULA3-")
+
+
 def default_cfg():
     return {
         "panel": "lcd",
@@ -245,6 +346,14 @@ class AuraError(Exception):
     pass
 
 
+def _op_guard(obj):
+    lk = getattr(obj, "op_lock", None)
+    if lk is None:
+        lk = threading.RLock()
+        obj.op_lock = lk
+    return lk
+
+
 class AuraMainboard:
     def __init__(self, log=print):
         self.log = log
@@ -253,6 +362,7 @@ class AuraMainboard:
         self.fw = ""
         self.table = b""
         self.lock = threading.RLock()
+        self.op_lock = threading.RLock()    # khoa ca chuoi lenh (0x35/0x36/0x3F/0x40) khong xen goi
         self.pause_temp = False         # dang "Nhay thu" -> vong theo nhiet tam dung
 
     # ---------- mo / dong ----------
@@ -286,50 +396,56 @@ class AuraMainboard:
 
     def open(self):
         import hid
-        with self.lock:
-            if self.h:
-                return
-            cands = self.candidates()
-            if not cands:
-                raise AuraError("Không thấy bộ điều khiển Aura (VID 0B05, usage FF72). "
-                                "Tắt Armoury Crate / LightingService rồi thử lại.")
-            errs = []
-            for d in cands:
-                h = hid.device()
-                try:
-                    h.open_path(d["path"])
-                    self.h = h
-                    fw = self._ask(0x82, 0x02)
-                    if not fw:
-                        raise AuraError("không trả lời lệnh firmware")
-                    self.fw = bytes(fw[2:18]).split(b"\x00")[0].decode("ascii", "replace")
-                    if not self.fw.startswith("AU"):
-                        raise AuraError(f"firmware lạ '{self.fw}'")
-                    tb = self._ask(0xB0, 0x30)
-                    if not tb:
-                        raise AuraError("không đọc được bảng cấu hình")
-                    self.table = bytes(tb[4:64])
-                    self.pid = d["product_id"]
-                    self.log(f"LED main: mở Aura {self.pid:04X} · firmware {self.fw} · "
-                             f"{self.n_argb} cổng ARGB · {self.mb_leds} LED on-board")
+        with _op_guard(self):
+            with self.lock:
+                if self.h:
                     return
-                except Exception as e:
-                    errs.append(f"{d['product_id']:04X}: {e}")
+                cands = self.candidates()
+                if not cands:
+                    raise AuraError("Không thấy bộ điều khiển Aura (VID 0B05, usage FF72). "
+                                    "Tắt Armoury Crate / LightingService rồi thử lại.")
+                errs = []
+                for d in cands:
+                    h = hid.device()
                     try:
-                        h.close()
-                    except Exception:
-                        pass
-                    self.h = None
-            raise AuraError("Không mở được bộ Aura: " + " | ".join(errs))
+                        h.open_path(d["path"])
+                        self.h = h
+                        fw = self._ask(0x82, 0x02)
+                        if not fw:
+                            raise AuraError("không trả lời lệnh firmware")
+                        self.fw = bytes(fw[2:18]).split(b"\x00")[0].decode("ascii", "replace")
+                        if not self.fw.startswith("AU"):
+                            raise AuraError(f"firmware lạ '{self.fw}'")
+                        tb = self._ask(0xB0, 0x30)
+                        if not tb:
+                            raise AuraError("không đọc được bảng cấu hình")
+                        self.table = bytes(tb[4:64])
+                        self.pid = d["product_id"]
+                        self.log(f"LED main: mở Aura {self.pid:04X} · firmware {self.fw} · "
+                                 f"{self.n_argb} cổng ARGB · {self.mb_leds} LED on-board")
+                        return
+                    except Exception as e:
+                        errs.append(f"{d['product_id']:04X}: {e}")
+                        try:
+                            h.close()
+                        except Exception:
+                            pass
+                        self.h = None
+                raise AuraError("Không mở được bộ Aura: " + " | ".join(errs))
+
+    def _close_dev(self):
+        # Goi khi da giu self.lock (khong lai op_lock de tranh nguoc thu tu khoa)
+        if self.h:
+            try:
+                self.h.close()
+            except Exception:
+                pass
+        self.h = None
 
     def close(self):
-        with self.lock:
-            if self.h:
-                try:
-                    self.h.close()
-                except Exception:
-                    pass
-            self.h = None
+        with _op_guard(self):
+            with self.lock:
+                self._close_dev()
 
     # ---------- goi tin ----------
     def _write(self, body):
@@ -340,7 +456,7 @@ class AuraMainboard:
                 raise AuraError("Chưa mở bộ Aura")
             n = self.h.write(buf[:65])
             if n is not None and n < 0:
-                self.close()
+                self._close_dev()
                 raise AuraError("Ghi HID lỗi (bộ Aura bị ngắt?)")
 
     def _ask(self, cmd, reply, timeout=600):
@@ -392,90 +508,132 @@ class AuraMainboard:
 
     # ---------- lenh LED ----------
     def set_effect(self, ch, mode, rgb=(0, 0, 0)):
-        with self.lock:
-            for e_ in self.effect_channels(self.effect_channel(ch)):
-                self._write([0x35, e_, 0x00, 0x00, mode])
-            if mode in (MODE_OFF, MODE_DIRECT):
-                return
-            slot = self.color_slot(ch)
-            if slot > 19:
-                return
-            mask = 1 << slot
-            body = [0x36, mask >> 8, mask & 0xFF, 0x00] + [0] * 60
-            body[4 + 3 * slot: 7 + 3 * slot] = list(rgb)
-            self._write(body)
+        with _op_guard(self):
+            with self.lock:
+                for e_ in self.effect_channels(self.effect_channel(ch)):
+                    self._write([0x35, e_, 0x00, 0x00, mode])
+                if mode in (MODE_OFF, MODE_DIRECT):
+                    return
+                slot = self.color_slot(ch)
+                if slot > 19:
+                    return
+                mask = 1 << slot
+                body = [0x36, mask >> 8, mask & 0xFF, 0x00] + [0] * 60
+                body[4 + 3 * slot: 7 + 3 * slot] = list(rgb)
+                self._write(body)
 
     def commit(self):
-        self._write([0x3F, 0x55])
+        with _op_guard(self):
+            self._write([0x3F, 0x55])
 
     def direct(self, ch, colors):
         """Gui mau tung LED (che do Direct, khong luu)."""
         n = len(colors)
         done, off = 0, 0
-        with self.lock:
-            while done < n:
-                k = min(LEDS_PER_PACKET, n - done)
-                cmd = ch | (0x80 if done + k >= n else 0)
-                body = [0x40, cmd, off & 0xFF, k]
-                for r, g, b in colors[done:done + k]:
-                    body += [r, g, b]
-                self._write(body)
-                done += k
-                off += k
+        with _op_guard(self):
+            with self.lock:
+                while done < n:
+                    k = min(LEDS_PER_PACKET, n - done)
+                    cmd = ch | (0x80 if done + k >= n else 0)
+                    body = [0x40, cmd, off & 0xFF, k]
+                    for r, g, b in colors[done:done + k]:
+                        body += [r, g, b]
+                    self._write(body)
+                    done += k
+                    off += k
 
     # ---------- ap cau hinh ----------
-    def apply_cfg(self, m, only=None):
+    def apply_cfg(self, m, only=None, commit=True):
         """Ap cau hinh LED. Gom cong theo kenh hieu ung (cong 6-pin: 2 kenh chung 1 hieu ung):
         gui het 0x35 truoc, roi chi 1 goi 0x36 chung cho tat ca slot mau (gui nhieu goi 0x36
         tren AULA3 se de 0 len cac slot truoc do), cuoi cung commit 0x3F 55.
-        Kieu theo nhiet: luu mau 'Mat' dang Static (giu khi app tat)."""
-        self.open()
-        self.sync_cfg(m)
-        groups = {}
-        for p in PORTS:
-            e = effective(m, p["id"])
-            groups.setdefault(self.effect_channel(e["ch"]), []).append((p["id"], e))
-        out, slots, any_on = [], [], False
-        sel = m.get("sel")
-        for eff, items in groups.items():
-            target = (not only) or any(pid in only for pid, _ in items)
-            on = [(pid, e) for pid, e in items if not e["off"]]
-            if not on:
+        Kieu theo nhiet/prism: luu mau 'Mat' dang Static (giu khi app tat).
+        only: chi ghi nhom kenh hieu ung chua cong nay; commit=False: khong ghi 0x3F 55."""
+        with _op_guard(self):
+            self.open()
+            self.sync_cfg(m)
+            if is_aula3(self.fw):
+                # AULA3: app tu ve moi kieu bang Direct, khong dung 0x35 hieu ung
+                # phan cung, khong gui 0x36 va khong commit flash.
+                return self._apply_cfg_aula3(m)
+            groups = {}
+            for p in PORTS:
+                e = effective(m, p["id"])
+                groups.setdefault(self.effect_channel(e["ch"]), []).append((p["id"], e))
+            out, slots, any_on = [], [], False
+            sel = m.get("sel")
+            for eff, items in groups.items():
+                target = (not only) or any(pid in only for pid, _ in items)
                 if target:
-                    for e_ in self.effect_channels(eff):
-                        self._write([0x35, e_, 0x00, 0x00, MODE_OFF])
-                    out += [f"{pid}=tắt" for pid, _ in items]
+                    on = [(pid, e) for pid, e in items if not e["off"]]
+                    if not on:
+                        for e_ in self.effect_channels(eff):
+                            self._write([0x35, e_, 0x00, 0x00, MODE_OFF])
+                        out += [f"{pid}=tắt" for pid, _ in items]
+                    else:
+                        soft = [e["mode"] for _, e in on if e["mode"] in (TEMP_MODE, PRISM_MODE)]
+                        if soft:
+                            # Cong phan mem trong nhom -> ca nhom vao Direct (luong nen dieu khien)
+                            mode = next((e["mode"] for pid, e in on
+                                         if pid == sel and e["mode"] in (TEMP_MODE, PRISM_MODE)), soft[0])
+                        else:
+                            mode = next((e["mode"] for pid, e in on if pid == sel), on[0][1]["mode"])
+                        temp = mode == TEMP_MODE
+                        prism = mode == PRISM_MODE
+                        code = 0x01 if (temp or prism) else EFFECT_CODE.get(mode, 0x01)
+                        for e_ in self.effect_channels(eff):
+                            self._write([0x35, e_, 0x00, 0x00, code])
+                        for pid, e in items:
+                            out.append(f"{pid}=" + ("tắt" if e["off"] else e["mode"]))
+                # Gom slot mau cho MOI cong (ke ca nhom khong dich) de goi 0x36
+                # khong de 0 len mau dang ap cua cac cong con lai.
                 for pid, e in items:
-                    slots.append((m["ports"][pid].get("plug") != "none", self.color_slot(e["ch"]), (0, 0, 0)))
-                continue
-            any_on = True
-            mode = next((e["mode"] for pid, e in on if pid == sel), on[0][1]["mode"])
-            temp = mode == TEMP_MODE
-            prism = mode == PRISM_MODE
-            code = 0x01 if (temp or prism) else EFFECT_CODE.get(mode, 0x01)
-            use_color = (temp or prism) or EFFECT_COLOR.get(mode, True)
-            if target:
-                for e_ in self.effect_channels(eff):
-                    self._write([0x35, e_, 0x00, 0x00, code])
-            for pid, e in items:
-                if e["off"]:
-                    rgb = (0, 0, 0)
-                elif temp:
-                    rgb = scale(hex2rgb(m["temp"]["colors"][0]), e["brightness"])
-                elif prism:
-                    rgb = scale(hex2rgb(PRISM_COLORS[0]), e["brightness"])
-                elif use_color:
-                    rgb = scale(hex2rgb(e["color"]), e["brightness"])
-                else:
-                    rgb = (0, 0, 0)
-                slots.append((m["ports"][pid].get("plug") != "none", self.color_slot(e["ch"]), rgb))
-                if target:
-                    out.append(f"{pid}=" + ("tắt" if e["off"] else mode))
-        if any_on:
-            # Cong da cam ghi sau de khong bi cong trong trung kenh de mau
-            slots.sort(key=lambda x: x[0])
-            self._colors([(slot, rgb) for _, slot, rgb in slots])
-        self.commit()
+                    if e["off"]:
+                        rgb = (0, 0, 0)
+                    elif e["mode"] == TEMP_MODE:
+                        rgb = scale(hex2rgb(m["temp"]["colors"][0]), e["brightness"])
+                    elif e["mode"] == PRISM_MODE:
+                        rgb = scale(hex2rgb(PRISM_COLORS[0]), e["brightness"])
+                    elif EFFECT_COLOR.get(e["mode"], True):
+                        rgb = scale(hex2rgb(e["color"]), e["brightness"])
+                    else:
+                        rgb = (0, 0, 0)
+                    slots.append((m["ports"][pid].get("plug") != "none", self.color_slot(e["ch"]), rgb))
+                    any_on = any_on or (not e["off"])
+            if any_on:
+                # Cong da cam ghi sau de khong bi cong trong trung kenh de mau
+                slots.sort(key=lambda x: x[0])
+                self._colors([(slot, rgb) for _, slot, rgb in slots])
+            if commit:
+                self.commit()
+            return out
+
+    def _apply_cfg_aula3(self, m):
+        """AULA3: vao Direct va ve khung dau tien bang 0x40 cho moi cong.
+
+        Khong gui 0x35 ma hieu ung phan cung, khong gui 0x36, khong commit.
+        Cong tat nhan mau den. Luong MbTempRunner tiep tuc ve cac khung sau.
+        """
+        out, entered = [], set()
+        for p in PORTS:
+            pid = p["id"]
+            e = effective(m, pid)
+            ch = e["ch"]
+            if ch not in entered:
+                self.set_effect(ch, MODE_DIRECT)
+                entered.add(ch)
+            n = max(PRISM_LEDS_MIN, e["leds"])
+            if e["off"]:
+                frame = [(0, 0, 0)] * n
+            elif e["mode"] == TEMP_MODE:
+                rgb = scale(hex2rgb(m["temp"]["colors"][0]), e["brightness"])
+                frame = [rgb] * n
+            elif e["mode"] == PRISM_MODE:
+                frame = prism_frame(0.0, n, brightness=e["brightness"])
+            else:
+                frame = anim_frame(e["mode"], 0.0, n, e["color"], e["brightness"])
+            self.direct(ch, frame)
+            out.append(f"{pid}=" + ("tắt" if e["off"] else e["mode"]))
         return out
 
     def _colors(self, slots):
@@ -501,17 +659,18 @@ class AuraMainboard:
 
     def identify(self, ch, n=60):
         """Nhay trang 3 lan tren kenh ch de tim cong."""
-        self.open()
-        self.pause_temp = True
-        try:
-            self.set_effect(ch, MODE_DIRECT)
-            for _ in range(3):
-                self.direct(ch, [(255, 255, 255)] * n)
-                time.sleep(0.35)
-                self.direct(ch, [(0, 0, 0)] * n)
-                time.sleep(0.25)
-        finally:
-            self.pause_temp = False
+        with _op_guard(self):
+            self.open()
+            self.pause_temp = True
+            try:
+                self.set_effect(ch, MODE_DIRECT)
+                for _ in range(3):
+                    self.direct(ch, [(255, 255, 255)] * n)
+                    time.sleep(0.35)
+                    self.direct(ch, [(0, 0, 0)] * n)
+                    time.sleep(0.25)
+            finally:
+                self.pause_temp = False
 
 
 def temp_ports(m):
@@ -527,42 +686,104 @@ def sw_ports(m):
     return temp_ports(m) + prism_ports(m)
 
 
+def app_ports(m, fw=""):
+    """Cong do luong nen ve: AULA3 -> moi cong dang bat; firmware khac -> TEMP/PRISM."""
+    if is_aula3(fw):
+        return [p["id"] for p in PORTS if not effective(m, p["id"])["off"]]
+    return sw_ports(m)
+
+
+def needs_runner(m, fw=""):
+    """Co can chay MbTempRunner khong."""
+    return bool(app_ports(m, fw))
+
+
+class _NoTempError(Exception):
+    pass
+
+
 class MbTempRunner:
     """LED main phan mem: Theo nhiet do (gradient) + Lang kinh (gradient chay doc dai).
 
     Doc cfg da ap dung moi vong (cfg_get). Cong TEMP_MODE: gradient theo nhiet (EMA,
     luong tu 6). Cong PRISM_MODE: ~20 khung/giay, mot vong ~4 s. Cung Direct, cung
-    pause_temp (Nhầy thử) va cung refresh 30 s.
+    pause_temp (Nhay thu) va cung refresh 30 s.
     """
 
+    REOPEN_BACKOFF_MIN = 1.0
+    REOPEN_BACKOFF_MAX = 30.0
+    STOP_TIMEOUT = 3.0
+    STATIC_RESEND = 1.0
+
     def __init__(self, aura, cfg_get, read_temp, log=print, on_sample=None,
-                 water_alarm=None, clock=None):
+                 water_alarm=None, clock=None, wait=None):
         self.aura, self.cfg_get, self.read_temp, self.log = aura, cfg_get, read_temp, log
         self.on_sample = on_sample
         self.water_alarm = water_alarm
         self._clock = clock or time.monotonic
-        self.stop_evt = threading.Event()
+        self._wait = wait
+        self._state_lock = threading.RLock()
+        self._stop_evt = None
         self.thread = None
         self.force = False
+        self._restart_pending = False
         self._sample_arity = None
 
     @property
     def running(self):
-        return self.thread is not None and self.thread.is_alive()
+        t = self.thread
+        return t is not None and t.is_alive()
+
+    @property
+    def stop_evt(self):
+        return self._stop_evt
+
+    def _spawn_locked(self):
+        # Goi khi da giu self._state_lock; moi lan chay co Event dung rieng.
+        evt = threading.Event()
+        self._stop_evt = evt
+        self._restart_pending = False
+        self.force = False
+        t = threading.Thread(target=self._run, args=(evt,), daemon=True, name="MbTempLed")
+        self.thread = t
+        t.start()
 
     def start(self):
-        if self.running:
-            self.force = True
-            return
-        self.stop_evt.clear()
-        self.thread = threading.Thread(target=self._run, daemon=True, name="MbTempLed")
-        self.thread.start()
+        with self._state_lock:
+            t = self.thread
+            if t is not None and t.is_alive():
+                self.force = True
+                if self._stop_evt is not None and self._stop_evt.is_set():
+                    # Luong cu dang dung nhung chua thoat: hen luong do tu chay lai
+                    # sau khi thoat, khong bao gio xoa co dung cua no.
+                    self._restart_pending = True
+                return
+            self._spawn_locked()
 
     def stop(self):
-        self.stop_evt.set()
-        if self.thread and self.thread.is_alive() and self.thread is not threading.current_thread():
-            self.thread.join(timeout=3)
-        self.thread = None
+        with self._state_lock:
+            evt = self._stop_evt
+            t = self.thread
+            self._restart_pending = False
+            self.force = False
+            if evt is not None:
+                evt.set()
+        if t is not None and t.is_alive() and t is not threading.current_thread():
+            t.join(timeout=self.STOP_TIMEOUT)
+        with self._state_lock:
+            if self.thread is t and t is not None and not t.is_alive():
+                self.thread = None
+                self._stop_evt = None
+
+    def _sleep(self, seconds, stop_evt=None):
+        if self._wait is not None:
+            self._wait(seconds)
+            return
+        evt = stop_evt if stop_evt is not None else self._stop_evt
+        if evt is not None:
+            evt.wait(seconds)
+        else:
+            time.sleep(seconds)
 
     @staticmethod
     def _source(m):
@@ -586,9 +807,12 @@ class MbTempRunner:
         if fn is None:
             return None
         try:
-            v = fn(source)
-        except TypeError:
-            v = fn()
+            try:
+                v = fn(source)
+            except TypeError:
+                v = fn()
+        except Exception:
+            return None
         if v is None:
             return None
         try:
@@ -623,121 +847,322 @@ class MbTempRunner:
             pass
 
     def _darken_pairs(self, m, ids):
-        """Cong tat cung nhom kenh hieu ung (da vao Direct theo) -> den."""
+        """Cong cung nhom kenh hieu ung (da vao Direct): cong tat -> den, cong thuong -> mau tinh."""
         try:
             active_eff = {self.aura.effect_channel(effective(m, i)["ch"]) for i in ids}
             for p in PORTS:
-                e = effective(m, p["id"])
-                if p["id"] not in ids and e["off"] and \
-                        self.aura.effect_channel(e["ch"]) in active_eff:
-                    self.aura.direct(e["ch"], [(0, 0, 0)] * max(60, e["leds"]))
+                pid = p["id"]
+                if pid in ids:
+                    continue
+                e = effective(m, pid)
+                if self.aura.effect_channel(e["ch"]) not in active_eff:
+                    continue
+                if e["off"]:
+                    rgb = (0, 0, 0)
+                elif e["mode"] == TEMP_MODE:
+                    rgb = scale(hex2rgb(m["temp"]["colors"][0]), e["brightness"])
+                elif EFFECT_COLOR.get(e["mode"], True):
+                    rgb = scale(hex2rgb(e["color"]), e["brightness"])
+                else:
+                    rgb = (0, 0, 0)
+                n = max(60, e["leds"])
+                self.aura.direct(e["ch"], [rgb] * n)
         except Exception:
             pass
 
-    def _run(self):
-        try:
-            self.aura.open()
-        except Exception as e:
-            self.log(f"LED main theo nhiệt: {e}")
-            return
+    def _run(self, stop_evt):
         m0 = self.cfg_get() or {}
         src0 = self._source(m0)
-        self.log(f"LED main phần mềm (nguồn {src0}): đang chạy.")
         ema, last_state, last_write = None, None, 0.0
         last_t, last_src = None, src0
         errs, entered = 0, set()
-        anchor = self._clock()
-        while not self.stop_evt.is_set():
-            t0 = self._clock()
-            m = self.cfg_get()
-            tc = m["temp"]
-            source = self._source(m)
-            if source != last_src:
-                last_src = source
-                self.log(f"LED main theo nhiệt độ: đổi nguồn nhiệt -> {source}.")
-            ids = sw_ports(m)
-            if not ids:
-                break
-            if getattr(self.aura, "pause_temp", False):
-                entered.clear()
-                last_state = None
-                self.stop_evt.wait(0.05)
-                continue
-            temp_ids = [p for p in ids if effective(m, p)["mode"] == TEMP_MODE]
-            prism_ids = [p for p in ids if effective(m, p)["mode"] == PRISM_MODE]
-            force = bool(self.force)
-            if force:
-                self.force = False
-                entered.clear()
-            alarm_on = False
+        last_err = None
+        reopen_at, backoff = None, self.REOPEN_BACKOFF_MIN
+        started_log = False
+        last_sig, last_sent_at = {}, {}
+        try:
             try:
-                alarm_on = bool(self.water_alarm and self.water_alarm())
-            except Exception:
-                alarm_on = False
-            alarm_active = bool(source == "water" and tc.get("alarm_flash", True) and alarm_on)
-            flash = bool(alarm_active and temp_ids)
-            try:
-                base, t_val, ema_val = None, None, None
-                if temp_ids:
-                    t_new = None
-                    if not flash:
-                        t_new = self._read_source(source)
-                    if t_new is not None:
-                        last_t = t_new
-                    if flash:
-                        on = int((self._clock() - anchor) / 0.25) % 2 == 0
-                        base = (255, 0, 0) if on else (0, 0, 0)
-                        errs = 0
-                    elif t_new is None:
-                        raise RuntimeError(self._no_temp_msg(source))
-                    else:
-                        k = max(0.05, min(1.0, float(tc.get("smooth", 0.35))))
-                        ema = t_new if ema is None else ema + (t_new - ema) * k
-                        base = gradient(ema, float(tc["t_low"]), float(tc["t_high"]), tc["colors"])
-                        base = tuple(min(255, (v // 6) * 6) for v in base)
-                        errs = 0
-                    t_val = last_t if last_t is not None else t_new
-                    ema_val = ema if ema is not None else t_val
-                    state = tuple((pid, effective(m, pid)["ch"], effective(m, pid)["brightness"])
-                                  for pid in temp_ids) + (base,)
-                    refresh = (t0 - last_write) > 30.0
-                    if state != last_state or force or refresh:
-                        for pid in temp_ids:
-                            e = effective(m, pid)
-                            if refresh or force or e["ch"] not in entered:
-                                self.aura.set_effect(e["ch"], MODE_DIRECT)
-                                entered.add(e["ch"])
-                            n = max(60, e["leds"])
-                            self.aura.direct(e["ch"], [scale(base, e["brightness"])] * n)
-                        self._darken_pairs(m, ids)
-                        last_state, last_write = state, t0
-                if prism_ids:
-                    phase = ((self._clock() - anchor) / PRISM_PERIOD) % 1.0
-                    for pid in prism_ids:
-                        e = effective(m, pid)
-                        ch = e["ch"]
-                        if force or ch not in entered:
-                            self.aura.set_effect(ch, MODE_DIRECT)
-                            entered.add(ch)
-                        n = max(PRISM_LEDS_MIN, e["leds"])
-                        self.aura.direct(ch, prism_frame(phase, n, brightness=e["brightness"]))
-                    self._darken_pairs(m, ids)
-                    self._emit_sample(None, None, prism_color(phase), source, alarm_active)
-                elif base is not None:
-                    self._emit_sample(t_val, ema_val, base, source, alarm_active)
-            except Exception as ex:
-                errs += 1
-                if errs in (1, 10):
-                    self.log(f"LED main theo nhiệt lỗi: {ex}")
-                if errs > 3:
-                    self.aura.close()
+                self.aura.open()
+                self.log(f"LED main phần mềm (nguồn {src0}): đang chạy.")
+                started_log = True
+            except Exception as e:
+                last_err = str(e)
+                self.log(f"LED main theo nhiệt: {e}")
+                reopen_at = self._clock() + backoff
+                backoff = min(self.REOPEN_BACKOFF_MAX, backoff * 2.0)
+            anchor = self._clock()
+            while not stop_evt.is_set():
+                t0 = self._clock()
+                m = self.cfg_get() or {}
+                tc = m["temp"]
+                source = self._source(m)
+                if source != last_src:
+                    last_src = source
+                    self.log(f"LED main theo nhiệt độ: đổi nguồn nhiệt -> {source}.")
+                fw = getattr(self.aura, "fw", "") or m.get("fw", "")
+                ids = app_ports(m, fw)
+                if not ids:
+                    break
+                if getattr(self.aura, "pause_temp", False):
                     entered.clear()
-            if prism_ids or flash:
-                wait = 1.0 / float(PRISM_FPS)
-            else:
-                wait = max(0.3, float(tc.get("interval", 1.0)) - (self._clock() - t0))
-            self.stop_evt.wait(wait)
-        self.log("LED main theo nhiệt độ: đã dừng.")
+                    last_state = None
+                    last_sig.clear()
+                    last_sent_at.clear()
+                    self._sleep(0.05, stop_evt)
+                    continue
+                if reopen_at is not None:
+                    now = self._clock()
+                    if now < reopen_at:
+                        self._sleep(min(0.2, max(0.02, reopen_at - now)), stop_evt)
+                        continue
+                    try:
+                        self.aura.open()
+                    except Exception as ex:
+                        msg = str(ex)
+                        if msg != last_err:
+                            last_err = msg
+                            self.log(f"LED main theo nhiệt lỗi: {msg}")
+                        reopen_at = self._clock() + backoff
+                        backoff = min(self.REOPEN_BACKOFF_MAX, backoff * 2.0)
+                        self._sleep(0.2, stop_evt)
+                        continue
+                    reopen_at, backoff = None, self.REOPEN_BACKOFF_MIN
+                    errs, last_err = 0, None
+                    entered.clear()
+                    last_state = None
+                    last_write = 0.0
+                    last_sig.clear()
+                    last_sent_at.clear()
+                    if not started_log:
+                        self.log(f"LED main phần mềm (nguồn {src0}): đang chạy.")
+                        started_log = True
+                a3 = is_aula3(fw)
+                temp_ids = [p for p in ids if effective(m, p)["mode"] == TEMP_MODE]
+                prism_ids = [p for p in ids if effective(m, p)["mode"] == PRISM_MODE]
+                anim_ids = [p for p in ids if p not in temp_ids and p not in prism_ids] if a3 else []
+                off_ids = [p["id"] for p in PORTS if effective(m, p["id"])["off"]] if a3 else []
+                force = bool(self.force)
+                if force:
+                    self.force = False
+                    entered.clear()
+                    last_state = None
+                    last_sig.clear()
+                    last_sent_at.clear()
+                alarm_on = False
+                try:
+                    alarm_on = bool(self.water_alarm and self.water_alarm())
+                except Exception:
+                    alarm_on = False
+                alarm_active = bool(source == "water" and tc.get("alarm_flash", True) and alarm_on)
+                flash = bool(alarm_active and temp_ids)
+                temp_err = None
+                try:
+                    base, t_val, ema_val = None, None, None
+                    if temp_ids:
+                        try:
+                            t_new = None
+                            if not flash:
+                                t_new = self._read_source(source)
+                            if t_new is not None:
+                                last_t = t_new
+                            if flash:
+                                on = int((self._clock() - anchor) / 0.25) % 2 == 0
+                                base = (255, 0, 0) if on else (0, 0, 0)
+                            elif t_new is None:
+                                raise _NoTempError(self._no_temp_msg(source))
+                            else:
+                                k = max(0.05, min(1.0, float(tc.get("smooth", 0.35))))
+                                ema = t_new if ema is None else ema + (t_new - ema) * k
+                                base = gradient(ema, float(tc["t_low"]), float(tc["t_high"]), tc["colors"])
+                                base = tuple(min(255, (v // 6) * 6) for v in base)
+                            if stop_evt.is_set():
+                                break
+                            t_val = last_t if last_t is not None else t_new
+                            ema_val = ema if ema is not None else t_val
+                            state = tuple((pid, effective(m, pid)["ch"], effective(m, pid)["brightness"])
+                                          for pid in temp_ids) + (base,)
+                            refresh = (t0 - last_write) > 30.0
+                            if state != last_state or force or refresh:
+                                for pid in temp_ids:
+                                    if stop_evt.is_set():
+                                        break
+                                    e = effective(m, pid)
+                                    if refresh or force or e["ch"] not in entered:
+                                        self.aura.set_effect(e["ch"], MODE_DIRECT)
+                                        entered.add(e["ch"])
+                                    n = max(60, e["leds"])
+                                    self.aura.direct(e["ch"], [scale(base, e["brightness"])] * n)
+                                if not a3 and not stop_evt.is_set():
+                                    self._darken_pairs(m, ids)
+                                last_state, last_write = state, t0
+                        except _NoTempError as ex:
+                            # Thieu nhiet do: khong phai loi HID, khong dong thiet bi;
+                            # cac cong khac (Lang kinh/hieu ung) van chay tiep.
+                            temp_err = str(ex)
+                            if temp_err != last_err:
+                                last_err = temp_err
+                                self.log(f"LED main theo nhiệt lỗi: {temp_err}")
+                    if prism_ids:
+                        phase = ((self._clock() - anchor) / PRISM_PERIOD) % 1.0
+                        for pid in prism_ids:
+                            if stop_evt.is_set():
+                                break
+                            e = effective(m, pid)
+                            ch = e["ch"]
+                            if force or ch not in entered:
+                                self.aura.set_effect(ch, MODE_DIRECT)
+                                entered.add(ch)
+                            n = max(PRISM_LEDS_MIN, e["leds"])
+                            self.aura.direct(ch, prism_frame(phase, n, brightness=e["brightness"]))
+                        if not a3 and not stop_evt.is_set():
+                            self._darken_pairs(m, ids)
+                        if not stop_evt.is_set():
+                            self._emit_sample(None, None, prism_color(phase), source, alarm_active)
+                    elif base is not None:
+                        self._emit_sample(t_val, ema_val, base, source, alarm_active)
+                    if anim_ids:
+                        t_anim = self._clock() - anchor
+                        for pid in anim_ids:
+                            if stop_evt.is_set():
+                                break
+                            e = effective(m, pid)
+                            ch, mode = e["ch"], e["mode"]
+                            n = max(PRISM_LEDS_MIN, e["leds"])
+                            sig = (mode, e["color"], e["brightness"], ch, e["leds"])
+                            if not is_dynamic_mode(mode):
+                                refresh = (t0 - last_sent_at.get(pid, -1e9)) >= self.STATIC_RESEND
+                                if sig == last_sig.get(pid) and not force and not refresh:
+                                    continue
+                            if force or ch not in entered:
+                                self.aura.set_effect(ch, MODE_DIRECT)
+                                entered.add(ch)
+                            self.aura.direct(
+                                ch, anim_frame(mode, t_anim, n, e["color"], e["brightness"]))
+                            last_sig[pid] = sig
+                            last_sent_at[pid] = t0
+                    if a3 and off_ids:
+                        for pid in off_ids:
+                            if stop_evt.is_set():
+                                break
+                            e = effective(m, pid)
+                            ch = e["ch"]
+                            sig = ("off", ch, e["leds"])
+                            refresh = (t0 - last_sent_at.get(pid, -1e9)) >= self.STATIC_RESEND
+                            if sig == last_sig.get(pid) and not force and not refresh:
+                                continue
+                            if force or ch not in entered:
+                                self.aura.set_effect(ch, MODE_DIRECT)
+                                entered.add(ch)
+                            n = max(PRISM_LEDS_MIN, e["leds"])
+                            self.aura.direct(ch, [(0, 0, 0)] * n)
+                            last_sig[pid] = sig
+                            last_sent_at[pid] = t0
+                    if temp_err is None:
+                        errs = 0
+                        last_err = None
+                except Exception as ex:
+                    errs += 1
+                    msg = str(ex)
+                    if msg != last_err:
+                        last_err = msg
+                        self.log(f"LED main theo nhiệt lỗi: {msg}")
+                    if errs > 3 and reopen_at is None:
+                        try:
+                            self.aura.close()
+                        except Exception:
+                            pass
+                        entered.clear()
+                        last_state = None
+                        last_sig.clear()
+                        last_sent_at.clear()
+                        errs = 0
+                        reopen_at = self._clock() + backoff
+                        backoff = min(self.REOPEN_BACKOFF_MAX, backoff * 2.0)
+                if stop_evt.is_set():
+                    break
+                dynamic = bool(prism_ids or flash or
+                               any(is_dynamic_mode(effective(m, p)["mode"]) for p in anim_ids))
+                if dynamic:
+                    wait = 1.0 / float(PRISM_FPS)
+                else:
+                    intervals = []
+                    if a3 and (anim_ids or off_ids):
+                        intervals.append(self.STATIC_RESEND)
+                    if temp_ids:
+                        intervals.append(max(0.3, float(tc.get("interval", 1.0))))
+                    if not intervals:
+                        wait = 0.05
+                    else:
+                        wait = max(0.05, min(intervals) - (self._clock() - t0))
+                self._sleep(wait, stop_evt)
+            self.log("LED main theo nhiệt độ: đã dừng.")
+        finally:
+            pending = False
+            with self._state_lock:
+                if self.thread is threading.current_thread():
+                    self.thread = None
+                    if self._stop_evt is stop_evt:
+                        self._stop_evt = None
+                    pending = self._restart_pending or self.force
+                    self._restart_pending = False
+                    self.force = False
+                if pending:
+                    self._spawn_locked()
+
+
+LIGHTING_REG_PATH = r"Software\Microsoft\Lighting"
+AURA_REG_ID = "VID_0B05&PID_1BED"
+
+
+def _winreg_reader():
+    """Ham doc HKCU chi doc (winreg import tre, chi goi tren Windows)."""
+    import winreg
+
+    def read(path, name):
+        try:
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, path, 0, winreg.KEY_READ) as k:
+                if name is None:
+                    out, i = [], 0
+                    while True:
+                        try:
+                            out.append(winreg.EnumKey(k, i))
+                        except OSError:
+                            break
+                        i += 1
+                    return out
+                v, _ = winreg.QueryValueEx(k, name)
+                return v
+        except Exception:
+            return None
+    return read
+
+
+def windows_dynamic_lighting(read=None):
+    """True neu Windows Dynamic Lighting dang bat cho bo Aura 0B05:1BED (chi doc registry).
+
+    read(path, name): name None -> danh sach khoa con; nguoc lai -> gia tri / None.
+    Thieu khoa, khong phai Windows hay loi doc: False. Khong bao gio ghi registry.
+    """
+    try:
+        if read is None:
+            if sys.platform != "win32":
+                return False
+            read = _winreg_reader()
+        if read(LIGHTING_REG_PATH, "AmbientLightingEnabled") != 1:
+            return False
+        names = read(LIGHTING_REG_PATH + r"\Devices", None)
+        if not isinstance(names, (list, tuple)):
+            return False
+        needle = AURA_REG_ID.upper()
+        for nm in names:
+            if needle not in str(nm).upper():
+                continue
+            v = read(LIGHTING_REG_PATH + "\\Devices\\" + str(nm), "AmbientLightingEnabled")
+            if v == 1:
+                return True
+        return False
+    except Exception:
+        return False
 
 
 def info_cli():

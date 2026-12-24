@@ -364,6 +364,10 @@ _SOURCE_BASE: OrderedDict[str, tuple[str, str, str]] = OrderedDict(
         ("leak_temp2", ("Nhiệt độ LEAKSHIELD 2", "°C", "Nước")),
         ("leak_flow", ("Lưu lượng LEAKSHIELD", "l/h", "Nước")),
         ("leak_pump", ("Bơm LEAKSHIELD", "RPM", "Nước")),
+        ("d5_pump", ("Tốc độ bơm D5 NEXT", "RPM", "Nước")),
+        ("d5_pump_pct", ("Mức bơm D5 NEXT", "%", "Nước")),
+        ("d5_watt", ("Công suất bơm D5 NEXT", "W", "Nước")),
+        ("d5_temp", ("Nhiệt độ nước D5 NEXT", "°C", "Nước")),
         ("disk_temp", ("Nhiệt độ SSD cao nhất", "°C", "Ổ đĩa")),
         ("disk_0_temp", ("SSD 1", "°C", "Ổ đĩa")),
         ("disk_1_temp", ("SSD 2", "°C", "Ổ đĩa")),
@@ -2214,6 +2218,40 @@ class DataFeed:
             vw_unit = _hub_unit(vw_raw)
             if vw_unit:
                 reg["water_temp"]["unit"] = vw_unit
+
+        # D5 NEXT tu khoa [D5 NEXT] (chi lay nhan chinh xac)
+        _d5_labels = {
+            "nhiệt độ nước": ("d5_temp", "Nhiệt độ nước D5 NEXT", "°C"),
+            "tốc độ bơm": ("d5_pump", "Tốc độ bơm D5 NEXT", "RPM"),
+            "mức bơm": ("d5_pump_pct", "Mức bơm D5 NEXT", "%"),
+            "công suất bơm": ("d5_watt", "Công suất bơm D5 NEXT", "W"),
+        }
+        d5_flow = None
+        for key, raw in hub.items():
+            prefix, _sensor, label = _hub_parts(key)
+            if str(prefix).upper() != "D5 NEXT":
+                continue
+            if label == "lưu lượng":
+                fv = _hub_num(raw)
+                if fv is not None:
+                    d5_flow = fv
+                continue
+            spec = _d5_labels.get(label)
+            if spec is None:
+                continue
+            dk, dlabel, dunit = spec
+            v = _hub_num(raw)
+            if v is None:
+                continue
+            unit = _hub_unit(raw) or dunit
+            ensure_reg(dk, dlabel, unit, "Nước")
+            data[dk] = v
+            if unit:
+                reg[dk]["unit"] = unit
+        if data["water_flow"] is None and d5_flow is not None:
+            data["water_flow"] = d5_flow
+        if data["pump_rpm"] is None and data["d5_pump"] is not None:
+            data["pump_rpm"] = data["d5_pump"]
 
         # LEAKSHIELD tu khoa [LEAKSHIELD] (chi lay nhan chinh xac)
         _leak_labels = {
@@ -4910,6 +4948,10 @@ def save_render_samples(out_dir: str, data: dict[str, Any] | None = None) -> lis
             "water_flow": 45.0,
             "water_delta": 23.4,
             "leak_pressure": -1.7,
+            "d5_temp": 37.2,
+            "d5_pump": 4046,
+            "d5_pump_pct": 70.0,
+            "d5_watt": 14.31,
             "disk_temp": 54.0,
             "disk_0_temp": 40.0,
             "disk_1_temp": 37.0,

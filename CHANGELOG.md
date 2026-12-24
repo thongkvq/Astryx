@@ -1,3 +1,14 @@
+# Astryx v1.2.0 (24/12/2026)
+
+- **Tab Aqua Computer mới** cho bơm **D5 NEXT** và **LEAKSHIELD** qua USB: nhiệt nước, RPM, mức bơm, công suất, điện áp, áp suất vòng nước. Mở từ thẻ trên trang chủ.
+- **Điều khiển D5 NEXT**: bơm và cổng quạt chạy mức cố định hoặc theo đường cong nhiệt nước 16 điểm. Bơm không xuống dưới 20 %.
+- **Đèn của cả hai thiết bị**: bật/tắt, độ sáng, hiệu ứng, màu.
+- Chỉ ghi khi bấm **Áp dụng**. Lần ghi đầu tự sao lưu cấu hình gốc, có nút khôi phục. Cảnh báo khi aquasuite đang chạy.
+- Áp suất và chế độ chống rò của LEAKSHIELD vẫn chỉ đọc.
+- Trang chủ: ô LOOP PRESSURE đổi thành CPU POWER; áp suất và cảnh báo áp suất nằm ở thẻ Aqua Computer.
+- **Sửa LED main chạy loạn**: không đóng bộ Aura khi tạm thiếu nhiệt độ, lỗi HID thì tự mở lại sau giãn cách và vào Direct lại, các thao tác áp dụng/nháy thử/dò lại không còn ghi chồng gói, cổng cùng nhóm nhận đúng màu, và cảnh báo khi Windows Dynamic Lighting đang bật cho bộ Aura.
+- **LED main tự vẽ hiệu ứng** (firmware AULA3): mọi kiểu đèn ARGB main do app vẽ từng khung qua Direct, không dùng hiệu ứng phần cứng; **Astryx phải đang chạy (kể cả thu xuống khay) thì đèn main mới đổi màu/chạy hiệu ứng**.
+
 # Astryx v1.1.0 (20/12/2026)
 
 - **Cập nhật OTA trong app** (Cài đặt → Cập nhật, hoặc menu khay "Kiểm tra cập nhật"): đọc bản mới nhất trên GitHub Releases của repo, tải bộ cài, kiểm tra SHA-256 do GitHub tính, rồi cài im lặng và tự mở lại dưới khay. Không tự tải hay tự cài khi chưa bấm.

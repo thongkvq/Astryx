@@ -237,18 +237,51 @@
                   <div class="ed-val" id="h-water">--&deg;</div>
                   <div class="ed-lbl"><span class="dot dot-ice"></span>WATER TEMP</div>
                 </div>
-                <div class="ed-stat" id="h-press-stat" title="Áp suất vòng nước (Aqua Computer LEAKSHIELD)">
-                  <div class="ed-val"><span id="h-press">--</span><span class="ed-unit">mbar</span></div>
-                  <div class="ed-lbl"><span class="dot dot-champagne"></span>LOOP PRESSURE</div>
+                <div class="ed-stat" title="Công suất CPU Package">
+                  <div class="ed-val" id="h-cpu-pwr">-- W</div>
+                  <div class="ed-lbl"><span class="dot dot-garnet"></span>CPU POWER</div>
                 </div>
               </div>
               <div class="hairline hairline-strong"></div>
             </div>
 
-            <div class="home-gpu-block">
-              <div class="hw-eyebrow">ROG ASTRAL RTX 5080</div>
-              <div class="hw-gpu-click" id="home-gpu-trigger" role="button" tabindex="0" title="Nhấn để điều chỉnh ROG Astral RTX 5080">
-                <img class="gpu-side-hero" id="home-gpu-img" src="/api/preview/vga_hero?view=side&sel=none&w=860" alt="ROG Astral RTX 5080" draggable="false" />
+            <div class="home-devices-row">
+              <div class="home-gpu-block">
+                <div class="hw-eyebrow">ROG ASTRAL RTX 5080</div>
+                <div class="hw-gpu-click" id="home-gpu-trigger" role="button" tabindex="0" title="Nhấn để điều chỉnh ROG Astral RTX 5080">
+                  <img class="gpu-side-hero" id="home-gpu-img" src="/api/preview/vga_hero?view=side&sel=none&w=860" alt="ROG Astral RTX 5080" draggable="false" />
+                </div>
+              </div>
+
+              <div class="home-aqua-block">
+                <div class="hw-eyebrow">AQUA COMPUTER</div>
+                <div class="home-aqua-card glass-panel" id="home-aqua-trigger" role="button" tabindex="0" title="Nhấn để điều chỉnh Aqua Computer (D5 NEXT &amp; LEAKSHIELD)">
+                  <div class="home-aqua-head">
+                    <span class="home-aqua-st">
+                      <span class="dot dot-muted" id="ha-dot"></span>
+                      <span id="ha-status">Chưa có dữ liệu</span>
+                    </span>
+                    <span class="home-aqua-chev" aria-hidden="true">&rsaquo;</span>
+                  </div>
+                  <div class="home-aqua-thumbs">
+                    <img src="/assets/aqua/d5next.png" alt="D5 NEXT" draggable="false" />
+                    <img src="/assets/aqua/leakshield.png" alt="LEAKSHIELD" draggable="false" />
+                  </div>
+                  <div class="home-aqua-stats">
+                    <div class="ha-stat">
+                      <span class="ha-val" id="ha-temp">--&deg;</span>
+                      <span class="ha-lbl">NƯỚC</span>
+                    </div>
+                    <div class="ha-stat">
+                      <span class="ha-val" id="ha-rpm">--</span>
+                      <span class="ha-lbl">BƠM RPM</span>
+                    </div>
+                    <div class="ha-stat">
+                      <span class="ha-val" id="ha-press">--</span>
+                      <span class="ha-lbl">ÁP SUẤT</span>
+                    </div>
+                  </div>
+                </div>
               </div>
             </div>
           </div>
@@ -766,6 +799,220 @@
               <button class="btn-garnet" id="btn-turzx-apply" type="button">Áp dụng</button>
             </div>
           </div>
+        </div>
+      </section>
+
+      <!-- ================= VIEW 4: AQUA COMPUTER (D5 NEXT + LEAKSHIELD) ================= -->
+      <section class="view view-aqua hidden" id="view-aqua">
+        <div class="aqua-scroll">
+          <!-- Header bar -->
+          <div class="aqua-topbar">
+            <div class="aqua-topbar-left">
+              <div class="micro-label">LIQUID COOLING CONTROLLER</div>
+              <div class="aqua-title-row">
+                <h2>Aqua Computer</h2>
+                <span class="title-hint">D5 NEXT &amp; LEAKSHIELD &middot; cấu hình lưu trực tiếp trên thiết bị</span>
+              </div>
+            </div>
+            <div class="aqua-topbar-actions">
+              <button class="glass-pill pill-sm" id="btn-aqua-reload" type="button">Đọc lại từ thiết bị</button>
+            </div>
+          </div>
+
+          <!-- Aquasuite warning banner -->
+          <div class="aqua-notice-banner aqua-notice-warn hidden" id="aqua-aquasuite-banner" role="status">
+            <span class="dot dot-champagne"></span>
+            <span>aquasuite đang chạy, có thể ghi đè cấu hình</span>
+          </div>
+
+          <!-- Global missing / error notice -->
+          <div class="aqua-notice-banner aqua-notice-info hidden" id="aqua-empty-banner" role="status">
+            <span class="dot dot-muted"></span>
+            <span id="aqua-empty-msg">Chưa có dữ liệu</span>
+          </div>
+
+          <!-- 1. Hero cards: D5 NEXT + LEAKSHIELD -->
+          <div class="aqua-hero-grid">
+            <!-- D5 NEXT -->
+            <article class="glass-panel aqua-hero-card" id="aqua-hero-d5">
+              <div class="aqua-hero-head">
+                <div class="aqua-hero-ident">
+                  <span class="micro-label">BƠM &amp; CỔNG QUẠT</span>
+                  <div class="aqua-hero-name-row">
+                    <h3>D5 NEXT</h3>
+                    <span class="aqua-conn-pill">
+                      <span class="dot dot-muted" id="aq-d5-dot"></span>
+                      <span id="aq-d5-conn">Chưa có dữ liệu</span>
+                    </span>
+                  </div>
+                </div>
+                <div class="aqua-hero-head-right">
+                  <span class="aqua-fw-badge" id="aq-d5-fw">FW --</span>
+                  <button class="glass-pill pill-sm aqua-restore-btn hidden" id="btn-aqua-restore-d5" type="button">Khôi phục cấu hình gốc</button>
+                </div>
+              </div>
+
+              <div class="aqua-hero-body">
+                <div class="aqua-hero-art">
+                  <img src="/assets/aqua/d5next.png" alt="Aqua Computer D5 NEXT" draggable="false" />
+                </div>
+                <div class="aqua-hero-metrics">
+                  <div class="aqua-primary-row">
+                    <div class="aqua-big-metric">
+                      <div class="aqua-big-val" id="aq-d5-coolant">--&deg;C</div>
+                      <div class="aqua-big-lbl">NHIỆT NƯỚC</div>
+                    </div>
+                    <div class="aqua-big-metric">
+                      <div class="aqua-big-val" id="aq-d5-rpm">--</div>
+                      <div class="aqua-big-lbl">BƠM RPM</div>
+                    </div>
+                    <div class="aqua-big-metric">
+                      <div class="aqua-big-val" id="aq-d5-pct">--%</div>
+                      <div class="aqua-big-lbl">MỨC BƠM</div>
+                    </div>
+                  </div>
+                  <div class="aqua-kv-grid">
+                    <div class="aqua-kv">
+                      <span class="aqua-kv-lbl">Công suất bơm</span>
+                      <span class="aqua-kv-val" id="aq-d5-watt">-- W</span>
+                    </div>
+                    <div class="aqua-kv">
+                      <span class="aqua-kv-lbl">Dòng bơm</span>
+                      <span class="aqua-kv-val" id="aq-d5-ma">-- mA</span>
+                    </div>
+                    <div class="aqua-kv">
+                      <span class="aqua-kv-lbl">Nguồn 12 V / 5 V</span>
+                      <span class="aqua-kv-val" id="aq-d5-volts">-- V / -- V</span>
+                    </div>
+                    <div class="aqua-kv">
+                      <span class="aqua-kv-lbl">Bản sao lưu gốc</span>
+                      <span class="aqua-kv-val" id="aq-d5-backup">Chưa có</span>
+                    </div>
+                  </div>
+                  <div class="aqua-fan-strip">
+                    <span class="aqua-fan-strip-lbl">Cổng quạt</span>
+                    <span class="aqua-fan-strip-val" id="aq-d5-fan-line">Chưa có dữ liệu</span>
+                  </div>
+                </div>
+              </div>
+              <div class="aqua-dev-err hidden" id="aq-d5-err"></div>
+            </article>
+
+            <!-- LEAKSHIELD -->
+            <article class="glass-panel aqua-hero-card" id="aqua-hero-leak">
+              <div class="aqua-hero-head">
+                <div class="aqua-hero-ident">
+                  <span class="micro-label">CHỐNG RÒ ÁP SUẤT ÂM</span>
+                  <div class="aqua-hero-name-row">
+                    <h3>LEAKSHIELD</h3>
+                    <span class="aqua-conn-pill">
+                      <span class="dot dot-muted" id="aq-leak-dot"></span>
+                      <span id="aq-leak-conn">Chưa có dữ liệu</span>
+                    </span>
+                  </div>
+                </div>
+                <div class="aqua-hero-head-right">
+                  <button class="glass-pill pill-sm aqua-restore-btn hidden" id="btn-aqua-restore-leak" type="button">Khôi phục cấu hình gốc</button>
+                </div>
+              </div>
+
+              <div class="aqua-hero-body">
+                <div class="aqua-hero-art aqua-hero-art-leak">
+                  <img src="/assets/aqua/leakshield.png" alt="Aqua Computer LEAKSHIELD" draggable="false" />
+                </div>
+                <div class="aqua-hero-metrics">
+                  <div class="aqua-leak-pressure-box">
+                    <div class="aqua-big-lbl">ÁP SUẤT VÒNG NƯỚC</div>
+                    <div class="aqua-pressure-val">
+                      <span id="aq-leak-press">--</span>
+                      <small>mbar</small>
+                    </div>
+                  </div>
+                  <div class="aqua-kv-grid aqua-kv-grid-3">
+                    <div class="aqua-kv">
+                      <span class="aqua-kv-lbl">Thấp nhất</span>
+                      <span class="aqua-kv-val" id="aq-leak-pmin">-- mbar</span>
+                    </div>
+                    <div class="aqua-kv">
+                      <span class="aqua-kv-lbl">Mục tiêu</span>
+                      <span class="aqua-kv-val" id="aq-leak-ptgt">-- mbar</span>
+                    </div>
+                    <div class="aqua-kv">
+                      <span class="aqua-kv-lbl">Cao nhất</span>
+                      <span class="aqua-kv-val" id="aq-leak-pmax">-- mbar</span>
+                    </div>
+                    <div class="aqua-kv">
+                      <span class="aqua-kv-lbl">Nhiệt độ</span>
+                      <span class="aqua-kv-val" id="aq-leak-temp">-- &deg;C</span>
+                    </div>
+                    <div class="aqua-kv">
+                      <span class="aqua-kv-lbl">Dung tích bình</span>
+                      <span class="aqua-kv-val" id="aq-leak-res">-- ml</span>
+                    </div>
+                    <div class="aqua-kv">
+                      <span class="aqua-kv-lbl">Mức nước</span>
+                      <span class="aqua-kv-val" id="aq-leak-fill">-- ml</span>
+                    </div>
+                  </div>
+                  <div class="aqua-atmo-note hidden" id="aq-leak-atmo-note">
+                    Áp suất đang ngang khí quyển &ndash; kiểm tra chế độ chống rò trong aquasuite
+                  </div>
+                  <div class="aqua-readonly-note">
+                    Áp suất và chế độ chống rò chỉ xem được; chỉnh trong aquasuite.
+                  </div>
+                </div>
+              </div>
+              <div class="aqua-dev-err hidden" id="aq-leak-err"></div>
+            </article>
+          </div>
+
+          <!-- 2. D5 NEXT Channel Controls -->
+          <section class="aqua-section" id="aqua-sec-d5-channels">
+            <div class="aqua-section-head">
+              <div class="micro-label">ĐIỀU KHIỂN D5 NEXT &nbsp;&middot;&nbsp; BƠM &amp; CỔNG QUẠT</div>
+            </div>
+            <div class="aqua-channels-grid">
+              <div class="glass-panel aqua-ctrl-card" id="aqua-ch-pump"></div>
+              <div class="glass-panel aqua-ctrl-card" id="aqua-ch-fan"></div>
+            </div>
+          </section>
+
+          <!-- 3. Lighting Controls -->
+          <section class="aqua-section" id="aqua-sec-lighting">
+            <div class="aqua-section-head">
+              <div class="micro-label">ĐÈN LED &amp; RGBPX</div>
+            </div>
+            <div class="aqua-lighting-grid">
+              <div class="glass-panel aqua-ctrl-card aqua-light-device-card" id="aqua-light-d5">
+                <div class="aqua-dev-light-head">
+                  <div>
+                    <div class="micro-label">D5 NEXT</div>
+                    <h3>Đèn D5 NEXT</h3>
+                  </div>
+                </div>
+                <div class="aqua-light-bar" id="aqua-light-bar-d5"></div>
+                <div class="hairline hairline-tight"></div>
+                <div class="aqua-rgb-zones aqua-rgb-zones-2">
+                  <div class="aqua-rgb-zone" id="aqua-rgb-d5-ring"></div>
+                  <div class="aqua-rgb-zone" id="aqua-rgb-d5-header"></div>
+                </div>
+              </div>
+
+              <div class="glass-panel aqua-ctrl-card aqua-light-device-card" id="aqua-light-leak">
+                <div class="aqua-dev-light-head">
+                  <div>
+                    <div class="micro-label">LEAKSHIELD</div>
+                    <h3>Đèn LEAKSHIELD</h3>
+                  </div>
+                </div>
+                <div class="aqua-light-bar" id="aqua-light-bar-leak"></div>
+                <div class="hairline hairline-tight"></div>
+                <div class="aqua-rgb-zones">
+                  <div class="aqua-rgb-zone" id="aqua-rgb-leak-ring"></div>
+                </div>
+              </div>
+            </div>
+          </section>
         </div>
       </section>
     </main>

@@ -21,6 +21,7 @@ import threading
 import time
 import traceback
 
+import aqua_d5next
 import aqua_leakshield
 import hwinfo_vsb
 
@@ -599,6 +600,42 @@ def leakshield_keys(snap):
     return out
 
 
+# Cac duong dan D5 NEXT co gia tri -> khoa hub "[D5 NEXT] <nhan>".
+_D5NEXT_HUB_FIELDS = (
+    ("coolant", "Nhiệt độ nước", "°C"),
+    ("pump.rpm", "Tốc độ bơm", "RPM"),
+    ("pump.pct", "Mức bơm", "%"),
+    ("pump.watt", "Công suất bơm", "W"),
+    ("fan.rpm", "Tốc độ quạt", "RPM"),
+    ("flow_lh", "Lưu lượng", "l/h"),
+)
+
+
+def d5next_keys(snap):
+    """Snapshot D5 NEXT -> cac khoa hub co gia tri."""
+    out = {}
+    if not isinstance(snap, dict):
+        return out
+    for path, label, unit in _D5NEXT_HUB_FIELDS:
+        v = snap
+        for part in path.split("."):
+            if not isinstance(v, dict):
+                v = None
+                break
+            v = v.get(part)
+        if v is None:
+            continue
+        try:
+            fv = float(v)
+        except (TypeError, ValueError):
+            continue
+        # Quat 0 = khong quay (hoac khong cam) -> bo, tranh hien gia tri vo nghia.
+        if path == "fan.rpm" and fv <= 0:
+            continue
+        out[f"[D5 NEXT] {label}"] = (fv, unit)
+    return out
+
+
 def _key_parts(key):
     pref, sensor, label = "", "", str(key or "")
     rest = label
@@ -705,6 +742,11 @@ class SensorHub:
         try:
             snap = aqua_leakshield.shared(self.log).start().snapshot()
             data.update(leakshield_keys(snap))
+        except Exception:
+            pass
+        try:
+            snap = aqua_d5next.shared(self.log).start().snapshot()
+            data.update(d5next_keys(snap))
         except Exception:
             pass
         # Nhiet nuoc tong hop (theo cfg water source: auto = T_Sensor HWiNFO).

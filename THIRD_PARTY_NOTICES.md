@@ -35,5 +35,12 @@ Giao thức màn LCD / LED được tìm hiểu từ: OpenRGB-ASUS-LCD-Plugin (I
 
 ## Nhãn hiệu & hình ảnh
 
-ASUS, ROG, Aura, Armoury Crate là nhãn hiệu của ASUSTeK Computer Inc. GIGABYTE, AORUS là nhãn hiệu của GIGA-BYTE Technology Co., Ltd. NVIDIA, GeForce là nhãn hiệu của NVIDIA Corporation.
+ASUS, ROG, Aura, Armoury Crate là nhãn hiệu của ASUSTeK Computer Inc. GIGABYTE, AORUS là nhãn hiệu của GIGA-BYTE Technology Co., Ltd. NVIDIA, GeForce là nhãn hiệu của NVIDIA Corporation. Aqua Computer, D5 NEXT, LEAKSHIELD là tên sản phẩm và nhãn hiệu của Aqua Computer GmbH & Co. KG.
 Astryx là dự án cá nhân, **không liên kết và không được các hãng trên bảo trợ**. Ảnh sản phẩm trong `assets/` thuộc về chủ sở hữu tương ứng; nếu bạn là chủ sở hữu và muốn gỡ, hãy mở issue.
+
+### Ảnh Aqua Computer (`assets/aqua/`)
+
+Ảnh sản phẩm lấy từ trang web của hãng, bản quyền thuộc **Aqua Computer GmbH & Co. KG**, không nằm trong giấy phép MIT của Astryx:
+
+- `d5next.png`: [D5 NEXT](https://shop.aquacomputer.de/Water-Cooling/Pumps-Accessories/Pumps/D5-NEXT-pump)
+- `leakshield.png`: [LEAKSHIELD](https://shop.aquacomputer.de/Water-Cooling/Reservoirs-Accessories/Accessories-for-ULTITUBE/LEAKSHIELD-leak-prevention-system-for-ULTITUBE)
