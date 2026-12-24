@@ -1,3 +1,8 @@
+# Astryx v1.2.2 (24/12/2026)
+
+- **Trang chủ xếp lại**: CPU POWER nằm dưới nhiệt độ CPU, GPU POWER nằm dưới nhiệt độ card.
+- **Thẻ Aqua Computer** nằm ngang hàng với khung "Chọn mục để điều chỉnh"; mô tả từng mục xuống dòng dưới tên nên không bị cắt chữ.
+
 # Astryx v1.2.1 (24/12/2026)
 
 - **Đơn vị trên màn 5" của main**: trong app ghi đúng `49°C`, `53 W`, `1200 RPM`. Màn thật hiện `49℃` bằng ký tự ℃ có sẵn trong font của màn (trước đây chỉ hiện `49C`).

@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  Phiên bản <b>1.2.1</b> · <a href="CHANGELOG.md">Lịch sử thay đổi</a> · Windows 11
+  Phiên bản <b>1.2.2</b> · <a href="CHANGELOG.md">Lịch sử thay đổi</a> · Windows 11
 </p>
 
 ---

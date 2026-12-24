@@ -229,17 +229,17 @@
                   <div class="ed-val" id="h-gpu">--&deg;</div>
                   <div class="ed-lbl"><span class="dot dot-champagne"></span>RTX 5080</div>
                 </div>
-                <div class="ed-stat">
-                  <div class="ed-val" id="h-pwr">-- W</div>
-                  <div class="ed-lbl"><span class="dot dot-emerald"></span>GPU POWER</div>
+                <div class="ed-stat" title="Công suất CPU Package">
+                  <div class="ed-val" id="h-cpu-pwr">-- W</div>
+                  <div class="ed-lbl"><span class="dot dot-garnet"></span>CPU POWER</div>
                 </div>
                 <div class="ed-stat" id="h-water-stat" title="T_Sensor trên main (qua HWiNFO)">
                   <div class="ed-val" id="h-water">--&deg;</div>
                   <div class="ed-lbl"><span class="dot dot-ice"></span>WATER TEMP</div>
                 </div>
-                <div class="ed-stat" title="Công suất CPU Package">
-                  <div class="ed-val" id="h-cpu-pwr">-- W</div>
-                  <div class="ed-lbl"><span class="dot dot-garnet"></span>CPU POWER</div>
+                <div class="ed-stat">
+                  <div class="ed-val" id="h-pwr">-- W</div>
+                  <div class="ed-lbl"><span class="dot dot-emerald"></span>GPU POWER</div>
                 </div>
               </div>
               <div class="hairline hairline-strong"></div>
@@ -252,88 +252,88 @@
                   <img class="gpu-side-hero" id="home-gpu-img" src="/api/preview/vga_hero?view=side&sel=none&w=860" alt="ROG Astral RTX 5080" draggable="false" />
                 </div>
               </div>
-
-              <div class="home-aqua-block">
-                <div class="hw-eyebrow">AQUA COMPUTER</div>
-                <div class="home-aqua-card glass-panel" id="home-aqua-trigger" role="button" tabindex="0" title="Nhấn để điều chỉnh Aqua Computer (D5 NEXT &amp; LEAKSHIELD)">
-                  <div class="home-aqua-head">
-                    <span class="home-aqua-st">
-                      <span class="dot dot-muted" id="ha-dot"></span>
-                      <span id="ha-status">Chưa có dữ liệu</span>
-                    </span>
-                    <span class="home-aqua-chev" aria-hidden="true">&rsaquo;</span>
-                  </div>
-                  <div class="home-aqua-thumbs">
-                    <img src="/assets/aqua/d5next.png" alt="D5 NEXT" draggable="false" />
-                    <img src="/assets/aqua/leakshield.png" alt="LEAKSHIELD" draggable="false" />
-                  </div>
-                  <div class="home-aqua-stats">
-                    <div class="ha-stat">
-                      <span class="ha-val" id="ha-temp">--&deg;</span>
-                      <span class="ha-lbl">NƯỚC</span>
-                    </div>
-                    <div class="ha-stat">
-                      <span class="ha-val" id="ha-rpm">--</span>
-                      <span class="ha-lbl">BƠM RPM</span>
-                    </div>
-                    <div class="ha-stat">
-                      <span class="ha-val" id="ha-press">--</span>
-                      <span class="ha-lbl">ÁP SUẤT</span>
-                    </div>
-                  </div>
-                </div>
-              </div>
             </div>
           </div>
         </div>
 
         <!-- Bottom 6-Channel Console Dock -->
-        <div class="home-console glass-panel">
-          <div class="console-head">
-            <span class="micro-label">CHỌN MỤC ĐỂ ĐIỀU CHỈNH</span>
-            <button class="glass-pill pill-sm" id="btn-home-rescan" type="button">Quét lại kết nối</button>
-          </div>
-          <div class="console-grid">
-            <!-- Left Column: Mainboard -->
-            <div class="console-col">
-              <div class="col-eyebrow eyebrow-garnet">01 &nbsp;&middot;&nbsp; ROG CROSSHAIR X870E GLACIAL</div>
-              <button class="chan-row" data-nav="mb:lcd" type="button">
-                <span class="chan-main"><span class="dot" id="st-dot-mb-lcd"></span><strong>Màn hình 5"</strong></span>
-                <span class="chan-sub" id="st-sub-mb-lcd">Thông số trực tiếp · 80%</span>
-                <span class="chan-state" id="st-txt-mb-lcd">Hoạt động</span>
-                <span class="chan-chev">&rsaquo;</span>
-              </button>
-              <button class="chan-row" data-nav="mb:led" type="button">
-                <span class="chan-main"><span class="dot" id="st-dot-mb-led"></span><strong>LED</strong></span>
-                <span class="chan-sub" id="st-sub-mb-led">Đang kiểm tra...</span>
-                <span class="chan-state" id="st-txt-mb-led">Hoạt động</span>
-                <span class="chan-chev">&rsaquo;</span>
-              </button>
-              <button class="chan-row" data-nav="mb:fan" type="button">
-                <span class="chan-main"><span class="dot" id="st-dot-mb-fan"></span><strong>Fan</strong></span>
-                <span class="chan-sub" id="st-sub-mb-fan">-- RPM · BIOS</span>
-                <span class="chan-state" id="st-txt-mb-fan">Hoạt động</span>
-                <span class="chan-chev">&rsaquo;</span>
-              </button>
+        <div class="home-bottom">
+          <div class="home-console glass-panel">
+            <div class="console-head">
+              <span class="micro-label">CHỌN MỤC ĐỂ ĐIỀU CHỈNH</span>
+              <button class="glass-pill pill-sm" id="btn-home-rescan" type="button">Quét lại kết nối</button>
             </div>
+            <div class="console-grid">
+              <!-- Left Column: Mainboard -->
+              <div class="console-col">
+                <div class="col-eyebrow eyebrow-garnet">01 &nbsp;&middot;&nbsp; ROG CROSSHAIR X870E GLACIAL</div>
+                <button class="chan-row" data-nav="mb:lcd" type="button">
+                  <span class="chan-main"><span class="dot" id="st-dot-mb-lcd"></span><strong>Màn hình 5"</strong></span>
+                  <span class="chan-sub" id="st-sub-mb-lcd">Thông số trực tiếp · 80%</span>
+                  <span class="chan-state" id="st-txt-mb-lcd">Hoạt động</span>
+                  <span class="chan-chev">&rsaquo;</span>
+                </button>
+                <button class="chan-row" data-nav="mb:led" type="button">
+                  <span class="chan-main"><span class="dot" id="st-dot-mb-led"></span><strong>LED</strong></span>
+                  <span class="chan-sub" id="st-sub-mb-led">Đang kiểm tra...</span>
+                  <span class="chan-state" id="st-txt-mb-led">Hoạt động</span>
+                  <span class="chan-chev">&rsaquo;</span>
+                </button>
+                <button class="chan-row" data-nav="mb:fan" type="button">
+                  <span class="chan-main"><span class="dot" id="st-dot-mb-fan"></span><strong>Fan</strong></span>
+                  <span class="chan-sub" id="st-sub-mb-fan">-- RPM · BIOS</span>
+                  <span class="chan-state" id="st-txt-mb-fan">Hoạt động</span>
+                  <span class="chan-chev">&rsaquo;</span>
+                </button>
+              </div>
 
-            <div class="console-spine"></div>
+              <div class="console-spine"></div>
 
-            <!-- Right Column: VGA & TURZX 5.2" -->
-            <div class="console-col">
-              <div class="col-eyebrow eyebrow-champagne">02 &nbsp;&middot;&nbsp; ROG ASTRAL RTX 5080</div>
-              <button class="chan-row" data-nav="gpu:turzx" type="button">
-                <span class="chan-main"><span class="dot dot-muted" id="st-dot-turzx"></span><strong>Màn 5.2" TURZX</strong></span>
-                <span class="chan-sub" id="st-sub-turzx">Đang kiểm tra...</span>
-                <span class="chan-state offline" id="st-txt-turzx">Chờ kết nối</span>
-                <span class="chan-chev">&rsaquo;</span>
-              </button>
-              <button class="chan-row" data-nav="gpu:turzx" type="button">
-                <span class="chan-main"><span class="dot" id="st-dot-vga-sensor"></span><strong>Cảm biến GPU</strong></span>
-                <span class="chan-sub" id="st-sub-vga-sensor">--°C · -- MHz · -- W</span>
-                <span class="chan-state" id="st-txt-vga-sensor">Trực tiếp</span>
-                <span class="chan-chev">&rsaquo;</span>
-              </button>
+              <!-- Right Column: VGA & TURZX 5.2" -->
+              <div class="console-col">
+                <div class="col-eyebrow eyebrow-champagne">02 &nbsp;&middot;&nbsp; ROG ASTRAL RTX 5080</div>
+                <button class="chan-row" data-nav="gpu:turzx" type="button">
+                  <span class="chan-main"><span class="dot dot-muted" id="st-dot-turzx"></span><strong>Màn 5.2" TURZX</strong></span>
+                  <span class="chan-sub" id="st-sub-turzx">Đang kiểm tra...</span>
+                  <span class="chan-state offline" id="st-txt-turzx">Chờ kết nối</span>
+                  <span class="chan-chev">&rsaquo;</span>
+                </button>
+                <button class="chan-row" data-nav="gpu:turzx" type="button">
+                  <span class="chan-main"><span class="dot" id="st-dot-vga-sensor"></span><strong>Cảm biến GPU</strong></span>
+                  <span class="chan-sub" id="st-sub-vga-sensor">--°C · -- MHz · -- W</span>
+                  <span class="chan-state" id="st-txt-vga-sensor">Trực tiếp</span>
+                  <span class="chan-chev">&rsaquo;</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div class="home-aqua-card glass-panel" id="home-aqua-trigger" role="button" tabindex="0" title="Nhấn để điều chỉnh Aqua Computer (D5 NEXT &amp; LEAKSHIELD)">
+            <div class="home-aqua-head">
+              <span class="micro-label">AQUA COMPUTER</span>
+              <span class="home-aqua-chev" aria-hidden="true">&rsaquo;</span>
+            </div>
+            <span class="home-aqua-st">
+              <span class="dot dot-muted" id="ha-dot"></span>
+              <span id="ha-status">Chưa có dữ liệu</span>
+            </span>
+            <div class="home-aqua-thumbs">
+              <img src="/assets/aqua/d5next.png" alt="D5 NEXT" draggable="false" />
+              <img src="/assets/aqua/leakshield.png" alt="LEAKSHIELD" draggable="false" />
+            </div>
+            <div class="home-aqua-stats">
+              <div class="ha-stat">
+                <span class="ha-val" id="ha-temp">--&deg;</span>
+                <span class="ha-lbl">NƯỚC</span>
+              </div>
+              <div class="ha-stat">
+                <span class="ha-val" id="ha-rpm">--</span>
+                <span class="ha-lbl">BƠM RPM</span>
+              </div>
+              <div class="ha-stat">
+                <span class="ha-val" id="ha-press">--</span>
+                <span class="ha-lbl">ÁP SUẤT</span>
+              </div>
             </div>
           </div>
         </div>
