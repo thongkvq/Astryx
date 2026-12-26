@@ -381,13 +381,19 @@ _SOURCE_BASE: OrderedDict[str, tuple[str, str, str]] = OrderedDict(
         ("quota_claude", ("Claude", "%", "AI")),
         ("quota_claude_5h", ("Claude 5h", "%", "AI")),
         ("quota_claude_tuan", ("Claude tuần", "%", "AI")),
+        ("quota_chatgpt", ("GPT Plus", "%", "AI")),
+        ("quota_chatgpt_5h", ("GPT Plus 5h", "%", "AI")),
+        ("quota_chatgpt_tuan", ("GPT Plus tuần", "%", "AI")),
+        ("quota_chatgptbiz", ("GPT Biz", "%", "AI")),
+        ("quota_chatgptbiz_5h", ("GPT Biz 5h", "%", "AI")),
+        ("quota_chatgptbiz_tuan", ("GPT Biz tuần", "%", "AI")),
         ("quota_gemini", ("Gemini", "%", "AI")),
         ("quota_gemini_5h", ("Gemini 5h", "%", "AI")),
         ("quota_gemini_tuan", ("Gemini tuần", "%", "AI")),
-        ("quota_opencode", ("OpenCode", "%", "AI")),
-        ("quota_opencode_5h", ("OpenCode 5h", "%", "AI")),
-        ("quota_opencode_tuan", ("OpenCode tuần", "%", "AI")),
-        ("quota_opencode_thang", ("OpenCode tháng", "%", "AI")),
+        ("quota_opencode", ("DeepSeek", "%", "AI")),
+        ("quota_opencode_5h", ("DeepSeek 5h", "%", "AI")),
+        ("quota_opencode_tuan", ("DeepSeek tuần", "%", "AI")),
+        ("quota_opencode_thang", ("DeepSeek tháng", "%", "AI")),
     ]
 )
 
@@ -414,7 +420,13 @@ def source_meta(key: str) -> tuple[str, str, str]:
     if key.startswith("quota_"):
         rest = key[len("quota_"):]
         pool = rest.split("_", 1)[0]
-        names = {"claude": "Claude", "gemini": "Gemini", "opencode": "OpenCode"}
+        names = {
+            "claude": "Claude",
+            "chatgpt": "GPT Plus",
+            "chatgptbiz": "GPT Biz",
+            "gemini": "Gemini",
+            "opencode": "DeepSeek",
+        }
         name = names.get(pool, pool.capitalize() or "Quota")
         suffix = rest[len(pool):].lstrip("_")
         if suffix:
@@ -775,7 +787,7 @@ def _blank_layout(name="Bố cục mới", orient="landscape") -> dict[str, Any]
     }
 
 
-TEMPLATE_REV = 3
+TEMPLATE_REV = 4
 LEGACY_TEMPLATE_IDS = ("goc", "tongquan", "game", "doc")
 
 _QUOTA_THRESH = {
@@ -787,6 +799,15 @@ _QUOTA_THRESH = {
     "invert_threshold": True,
 }
 
+# 5 nguon AI theo thu tu co dinh: (khoa pool, nhan hien thi, mau nhan rieng)
+_QUOTA_MODELS = (
+    ("claude", "Claude", "#f08a5d"),
+    ("chatgpt", "GPT Plus", "#22c55e"),
+    ("chatgptbiz", "GPT Biz", "#2dd4bf"),
+    ("gemini", "Gemini", "#60a5fa"),
+    ("opencode", "DeepSeek", "#a78bfa"),
+)
+
 
 def _qbar(
     wid,
@@ -797,7 +818,7 @@ def _qbar(
     src,
     label,
     *,
-    label_size=14,
+    label_size=16,
     value_size=20,
     thickness=12,
     track="#1c222f",
@@ -808,6 +829,7 @@ def _qbar(
     radius=6,
     label_font=DEFAULT_FONT,
     label_color="#8491a6",
+    color=None,
 ):
     props = {
         "source": src,
@@ -825,7 +847,770 @@ def _qbar(
         "label_color": label_color,
     }
     props.update(_QUOTA_THRESH)
+    if color:
+        props["color"] = color
     return _widget(wid, "bar", x, y, w, h, props, z)
+
+
+def _quota_block(
+    x: int,
+    y: int,
+    w: int,
+    h: int,
+    *,
+    bg_id: str | None = "quota_bg",
+    rect_props: dict[str, Any] | None = None,
+    title: str = "AI QUOTA",
+    title_color: str = "#8491a6",
+    col_hdr_color: str = "#94a3b8",
+    title_font: str = DEFAULT_NUM_FONT,
+    label_font: str = "BeVietnamPro-SemiBold",
+    num_font: str = DEFAULT_NUM_FONT,
+    track: str = "#1c222f",
+    bar_style: str = "solid",
+    skew: int = 0,
+    radius: int = 5,
+    letter_spacing: int = 0,
+    z: int = 1,
+) -> list[dict[str, Any]]:
+    """Dung khoi AI quota 5 nguon x (5h + tuan) gon trong hinh chu nhat (x, y, w, h)."""
+    ws: list[dict[str, Any]] = []
+    if bg_id is not None:
+        ws.append(_widget(bg_id, "rect", x, y, w, h, dict(rect_props or {}), max(0, z - 1)))
+
+    px = 16 if w >= 520 else (12 if w >= 420 else 10)
+    py = 6 if h < 172 else (8 if h < 192 else (10 if h < 220 else 12))
+    ix, iw = x + px, max(1, w - 2 * px)
+    iy, ih = y + py, max(1, h - 2 * py)
+
+    hdr_h = 20 if ih < 156 else (22 if ih < 185 else 24)
+    hdr_gap = 4 if ih < 165 else (6 if ih < 200 else 8)
+    rows_top = iy + hdr_h + hdr_gap
+    rows_h = max(100, ih - hdr_h - hdr_gap)
+    row_gap = 2 if rows_h < 130 else (4 if rows_h < 165 else (6 if rows_h < 205 else 8))
+    row_h = max(20, (rows_h - 4 * row_gap) // 5)
+    used_h = 5 * row_h + 4 * row_gap
+    rows_y = rows_top + max(0, (rows_h - used_h) // 2)
+
+    if w >= 640 and row_h >= 27:
+        text_sz, val_sz, hdr_sz = 18, 18, 16
+        lbl_w, val_w, lbl_gap, val_gap, mid_gap = 104, 58, 12, 8, 22
+    elif w >= 500 and row_h >= 25:
+        text_sz, val_sz, hdr_sz = 17, 17, 16
+        lbl_w, val_w, lbl_gap, val_gap, mid_gap = 96, 54, 10, 8, 16
+    else:
+        text_sz, val_sz, hdr_sz = 16, 16, 16
+        lbl_w, val_w, lbl_gap, val_gap, mid_gap = 88, 50, 8, 6, 12
+
+    avail = max(120, iw - lbl_w - lbl_gap - mid_gap)
+    col_w = avail // 2
+    bar_w = max(24, col_w - val_gap - val_w)
+    col5_x = ix + lbl_w + lbl_gap
+    val5_x = col5_x + bar_w + val_gap
+    colw_x = ix + iw - col_w
+    valw_x = colw_x + bar_w + val_gap
+
+    bar_thick = max(8, min(14, row_h // 2))
+    seg_n = max(8, min(20, bar_w // 14))
+    bar_skew = skew if bar_w >= 80 else min(skew, 4)
+
+    hdr_ls = letter_spacing if letter_spacing else 1
+    ws.append(
+        _widget(
+            "q_hdr",
+            "text",
+            ix,
+            iy,
+            lbl_w,
+            hdr_h,
+            {
+                "text": title,
+                "size": hdr_sz,
+                "font": title_font,
+                "color": title_color,
+                "align": "left",
+                "valign": "middle",
+                "letter_spacing": hdr_ls,
+            },
+            z,
+        )
+    )
+    ws.append(
+        _widget(
+            "q_h5",
+            "text",
+            col5_x,
+            iy,
+            col_w,
+            hdr_h,
+            {
+                "text": "5H",
+                "size": hdr_sz,
+                "font": title_font,
+                "color": col_hdr_color,
+                "align": "center",
+                "valign": "middle",
+                "letter_spacing": hdr_ls,
+            },
+            z,
+        )
+    )
+    ws.append(
+        _widget(
+            "q_hw",
+            "text",
+            colw_x,
+            iy,
+            col_w,
+            hdr_h,
+            {
+                "text": "TUẦN",
+                "size": hdr_sz,
+                "font": title_font,
+                "color": col_hdr_color,
+                "align": "center",
+                "valign": "middle",
+                "letter_spacing": hdr_ls,
+            },
+            z,
+        )
+    )
+
+    for idx, (pid, pname, accent) in enumerate(_QUOTA_MODELS):
+        ry = rows_y + idx * (row_h + row_gap)
+        ws.append(
+            _widget(
+                f"q_{pid}_lbl",
+                "text",
+                ix,
+                ry,
+                lbl_w,
+                row_h,
+                {
+                    "text": pname,
+                    "size": text_sz,
+                    "font": label_font,
+                    "color": accent,
+                    "align": "left",
+                    "valign": "middle",
+                },
+                z,
+            )
+        )
+        for suffix, bx, vx in (("5h", col5_x, val5_x), ("tuan", colw_x, valw_x)):
+            src = f"quota_{pid}_{suffix}"
+            bprops = {
+                "source": src,
+                "label": "",
+                "show_label": False,
+                "show_value": False,
+                "decimals": 0,
+                "thickness": bar_thick,
+                "track": track,
+                "radius": radius,
+                "style": bar_style,
+                "segments": seg_n,
+                "skew": bar_skew,
+                **_QUOTA_THRESH,
+                "color": accent,
+            }
+            vprops = {
+                "source": src,
+                "label": "",
+                "show_label": False,
+                "decimals": 0,
+                "size": val_sz,
+                "font": num_font,
+                "align": "right",
+                **_QUOTA_THRESH,
+                "color": accent,
+            }
+            ws.append(_widget(f"q_{pid}_{suffix}_b", "bar", bx, ry, bar_w, row_h, bprops, z))
+            ws.append(_widget(f"q_{pid}_{suffix}_v", "value", vx, ry, val_w, row_h, vprops, z))
+    return ws
+
+
+def _quota_weekly_block(
+    x: int,
+    y: int,
+    w: int,
+    h: int,
+    *,
+    bg_id: str | None = "q_bg",
+    rect_props: dict[str, Any] | None = None,
+    title: str = "AI QUOTA · TUẦN",
+    title_color: str = "#8b9bb4",
+    track: str = "#1c222f",
+    show_bar: bool = True,
+    z: int = 1,
+) -> list[dict[str, Any]]:
+    """Dai 5 nguon gon chi hien so tuan (dung cho theme toi gian va nang cap in-place)."""
+    ws: list[dict[str, Any]] = []
+    if bg_id is not None:
+        ws.append(_widget(bg_id, "rect", x, y, w, h, dict(rect_props or {}), max(0, z - 1)))
+
+    # Dai ngang 5 cot (vd toigian rev 4: 1184x144)
+    if w >= 700 and h <= 180:
+        px, py = 24, 14
+        ix, iw = x + px, w - 2 * px
+        iy = y + py
+        hdr_h = 24
+        ws.append(
+            _widget(
+                "q_hdr",
+                "text",
+                ix,
+                iy,
+                320,
+                hdr_h,
+                {"text": title, "size": 16, "font": DEFAULT_NUM_FONT, "color": title_color, "align": "left"},
+                z,
+            )
+        )
+        gap = 24
+        col_w = (iw - 4 * gap) // 5
+        by = iy + hdr_h + 12
+        bh = max(56, h - py - (by - y))
+        for idx, (pid, pname, accent) in enumerate(_QUOTA_MODELS):
+            cx = ix + idx * (col_w + gap)
+            ws.append(
+                _qbar(
+                    f"q_{pid}_tuan",
+                    cx,
+                    by,
+                    col_w,
+                    bh,
+                    f"quota_{pid}_tuan",
+                    pname,
+                    label_size=16,
+                    value_size=26,
+                    thickness=10,
+                    track=track,
+                    radius=5,
+                    label_font="BeVietnamPro-SemiBold",
+                    label_color=accent,
+                    color=accent,
+                    z=z,
+                )
+            )
+        return ws
+
+    # Danh sach 5 hang doc (vd doc_toigian rev 4 hoac o nho in-place rev 3)
+    if bg_id is None:
+        px, py = 0, 0
+    else:
+        px = 24 if w >= 500 else 12
+        py = 18 if h >= 240 else 8
+    ix, iw = x + px, max(1, w - 2 * px)
+    iy, ih = y + py, max(1, h - 2 * py)
+
+    show_hdr = h >= 210
+    if show_hdr:
+        hdr_h = 24
+        ws.append(
+            _widget(
+                "q_hdr",
+                "text",
+                ix,
+                iy,
+                min(iw, 320),
+                hdr_h,
+                {"text": title, "size": 16, "font": DEFAULT_NUM_FONT, "color": title_color, "align": "left"},
+                z,
+            )
+        )
+        rows_top = iy + hdr_h + 14
+        rows_h = max(100, ih - hdr_h - 14)
+    else:
+        rows_top = iy
+        rows_h = ih
+
+    row_gap = 10 if rows_h >= 240 else (4 if rows_h >= 140 else 3)
+    row_h = max(20, (rows_h - 4 * row_gap) // 5)
+    used_h = 5 * row_h + 4 * row_gap
+    rows_y = rows_top + max(0, (rows_h - used_h) // 2)
+
+    if w >= 500:
+        text_sz, val_sz, lbl_w, val_w, gap = 20, 22, 118, 68, 14
+    else:
+        text_sz, val_sz, lbl_w, val_w, gap = 16, 16, 88, 50, 8
+
+    bar_w = iw - lbl_w - val_w - 2 * gap if show_bar else 0
+    use_bar = show_bar and bar_w >= 48
+    bar_thick = max(8, min(14, row_h // 3))
+
+    for idx, (pid, pname, accent) in enumerate(_QUOTA_MODELS):
+        ry = rows_y + idx * (row_h + row_gap)
+        src = f"quota_{pid}_tuan"
+        ws.append(
+            _widget(
+                f"q_{pid}_lbl",
+                "text",
+                ix,
+                ry,
+                lbl_w,
+                row_h,
+                {
+                    "text": pname,
+                    "size": text_sz,
+                    "font": "BeVietnamPro-SemiBold",
+                    "color": accent,
+                    "align": "left",
+                    "valign": "middle",
+                },
+                z,
+            )
+        )
+        if use_bar:
+            bx = ix + lbl_w + gap
+            ws.append(
+                _widget(
+                    f"q_{pid}_tuan_b",
+                    "bar",
+                    bx,
+                    ry,
+                    bar_w,
+                    row_h,
+                    {
+                        "source": src,
+                        "label": "",
+                        "show_label": False,
+                        "show_value": False,
+                        "decimals": 0,
+                        "thickness": bar_thick,
+                        "track": track,
+                        "radius": 5,
+                        **_QUOTA_THRESH,
+                        "color": accent,
+                    },
+                    z,
+                )
+            )
+        vx = ix + iw - val_w
+        ws.append(
+            _widget(
+                f"q_{pid}_tuan_v",
+                "value",
+                vx,
+                ry,
+                val_w,
+                row_h,
+                {
+                    "source": src,
+                    "label": "",
+                    "show_label": False,
+                    "decimals": 0,
+                    "size": val_sz,
+                    "font": DEFAULT_NUM_FONT,
+                    "align": "right",
+                    **_QUOTA_THRESH,
+                    "color": accent,
+                },
+                z,
+            )
+        )
+    return ws
+
+
+def _ai_quota_cards(x: int, y: int, w: int, h: int, *, z: int = 1) -> list[dict[str, Any]]:
+    """5 the lon can doi cho man rieng ai_quota (DeepSeek co them thang)."""
+    ws: list[dict[str, Any]] = []
+    gap = 12
+    card_w = (w - 4 * gap) // 5
+    inner_x = 16
+    inner_w = card_w - 2 * inner_x
+    g_sz = min(176, inner_w - 16)
+    gx_off = (card_w - g_sz) // 2
+
+    for idx, (pid, pname, accent) in enumerate(_QUOTA_MODELS):
+        cx = x + idx * (card_w + gap)
+        ws.append(
+            _widget(
+                f"{pid}_bg",
+                "rect",
+                cx,
+                y,
+                card_w,
+                h,
+                {
+                    "fill": "#101726",
+                    "alpha": 235,
+                    "radius": 16,
+                    "outline": "#2a3b58",
+                    "border_width": 1,
+                    "accent_line": "top",
+                    "accent_color": accent,
+                },
+                max(0, z - 1),
+            )
+        )
+        ws.append(
+            _widget(
+                f"{pid}_hdr",
+                "text",
+                cx + 12,
+                y + 18,
+                card_w - 24,
+                34,
+                {
+                    "text": pname.upper(),
+                    "size": 22,
+                    "font": DEFAULT_NUM_FONT,
+                    "color": accent,
+                    "align": "center",
+                    "letter_spacing": 1,
+                },
+                z,
+            )
+        )
+        ws.append(
+            _widget(
+                f"{pid}_g5",
+                "gauge",
+                cx + gx_off,
+                y + 64,
+                g_sz,
+                g_sz,
+                {
+                    "source": f"quota_{pid}_5h",
+                    "label": "",
+                    "show_label": False,
+                    "show_value": True,
+                    "value_size": 40,
+                    "min": 0,
+                    "max": 100,
+                    "thickness": 18,
+                    "decimals": 0,
+                    "track": "#1b2638",
+                    **_QUOTA_THRESH,
+                    "color": accent,
+                },
+                z,
+            )
+        )
+        ws.append(
+            _widget(
+                f"{pid}_g5_lbl",
+                "text",
+                cx + inner_x,
+                y + 64 + g_sz + 4,
+                inner_w,
+                24,
+                {
+                    "text": "CỬA SỔ 5H",
+                    "size": 16,
+                    "font": "ChakraPetch-SemiBold",
+                    "color": "#8491a6",
+                    "align": "center",
+                },
+                z,
+            )
+        )
+        bar_y0 = y + 64 + g_sz + 40
+        ws.append(
+            _qbar(
+                f"{pid}_b5",
+                cx + inner_x,
+                bar_y0,
+                inner_w,
+                84,
+                f"quota_{pid}_5h",
+                "5H",
+                label_size=16,
+                value_size=24,
+                thickness=14,
+                track="#1b2638",
+                label_font="ChakraPetch-SemiBold",
+                label_color="#94a3b8",
+                color=accent,
+                z=z,
+            )
+        )
+        ws.append(
+            _qbar(
+                f"{pid}_bt",
+                cx + inner_x,
+                bar_y0 + 100,
+                inner_w,
+                84,
+                f"quota_{pid}_tuan",
+                "TUẦN",
+                label_size=16,
+                value_size=24,
+                thickness=14,
+                track="#1b2638",
+                label_font="ChakraPetch-SemiBold",
+                label_color="#94a3b8",
+                color=accent,
+                z=z,
+            )
+        )
+        if pid == "opencode":
+            ws.append(
+                _qbar(
+                    f"{pid}_bm",
+                    cx + inner_x,
+                    bar_y0 + 200,
+                    inner_w,
+                    84,
+                    "quota_opencode_thang",
+                    "THÁNG",
+                    label_size=16,
+                    value_size=24,
+                    thickness=14,
+                    track="#1b2638",
+                    label_font="ChakraPetch-SemiBold",
+                    label_color="#94a3b8",
+                    color=accent,
+                    z=z,
+                )
+            )
+        else:
+            ws.append(
+                _widget(
+                    f"{pid}_vt",
+                    "value",
+                    cx + inner_x,
+                    bar_y0 + 196,
+                    inner_w,
+                    96,
+                    {
+                        "source": f"quota_{pid}_tuan",
+                        "label": "TUẦN CÒN LẠI",
+                        "size": 46,
+                        "label_size": 16,
+                        "decimals": 0,
+                        "align": "center",
+                        "label_color": "#8491a6",
+                        **_QUOTA_THRESH,
+                        "color": accent,
+                    },
+                    z,
+                )
+            )
+    return ws
+
+
+# Kieu khoi quota dung chung cho 13 theme 5 nguon x (5h + tuan) va nang cap rev 3 -> 4.
+_QUOTA_STYLES: dict[str, dict[str, Any]] = {
+    "goc": {
+        "bg_id": "quota_bg",
+        "rect_props": {"fill": "#0b0e15", "alpha": 212, "radius": 14},
+        "title_color": "#8491a6",
+        "col_hdr_color": "#94a3b8",
+        "track": "#1c222f",
+    },
+    "tongquan": {
+        "bg_id": "quota_bg",
+        "rect_props": {"fill": "#0b0e15", "alpha": 190, "radius": 12},
+        "title_color": "#8491a6",
+        "col_hdr_color": "#94a3b8",
+        "track": "#1c222f",
+    },
+    "game": {
+        "bg_id": "quota_bg",
+        "rect_props": {"fill": "#0b0e15", "alpha": 190, "radius": 12},
+        "title_color": "#8491a6",
+        "col_hdr_color": "#94a3b8",
+        "track": "#1c222f",
+    },
+    "doc": {
+        "bg_id": "quota_bg",
+        "rect_props": {"fill": "#0b0e15", "alpha": 190, "radius": 12},
+        "title_color": "#8491a6",
+        "col_hdr_color": "#94a3b8",
+        "track": "#1c222f",
+    },
+    "rog": {
+        "bg_id": "quota_bg",
+        "rect_props": {
+            "fill": "#120a0e",
+            "alpha": 228,
+            "chamfer": 14,
+            "chamfer_corners": "tr_bl",
+            "outline": "#ff0a2b",
+            "border_width": 1,
+            "accent_line": "bottom",
+            "accent_color": "#ff0a2b",
+        },
+        "title_color": "#ff3b52",
+        "col_hdr_color": "#c4b0b6",
+        "title_font": "ChakraPetch-Bold",
+        "label_font": "ChakraPetch-SemiBold",
+        "num_font": "ChakraPetch-Bold",
+        "track": "#28141a",
+        "bar_style": "segments",
+        "skew": 6,
+        "letter_spacing": 1,
+    },
+    "rog_strix": {
+        "bg_id": "quota_bg",
+        "rect_props": {
+            "fill": "#120a0e",
+            "alpha": 228,
+            "chamfer": 14,
+            "chamfer_corners": "tr_bl",
+            "outline": "#ff0a2b",
+            "border_width": 1,
+            "accent_line": "left",
+            "accent_color": "#ff0a2b",
+        },
+        "title_color": "#ff3b52",
+        "col_hdr_color": "#c4b0b6",
+        "title_font": "ChakraPetch-Bold",
+        "label_font": "ChakraPetch-SemiBold",
+        "num_font": "ChakraPetch-Bold",
+        "track": "#28141a",
+        "bar_style": "segments",
+        "skew": 6,
+        "letter_spacing": 1,
+    },
+    "rog_strix_doc": {
+        "bg_id": "quota_bg",
+        "rect_props": {
+            "fill": "#120a0e",
+            "alpha": 228,
+            "chamfer": 16,
+            "chamfer_corners": "tr_bl",
+            "outline": "#ff0a2b",
+            "border_width": 1,
+            "accent_line": "bottom",
+            "accent_color": "#ff0a2b",
+        },
+        "title_color": "#ff3b52",
+        "col_hdr_color": "#c4b0b6",
+        "title_font": "ChakraPetch-Bold",
+        "label_font": "ChakraPetch-SemiBold",
+        "num_font": "ChakraPetch-Bold",
+        "track": "#28141a",
+        "bar_style": "segments",
+        "skew": 6,
+        "letter_spacing": 1,
+    },
+    "rog_glacial": {
+        "bg_id": "quota_bg",
+        "rect_props": {
+            "fill": "#0d1926",
+            "alpha": 218,
+            "chamfer": 14,
+            "chamfer_corners": "tr_bl",
+            "outline": "#62cefa",
+            "border_width": 1,
+            "accent_line": "left",
+            "accent_color": "#e30019",
+        },
+        "title_color": "#62cefa",
+        "col_hdr_color": "#9fd3ee",
+        "title_font": "ChakraPetch-Bold",
+        "label_font": "ChakraPetch-SemiBold",
+        "num_font": "ChakraPetch-Bold",
+        "track": "#162d40",
+        "bar_style": "segments",
+        "radius": 2,
+        "letter_spacing": 1,
+    },
+    "rog_glacial_doc": {
+        "bg_id": "quota_bg",
+        "rect_props": {
+            "fill": "#0d1926",
+            "alpha": 220,
+            "chamfer": 16,
+            "chamfer_corners": "tr_bl",
+            "outline": "#62cefa",
+            "border_width": 1,
+            "accent_line": "bottom",
+            "accent_color": "#3fb6e8",
+        },
+        "title_color": "#62cefa",
+        "col_hdr_color": "#9fd3ee",
+        "title_font": "ChakraPetch-Bold",
+        "label_font": "ChakraPetch-SemiBold",
+        "num_font": "ChakraPetch-Bold",
+        "track": "#162d40",
+        "bar_style": "segments",
+        "radius": 2,
+        "letter_spacing": 1,
+    },
+    "rog_astral": {
+        "bg_id": "quota_bg",
+        "rect_props": {
+            "fill": "#13151c",
+            "alpha": 228,
+            "chamfer": 10,
+            "chamfer_corners": "tr_bl",
+            "outline": "#8b94ab",
+            "border_width": 1,
+            "pattern": "brushed",
+            "pattern_color": "#e2e8f6",
+            "pattern_alpha": 10,
+            "pattern_spacing": 12,
+            "accent_line": "bottom",
+            "accent_color": "prism",
+        },
+        "title_color": "#e2e8f6",
+        "col_hdr_color": "#a8b0c4",
+        "title_font": "ChakraPetch-Bold",
+        "label_font": "ChakraPetch-SemiBold",
+        "num_font": "ChakraPetch-Bold",
+        "track": "#222532",
+        "bar_style": "segments",
+        "skew": 6,
+        "letter_spacing": 1,
+    },
+    "rog_astral_doc": {
+        "bg_id": "quota_bg",
+        "rect_props": {
+            "fill": "#13151c",
+            "alpha": 228,
+            "chamfer": 12,
+            "chamfer_corners": "tr_bl",
+            "outline": "#8b94ab",
+            "border_width": 1,
+            "pattern": "brushed",
+            "pattern_color": "#e2e8f6",
+            "pattern_alpha": 10,
+            "pattern_spacing": 12,
+            "accent_line": "bottom",
+            "accent_color": "prism",
+        },
+        "title_color": "#e2e8f6",
+        "col_hdr_color": "#a8b0c4",
+        "title_font": "ChakraPetch-Bold",
+        "label_font": "ChakraPetch-SemiBold",
+        "num_font": "ChakraPetch-Bold",
+        "track": "#222532",
+        "bar_style": "segments",
+        "skew": 6,
+        "letter_spacing": 1,
+    },
+    "cyberpunk": {
+        "bg_id": "b3_bg",
+        "rect_props": {
+            "fill": "#0e0c24",
+            "alpha": 235,
+            "radius": 12,
+            "outline": "#fcee0a",
+            "border_width": 2,
+        },
+        "title_color": "#fcee0a",
+        "col_hdr_color": "#00f5ff",
+        "track": "#1a1830",
+        "radius": 4,
+    },
+    "doc_tongquan2": {
+        "bg_id": "q_bg",
+        "rect_props": {
+            "fill": "#0d1322",
+            "alpha": 235,
+            "radius": 16,
+            "outline": "#253452",
+            "border_width": 1,
+        },
+        "title_color": "#94a3b8",
+        "col_hdr_color": "#cbd5e1",
+        "track": "#172238",
+    },
+}
 
 
 def _layout_templates() -> OrderedDict[str, dict[str, Any]]:
@@ -851,53 +1636,43 @@ def _layout_templates() -> OrderedDict[str, dict[str, Any]]:
                 _widget("hdr_title", "text", 440, 16, 160, 56, {"text": "PARODA", "size": 24, "font": "ChakraPetch-Bold", "color": "#f4f7fc"}, 1),
                 _widget("hdr_clock", "clock", 608, 16, 232, 56, {"format": "%H:%M", "size": 46, "font": "ChakraPetch-Bold", "color": "#f4f7fc", "align": "right"}, 1),
                 # CPU
-                _widget("cpu_bg", "rect", 16, 8, 392, 256, {"fill": "#0b0e15", "alpha": 212, "radius": 14}, 0),
+                _widget("cpu_bg", "rect", 16, 8, 392, 244, {"fill": "#0b0e15", "alpha": 212, "radius": 14}, 0),
                 _widget("cpu_title", "text", 32, 16, 360, 24, {"text": "CPU · AMD Ryzen 9 9950X3D", "size": 17, "color": "#c6d0e0"}, 1),
-                _widget("cpu_temp", "value", 32, 48, 208, 112, {"source": "cpu_temp", "label": "NHIỆT ĐỘ", "size": 68, "label_size": 14, "decimals": 1, "warn": 80, "hot": 90}, 1),
-                _widget("cpu_gauge", "gauge", 272, 48, 104, 96, {"source": "cpu_temp", "min": 0, "max": 100, "thickness": 12, "color": "#00e5ff", "warn": 80, "hot": 90, "decimals": 0, "show_label": False}, 1),
-                _widget("cpu_power", "value", 248, 152, 144, 40, {"source": "cpu_power", "label": "CÔNG SUẤT", "size": 22, "label_size": 11, "decimals": 1, "align": "right"}, 1),
-                _widget("cpu_load", "bar", 32, 200, 360, 48, {"source": "cpu_load", "label": "TẢI CPU", "decimals": 1, "color": "#00e5ff", "warn": 95, "thickness": 12}, 1),
+                _widget("cpu_temp", "value", 32, 44, 208, 104, {"source": "cpu_temp", "label": "NHIỆT ĐỘ", "size": 64, "label_size": 14, "decimals": 1, "warn": 80, "hot": 90}, 1),
+                _widget("cpu_gauge", "gauge", 272, 44, 104, 96, {"source": "cpu_temp", "min": 0, "max": 100, "thickness": 12, "color": "#00e5ff", "warn": 80, "hot": 90, "decimals": 0, "show_label": False}, 1),
+                _widget("cpu_power", "value", 248, 144, 144, 40, {"source": "cpu_power", "label": "CÔNG SUẤT", "size": 22, "label_size": 11, "decimals": 1, "align": "right"}, 1),
+                _widget("cpu_load", "bar", 32, 192, 360, 48, {"source": "cpu_load", "label": "TẢI CPU", "decimals": 1, "color": "#00e5ff", "warn": 95, "thickness": 12}, 1),
                 # RAM
-                _widget("ram_bg", "rect", 16, 272, 392, 240, {"fill": "#0b0e15", "alpha": 212, "radius": 14}, 0),
-                _widget("ram_title", "text", 32, 280, 360, 24, {"text": "RAM · 2 thanh DDR5", "size": 17, "color": "#c6d0e0"}, 1),
-                _widget("ram_temp", "value", 32, 312, 200, 88, {"source": "ram_temp", "label": "NHIỆT ĐỘ", "size": 52, "label_size": 14, "decimals": 1, "warn": 55, "hot": 70}, 1),
-                _widget("ram_used", "value", 248, 312, 144, 88, {"source": "ram_used_gb", "label": "ĐÃ DÙNG", "size": 28, "label_size": 12, "decimals": 1, "align": "right", "color": "#f4f7fc"}, 1),
-                _widget("ram_t1", "value", 32, 408, 160, 56, {"source": "ram_temp_1", "label": "Thanh 1", "size": 24, "label_size": 12, "decimals": 1, "warn": 55, "hot": 70, "label_color": "#8491a6"}, 1),
-                _widget("ram_t2", "value", 208, 408, 184, 56, {"source": "ram_temp_2", "label": "Thanh 2", "size": 24, "label_size": 12, "decimals": 1, "warn": 55, "hot": 70, "label_color": "#8491a6", "align": "right"}, 1),
-                _widget("ram_load", "bar", 32, 472, 360, 24, {"source": "ram_load", "label": "", "show_label": False, "show_value": False, "decimals": 0, "color": "#8b5cf6"}, 1),
+                _widget("ram_bg", "rect", 16, 260, 392, 232, {"fill": "#0b0e15", "alpha": 212, "radius": 14}, 0),
+                _widget("ram_title", "text", 32, 268, 360, 24, {"text": "RAM · 2 thanh DDR5", "size": 17, "color": "#c6d0e0"}, 1),
+                _widget("ram_temp", "value", 32, 296, 200, 84, {"source": "ram_temp", "label": "NHIỆT ĐỘ", "size": 50, "label_size": 14, "decimals": 1, "warn": 55, "hot": 70}, 1),
+                _widget("ram_used", "value", 248, 296, 144, 84, {"source": "ram_used_gb", "label": "ĐÃ DÙNG", "size": 28, "label_size": 12, "decimals": 1, "align": "right", "color": "#f4f7fc"}, 1),
+                _widget("ram_t1", "value", 32, 388, 160, 56, {"source": "ram_temp_1", "label": "Thanh 1", "size": 24, "label_size": 12, "decimals": 1, "warn": 55, "hot": 70, "label_color": "#8491a6"}, 1),
+                _widget("ram_t2", "value", 208, 388, 184, 56, {"source": "ram_temp_2", "label": "Thanh 2", "size": 24, "label_size": 12, "decimals": 1, "warn": 55, "hot": 70, "label_color": "#8491a6", "align": "right"}, 1),
+                _widget("ram_load", "bar", 32, 452, 360, 24, {"source": "ram_load", "label": "", "show_label": False, "show_value": False, "decimals": 0, "color": "#8b5cf6"}, 1),
                 # GPU
-                _widget("gpu_bg", "rect", 872, 8, 392, 256, {"fill": "#0b0e15", "alpha": 212, "radius": 14}, 0),
+                _widget("gpu_bg", "rect", 872, 8, 392, 244, {"fill": "#0b0e15", "alpha": 212, "radius": 14}, 0),
                 _widget("gpu_title", "text", 888, 16, 360, 24, {"text": "GPU · ROG Astral RTX 5080", "size": 17, "color": "#c6d0e0"}, 1),
-                _widget("gpu_temp", "value", 888, 48, 208, 112, {"source": "gpu_temp", "label": "NHIỆT ĐỘ", "size": 68, "label_size": 14, "decimals": 1, "warn": 75, "hot": 83}, 1),
-                _widget("gpu_gauge", "gauge", 1128, 48, 104, 96, {"source": "gpu_temp", "min": 0, "max": 100, "thickness": 12, "color": "#00e5ff", "warn": 75, "hot": 83, "decimals": 0, "show_label": False}, 1),
-                _widget("gpu_power", "value", 1104, 152, 144, 40, {"source": "gpu_power", "label": "CÔNG SUẤT", "size": 22, "label_size": 11, "decimals": 1, "align": "right"}, 1),
-                _widget("gpu_load", "bar", 888, 200, 168, 48, {"source": "gpu_load", "label": "TẢI GPU", "decimals": 1, "color": "#00e5ff", "warn": 95, "thickness": 12}, 1),
-                _widget("gpu_vram", "bar", 1080, 200, 168, 48, {"source": "gpu_vram", "label": "VRAM", "decimals": 0, "color": "#8b5cf6", "thickness": 12}, 1),
+                _widget("gpu_temp", "value", 888, 44, 208, 104, {"source": "gpu_temp", "label": "NHIỆT ĐỘ", "size": 64, "label_size": 14, "decimals": 1, "warn": 75, "hot": 83}, 1),
+                _widget("gpu_gauge", "gauge", 1128, 44, 104, 96, {"source": "gpu_temp", "min": 0, "max": 100, "thickness": 12, "color": "#00e5ff", "warn": 75, "hot": 83, "decimals": 0, "show_label": False}, 1),
+                _widget("gpu_power", "value", 1104, 144, 144, 40, {"source": "gpu_power", "label": "CÔNG SUẤT", "size": 22, "label_size": 11, "decimals": 1, "align": "right"}, 1),
+                _widget("gpu_load", "bar", 888, 192, 168, 48, {"source": "gpu_load", "label": "TẢI GPU", "decimals": 1, "color": "#00e5ff", "warn": 95, "thickness": 12}, 1),
+                _widget("gpu_vram", "bar", 1080, 192, 168, 48, {"source": "gpu_vram", "label": "VRAM", "decimals": 0, "color": "#8b5cf6", "thickness": 12}, 1),
                 # SSD
-                _widget("ssd_bg", "rect", 872, 272, 392, 240, {"fill": "#0b0e15", "alpha": 212, "radius": 14}, 0),
-                _widget("ssd_title", "text", 888, 280, 360, 24, {"text": "SSD", "size": 17, "color": "#c6d0e0"}, 1),
-                _widget("ssd0", "value", 888, 312, 168, 80, {"source": "disk_0_temp", "label": "SSD 1", "size": 30, "label_size": 12, "decimals": 0, "warn": 60, "hot": 70}, 1),
-                _widget("ssd1", "value", 1080, 312, 168, 80, {"source": "disk_1_temp", "label": "SSD 2", "size": 30, "label_size": 12, "decimals": 0, "warn": 60, "hot": 70}, 1),
-                _widget("ssd2", "value", 888, 408, 168, 80, {"source": "disk_2_temp", "label": "SSD 3", "size": 30, "label_size": 12, "decimals": 0, "warn": 60, "hot": 70}, 1),
-                _widget("ssd3", "value", 1080, 408, 168, 80, {"source": "disk_3_temp", "label": "SSD 4", "size": 30, "label_size": 12, "decimals": 0, "warn": 60, "hot": 70}, 1),
+                _widget("ssd_bg", "rect", 872, 260, 392, 232, {"fill": "#0b0e15", "alpha": 212, "radius": 14}, 0),
+                _widget("ssd_title", "text", 888, 268, 360, 24, {"text": "SSD", "size": 17, "color": "#c6d0e0"}, 1),
+                _widget("ssd0", "value", 888, 300, 168, 76, {"source": "disk_0_temp", "label": "SSD 1", "size": 30, "label_size": 12, "decimals": 0, "warn": 60, "hot": 70}, 1),
+                _widget("ssd1", "value", 1080, 300, 168, 76, {"source": "disk_1_temp", "label": "SSD 2", "size": 30, "label_size": 12, "decimals": 0, "warn": 60, "hot": 70}, 1),
+                _widget("ssd2", "value", 888, 392, 168, 76, {"source": "disk_2_temp", "label": "SSD 3", "size": 30, "label_size": 12, "decimals": 0, "warn": 60, "hot": 70}, 1),
+                _widget("ssd3", "value", 1080, 392, 168, 76, {"source": "disk_3_temp", "label": "SSD 4", "size": 30, "label_size": 12, "decimals": 0, "warn": 60, "hot": 70}, 1),
                 # nuoc
-                _widget("water_bg", "rect", 424, 376, 432, 136, {"fill": "#0b0e15", "alpha": 212, "radius": 14}, 0),
-                _widget("water_title", "text", 440, 384, 192, 24, {"text": "NƯỚC", "size": 16, "font": "ChakraPetch-Bold", "color": "#8491a6"}, 1),
-                _widget("water_temp", "value", 440, 416, 192, 88, {"source": "water_temp", "label": "NHIỆT ĐỘ NƯỚC", "size": 52, "label_size": 12, "decimals": 1, "warn": 38, "hot": 42}, 1),
-                _widget("pump", "value", 648, 392, 192, 56, {"source": "pump_rpm", "label": "BƠM", "size": 26, "label_size": 12, "decimals": 0, "align": "right"}, 1),
-                _widget("flow", "value", 648, 456, 192, 48, {"source": "water_flow", "label": "LƯU LƯỢNG", "size": 22, "label_size": 12, "decimals": 1, "align": "right"}, 1),
-                # quota 5h + tuan
-                _widget("quota_bg", "rect", 16, 528, 1248, 176, {"fill": "#0b0e15", "alpha": 212, "radius": 14}, 0),
-                _widget("quota_title", "text", 32, 536, 240, 24, {"text": "AI QUOTA · 5H & TUẦN", "size": 15, "font": "ChakraPetch-Bold", "color": "#8491a6"}, 1),
-                _widget("qc_lbl", "text", 32, 560, 384, 24, {"text": "CLAUDE", "size": 17, "font": "ChakraPetch-Bold", "color": "#e2e8f0"}, 1),
-                _qbar("quota_claude_5h", 32, 592, 384, 48, "quota_claude_5h", "5h", label_size=14, value_size=20, thickness=12),
-                _qbar("quota_claude_tuan", 32, 648, 384, 48, "quota_claude_tuan", "Tuần", label_size=14, value_size=20, thickness=12),
-                _widget("qg_lbl", "text", 448, 560, 384, 24, {"text": "GEMINI", "size": 17, "font": "ChakraPetch-Bold", "color": "#e2e8f0"}, 1),
-                _qbar("quota_gemini_5h", 448, 592, 384, 48, "quota_gemini_5h", "5h", label_size=14, value_size=20, thickness=12),
-                _qbar("quota_gemini_tuan", 448, 648, 384, 48, "quota_gemini_tuan", "Tuần", label_size=14, value_size=20, thickness=12),
-                _widget("qo_lbl", "text", 864, 560, 384, 24, {"text": "OPENCODE", "size": 17, "font": "ChakraPetch-Bold", "color": "#e2e8f0"}, 1),
-                _qbar("quota_opencode_5h", 864, 592, 384, 48, "quota_opencode_5h", "5h", label_size=14, value_size=20, thickness=12),
-                _qbar("quota_opencode_tuan", 864, 648, 384, 48, "quota_opencode_tuan", "Tuần", label_size=14, value_size=20, thickness=12),
+                _widget("water_bg", "rect", 424, 364, 432, 128, {"fill": "#0b0e15", "alpha": 212, "radius": 14}, 0),
+                _widget("water_title", "text", 440, 372, 192, 24, {"text": "NƯỚC", "size": 16, "font": "ChakraPetch-Bold", "color": "#8491a6"}, 1),
+                _widget("water_temp", "value", 440, 400, 192, 84, {"source": "water_temp", "label": "NHIỆT ĐỘ NƯỚC", "size": 50, "label_size": 12, "decimals": 1, "warn": 38, "hot": 42}, 1),
+                _widget("pump", "value", 648, 376, 192, 52, {"source": "pump_rpm", "label": "BƠM", "size": 26, "label_size": 12, "decimals": 0, "align": "right"}, 1),
+                _widget("flow", "value", 648, 436, 192, 48, {"source": "water_flow", "label": "LƯU LƯỢNG", "size": 22, "label_size": 12, "decimals": 1, "align": "right"}, 1),
+                # quota 5 nguon x (5h + tuan)
+                *_quota_block(16, 504, 1248, 200, **_QUOTA_STYLES["goc"]),
             ],
         },
     )
@@ -914,47 +1689,41 @@ def _layout_templates() -> OrderedDict[str, dict[str, Any]]:
                 _widget("title", "text", 40, 24, 480, 48, {"text": "TỔNG QUAN HỆ THỐNG", "size": 28, "font": "ChakraPetch-Bold", "color": "#f4f7fc"}, 1),
                 _widget("fps", "value", 544, 24, 192, 48, {"source": "fps", "label": "FPS", "size": 34, "label_size": 12, "decimals": 0, "color": "#3fb950", "align": "center"}, 1),
                 _widget("clock", "clock", 920, 24, 320, 48, {"format": "%H:%M:%S", "size": 38, "font": "ChakraPetch-Bold", "color": "#f4f7fc", "align": "right"}, 1),
-                _widget("cpu_gauge", "gauge", 24, 96, 280, 280, {"source": "cpu_temp", "label": "CPU", "min": 0, "max": 100, "thickness": 22, "color": "#00e5ff", "warn": 80, "hot": 90, "decimals": 1}, 1),
-                _widget("gpu_gauge", "gauge", 328, 96, 280, 280, {"source": "gpu_temp", "label": "GPU", "min": 0, "max": 100, "thickness": 22, "color": "#00e5ff", "warn": 75, "hot": 83, "decimals": 1}, 1),
-                _widget("ram_gauge", "gauge", 632, 96, 280, 280, {"source": "ram_load", "label": "RAM", "min": 0, "max": 100, "thickness": 22, "color": "#8b5cf6", "decimals": 0}, 1),
-                _widget("side_bg", "rect", 936, 96, 328, 280, {"fill": "#0b0e15", "alpha": 190, "radius": 12}, 0),
-                _widget("cpu_load", "value", 952, 104, 144, 56, {"source": "cpu_load", "label": "TẢI CPU", "size": 23, "label_size": 12, "decimals": 1}, 1),
-                _widget("gpu_load", "value", 1104, 104, 144, 56, {"source": "gpu_load", "label": "TẢI GPU", "size": 23, "label_size": 12, "decimals": 1, "align": "right"}, 1),
-                _widget("cpu_power", "value", 952, 168, 144, 56, {"source": "cpu_power", "label": "CPU W", "size": 23, "label_size": 12, "decimals": 1}, 1),
-                _widget("gpu_power", "value", 1104, 168, 144, 56, {"source": "gpu_power", "label": "GPU W", "size": 23, "label_size": 12, "decimals": 1, "align": "right"}, 1),
-                _widget("cpu_clock", "value", 952, 232, 144, 56, {"source": "cpu_clock", "label": "CPU MHz", "size": 22, "label_size": 12, "decimals": 0}, 1),
-                _widget("gpu_clock", "value", 1104, 232, 144, 56, {"source": "gpu_clock", "label": "GPU MHz", "size": 22, "label_size": 12, "decimals": 0, "align": "right"}, 1),
-                _widget("ram_temp", "value", 952, 296, 144, 56, {"source": "ram_temp", "label": "NHIỆT RAM", "size": 22, "label_size": 12, "decimals": 1, "warn": 55, "hot": 70}, 1),
-                _widget("ram_used", "value", 1104, 296, 144, 56, {"source": "ram_used_gb", "label": "RAM DÙNG", "size": 22, "label_size": 12, "decimals": 1, "align": "right"}, 1),
-                _widget("water_bg", "rect", 16, 392, 312, 136, {"fill": "#0b0e15", "alpha": 190, "radius": 12}, 0),
-                _widget("water_temp", "value", 32, 408, 136, 104, {"source": "water_temp", "label": "NƯỚC", "size": 40, "label_size": 12, "decimals": 1, "warn": 38, "hot": 42}, 1),
-                _widget("pump", "value", 176, 408, 136, 48, {"source": "pump_rpm", "label": "BƠM", "size": 22, "label_size": 12, "decimals": 0, "align": "right"}, 1),
-                _widget("flow", "value", 176, 464, 136, 48, {"source": "water_flow", "label": "LƯU LƯỢNG", "size": 20, "label_size": 12, "decimals": 1, "align": "right"}, 1),
-                _widget("fans_bg", "rect", 344, 392, 400, 136, {"fill": "#0b0e15", "alpha": 190, "radius": 12}, 0),
-                _widget("fan0", "value", 360, 408, 88, 48, {"source": "fan_0", "label": "Fan 1", "size": 20, "label_size": 11, "decimals": 0}, 1),
-                _widget("fan1", "value", 456, 408, 88, 48, {"source": "fan_1", "label": "Fan 2", "size": 20, "label_size": 11, "decimals": 0}, 1),
-                _widget("fan2", "value", 552, 408, 88, 48, {"source": "fan_2", "label": "Fan 3", "size": 20, "label_size": 11, "decimals": 0}, 1),
-                _widget("fan3", "value", 648, 408, 88, 48, {"source": "fan_3", "label": "Fan 4", "size": 20, "label_size": 11, "decimals": 0}, 1),
-                _widget("fan4", "value", 360, 464, 88, 48, {"source": "fan_4", "label": "Fan 5", "size": 20, "label_size": 11, "decimals": 0}, 1),
-                _widget("fan5", "value", 456, 464, 88, 48, {"source": "fan_5", "label": "Fan 6", "size": 20, "label_size": 11, "decimals": 0}, 1),
-                _widget("fan6", "value", 552, 464, 88, 48, {"source": "fan_6", "label": "Fan 7", "size": 20, "label_size": 11, "decimals": 0}, 1),
-                _widget("pump_pwm", "value", 648, 464, 88, 48, {"source": "pump_pwm", "label": "Bơm PWM", "size": 20, "label_size": 11, "decimals": 0}, 1),
-                _widget("disk_bg", "rect", 760, 392, 504, 136, {"fill": "#0b0e15", "alpha": 190, "radius": 12}, 0),
-                _widget("ssd0", "value", 776, 408, 112, 48, {"source": "disk_0_temp", "label": "SSD 1", "size": 22, "label_size": 11, "decimals": 0, "warn": 60, "hot": 70}, 1),
-                _widget("ssd1", "value", 896, 408, 112, 48, {"source": "disk_1_temp", "label": "SSD 2", "size": 22, "label_size": 11, "decimals": 0, "warn": 60, "hot": 70}, 1),
-                _widget("ssd2", "value", 1016, 408, 112, 48, {"source": "disk_2_temp", "label": "SSD 3", "size": 22, "label_size": 11, "decimals": 0, "warn": 60, "hot": 70}, 1),
-                _widget("ssd3", "value", 1136, 408, 112, 48, {"source": "disk_3_temp", "label": "SSD 4", "size": 22, "label_size": 11, "decimals": 0, "warn": 60, "hot": 70}, 1),
-                _widget("disk_read", "value", 776, 464, 224, 48, {"source": "disk_read", "label": "ĐỌC Ổ ĐĨA", "size": 20, "label_size": 11, "decimals": 1}, 1),
-                _widget("disk_write", "value", 1016, 464, 232, 48, {"source": "disk_write", "label": "GHI Ổ ĐĨA", "size": 20, "label_size": 11, "decimals": 1, "align": "right"}, 1),
-                _widget("graph_cpu", "graph", 16, 544, 392, 160, {"source": "cpu_temp", "label": "CPU 60s", "color": "#00e5ff", "seconds": 60, "decimals": 1, "unit": "°C"}, 1),
-                _widget("graph_gpu", "graph", 424, 544, 392, 160, {"source": "gpu_temp", "label": "GPU 60s", "color": "#3fb950", "seconds": 60, "decimals": 1, "unit": "°C"}, 1),
-                _widget("quota_bg", "rect", 832, 544, 432, 160, {"fill": "#0b0e15", "alpha": 190, "radius": 12}, 0),
-                _qbar("quota_claude_5h", 848, 560, 192, 40, "quota_claude_5h", "Claude 5h", label_size=13, value_size=16, thickness=10),
-                _qbar("quota_claude_tuan", 1056, 560, 192, 40, "quota_claude_tuan", "Tuần", label_size=13, value_size=16, thickness=10),
-                _qbar("quota_gemini_5h", 848, 608, 192, 40, "quota_gemini_5h", "Gemini 5h", label_size=13, value_size=16, thickness=10),
-                _qbar("quota_gemini_tuan", 1056, 608, 192, 40, "quota_gemini_tuan", "Tuần", label_size=13, value_size=16, thickness=10),
-                _qbar("quota_opencode_5h", 848, 656, 192, 40, "quota_opencode_5h", "OpenCode 5h", label_size=12, value_size=16, thickness=10),
-                _qbar("quota_opencode_tuan", 1056, 656, 192, 40, "quota_opencode_tuan", "Tuần", label_size=13, value_size=16, thickness=10),
+                _widget("cpu_gauge", "gauge", 36, 92, 240, 240, {"source": "cpu_temp", "label": "CPU", "min": 0, "max": 100, "thickness": 20, "color": "#00e5ff", "warn": 80, "hot": 90, "decimals": 1}, 1),
+                _widget("gpu_gauge", "gauge", 320, 92, 240, 240, {"source": "gpu_temp", "label": "GPU", "min": 0, "max": 100, "thickness": 20, "color": "#00e5ff", "warn": 75, "hot": 83, "decimals": 1}, 1),
+                _widget("ram_gauge", "gauge", 604, 92, 240, 240, {"source": "ram_load", "label": "RAM", "min": 0, "max": 100, "thickness": 20, "color": "#8b5cf6", "decimals": 0}, 1),
+                _widget("side_bg", "rect", 888, 92, 376, 240, {"fill": "#0b0e15", "alpha": 190, "radius": 12}, 0),
+                _widget("cpu_load", "value", 904, 100, 168, 52, {"source": "cpu_load", "label": "TẢI CPU", "size": 23, "label_size": 12, "decimals": 1}, 1),
+                _widget("gpu_load", "value", 1080, 100, 168, 52, {"source": "gpu_load", "label": "TẢI GPU", "size": 23, "label_size": 12, "decimals": 1, "align": "right"}, 1),
+                _widget("cpu_power", "value", 904, 156, 168, 52, {"source": "cpu_power", "label": "CPU W", "size": 23, "label_size": 12, "decimals": 1}, 1),
+                _widget("gpu_power", "value", 1080, 156, 168, 52, {"source": "gpu_power", "label": "GPU W", "size": 23, "label_size": 12, "decimals": 1, "align": "right"}, 1),
+                _widget("cpu_clock", "value", 904, 212, 168, 52, {"source": "cpu_clock", "label": "CPU MHz", "size": 22, "label_size": 12, "decimals": 0}, 1),
+                _widget("gpu_clock", "value", 1080, 212, 168, 52, {"source": "gpu_clock", "label": "GPU MHz", "size": 22, "label_size": 12, "decimals": 0, "align": "right"}, 1),
+                _widget("ram_temp", "value", 904, 268, 168, 52, {"source": "ram_temp", "label": "NHIỆT RAM", "size": 22, "label_size": 12, "decimals": 1, "warn": 55, "hot": 70}, 1),
+                _widget("ram_used", "value", 1080, 268, 168, 52, {"source": "ram_used_gb", "label": "RAM DÙNG", "size": 22, "label_size": 12, "decimals": 1, "align": "right"}, 1),
+                _widget("water_bg", "rect", 16, 344, 312, 128, {"fill": "#0b0e15", "alpha": 190, "radius": 12}, 0),
+                _widget("water_temp", "value", 32, 356, 136, 104, {"source": "water_temp", "label": "NƯỚC", "size": 40, "label_size": 12, "decimals": 1, "warn": 38, "hot": 42}, 1),
+                _widget("pump", "value", 176, 356, 136, 48, {"source": "pump_rpm", "label": "BƠM", "size": 22, "label_size": 12, "decimals": 0, "align": "right"}, 1),
+                _widget("flow", "value", 176, 412, 136, 48, {"source": "water_flow", "label": "LƯU LƯỢNG", "size": 20, "label_size": 12, "decimals": 1, "align": "right"}, 1),
+                _widget("fans_bg", "rect", 344, 344, 400, 128, {"fill": "#0b0e15", "alpha": 190, "radius": 12}, 0),
+                _widget("fan0", "value", 360, 356, 88, 48, {"source": "fan_0", "label": "Fan 1", "size": 20, "label_size": 11, "decimals": 0}, 1),
+                _widget("fan1", "value", 456, 356, 88, 48, {"source": "fan_1", "label": "Fan 2", "size": 20, "label_size": 11, "decimals": 0}, 1),
+                _widget("fan2", "value", 552, 356, 88, 48, {"source": "fan_2", "label": "Fan 3", "size": 20, "label_size": 11, "decimals": 0}, 1),
+                _widget("fan3", "value", 648, 356, 88, 48, {"source": "fan_3", "label": "Fan 4", "size": 20, "label_size": 11, "decimals": 0}, 1),
+                _widget("fan4", "value", 360, 412, 88, 48, {"source": "fan_4", "label": "Fan 5", "size": 20, "label_size": 11, "decimals": 0}, 1),
+                _widget("fan5", "value", 456, 412, 88, 48, {"source": "fan_5", "label": "Fan 6", "size": 20, "label_size": 11, "decimals": 0}, 1),
+                _widget("fan6", "value", 552, 412, 88, 48, {"source": "fan_6", "label": "Fan 7", "size": 20, "label_size": 11, "decimals": 0}, 1),
+                _widget("pump_pwm", "value", 648, 412, 88, 48, {"source": "pump_pwm", "label": "Bơm PWM", "size": 20, "label_size": 11, "decimals": 0}, 1),
+                _widget("disk_bg", "rect", 760, 344, 504, 128, {"fill": "#0b0e15", "alpha": 190, "radius": 12}, 0),
+                _widget("ssd0", "value", 776, 356, 112, 48, {"source": "disk_0_temp", "label": "SSD 1", "size": 22, "label_size": 11, "decimals": 0, "warn": 60, "hot": 70}, 1),
+                _widget("ssd1", "value", 896, 356, 112, 48, {"source": "disk_1_temp", "label": "SSD 2", "size": 22, "label_size": 11, "decimals": 0, "warn": 60, "hot": 70}, 1),
+                _widget("ssd2", "value", 1016, 356, 112, 48, {"source": "disk_2_temp", "label": "SSD 3", "size": 22, "label_size": 11, "decimals": 0, "warn": 60, "hot": 70}, 1),
+                _widget("ssd3", "value", 1136, 356, 112, 48, {"source": "disk_3_temp", "label": "SSD 4", "size": 22, "label_size": 11, "decimals": 0, "warn": 60, "hot": 70}, 1),
+                _widget("disk_read", "value", 776, 412, 224, 48, {"source": "disk_read", "label": "ĐỌC Ổ ĐĨA", "size": 20, "label_size": 11, "decimals": 1}, 1),
+                _widget("disk_write", "value", 1016, 412, 232, 48, {"source": "disk_write", "label": "GHI Ổ ĐĨA", "size": 20, "label_size": 11, "decimals": 1, "align": "right"}, 1),
+                _widget("graph_cpu", "graph", 16, 484, 336, 220, {"source": "cpu_temp", "label": "CPU 60s", "color": "#00e5ff", "seconds": 60, "decimals": 1, "unit": "°C"}, 1),
+                _widget("graph_gpu", "graph", 368, 484, 336, 220, {"source": "gpu_temp", "label": "GPU 60s", "color": "#3fb950", "seconds": 60, "decimals": 1, "unit": "°C"}, 1),
+                *_quota_block(720, 484, 544, 220, **_QUOTA_STYLES["tongquan"]),
             ],
         },
     )
@@ -969,31 +1738,24 @@ def _layout_templates() -> OrderedDict[str, dict[str, Any]]:
             "widgets": [
                 _widget("title", "text", 32, 16, 424, 48, {"text": "GAME / FPS", "size": 30, "font": "ChakraPetch-Bold", "color": "#f4f7fc"}, 1),
                 _widget("clock", "clock", 920, 16, 328, 48, {"format": "%H:%M", "size": 38, "font": "ChakraPetch-Bold", "color": "#f4f7fc", "align": "right"}, 1),
-                _widget("fps", "value", 32, 72, 496, 200, {"source": "fps", "label": "FPS", "size": 150, "label_size": 22, "decimals": 0, "color": "#3fb950", "align": "left"}, 1),
-                _widget("fps_graph", "graph", 32, 288, 496, 192, {"source": "fps", "label": "FPS 60s", "auto_range": False, "min": 0, "max": 240, "seconds": 60, "color": "#3fb950", "decimals": 0}, 1),
-                _widget("gpu_bg", "rect", 552, 80, 344, 400, {"fill": "#0b0e15", "alpha": 190, "radius": 14}, 0),
-                _widget("gpu_temp", "value", 576, 96, 296, 128, {"source": "gpu_temp", "label": "GPU", "size": 84, "label_size": 16, "decimals": 1, "warn": 75, "hot": 83}, 1),
-                _widget("gpu_load", "bar", 576, 232, 296, 56, {"source": "gpu_load", "label": "TẢI GPU", "decimals": 1, "color": "#00e5ff", "warn": 95, "thickness": 14}, 1),
-                _widget("gpu_vram", "bar", 576, 296, 296, 56, {"source": "gpu_vram", "label": "VRAM", "decimals": 0, "color": "#8b5cf6", "thickness": 14}, 1),
-                _widget("gpu_power", "value", 576, 368, 144, 88, {"source": "gpu_power", "label": "CÔNG SUẤT", "size": 28, "label_size": 12, "decimals": 1}, 1),
-                _widget("gpu_clock", "value", 728, 368, 144, 88, {"source": "gpu_clock", "label": "XUNG NHỊP", "size": 22, "label_size": 12, "decimals": 0, "align": "right"}, 1),
-                _widget("cpu_bg", "rect", 920, 80, 328, 400, {"fill": "#0b0e15", "alpha": 190, "radius": 14}, 0),
-                _widget("cpu_temp", "value", 944, 96, 280, 128, {"source": "cpu_temp", "label": "CPU", "size": 84, "label_size": 16, "decimals": 1, "warn": 80, "hot": 90}, 1),
-                _widget("cpu_load", "bar", 944, 232, 280, 56, {"source": "cpu_load", "label": "TẢI CPU", "decimals": 1, "color": "#00e5ff", "warn": 95, "thickness": 14}, 1),
-                _widget("cpu_power", "value", 944, 296, 136, 80, {"source": "cpu_power", "label": "CÔNG SUẤT", "size": 26, "label_size": 12, "decimals": 1}, 1),
-                _widget("cpu_clock", "value", 1088, 296, 136, 80, {"source": "cpu_clock", "label": "XUNG NHỊP", "size": 20, "label_size": 12, "decimals": 0, "align": "right"}, 1),
-                _widget("ram_load", "value", 944, 384, 136, 80, {"source": "ram_load", "label": "RAM", "size": 26, "label_size": 12, "decimals": 1}, 1),
-                _widget("ram_temp", "value", 1088, 384, 136, 80, {"source": "ram_temp", "label": "NHIỆT RAM", "size": 26, "label_size": 12, "decimals": 1, "warn": 55, "hot": 70, "align": "right"}, 1),
-                _widget("quota_bg", "rect", 32, 496, 496, 208, {"fill": "#0b0e15", "alpha": 190, "radius": 12}, 0),
-                _widget("quota_title", "text", 48, 504, 240, 24, {"text": "AI QUOTA · 5H & TUẦN", "size": 14, "font": "ChakraPetch-Bold", "color": "#8491a6"}, 1),
-                _qbar("quota_claude_5h", 48, 536, 224, 48, "quota_claude_5h", "Claude 5h", label_size=13, value_size=18, thickness=12),
-                _qbar("quota_claude_tuan", 288, 536, 224, 48, "quota_claude_tuan", "Tuần", label_size=13, value_size=18, thickness=12),
-                _qbar("quota_gemini_5h", 48, 592, 224, 48, "quota_gemini_5h", "Gemini 5h", label_size=13, value_size=18, thickness=12),
-                _qbar("quota_gemini_tuan", 288, 592, 224, 48, "quota_gemini_tuan", "Tuần", label_size=13, value_size=18, thickness=12),
-                _qbar("quota_opencode_5h", 48, 648, 224, 48, "quota_opencode_5h", "OpenCode 5h", label_size=12, value_size=18, thickness=12),
-                _qbar("quota_opencode_tuan", 288, 648, 224, 48, "quota_opencode_tuan", "Tuần", label_size=13, value_size=18, thickness=12),
-                _widget("graph_cpu", "graph", 552, 496, 344, 208, {"source": "cpu_temp", "label": "CPU 60s", "color": "#00e5ff", "seconds": 60, "decimals": 1, "unit": "°C"}, 1),
-                _widget("graph_gpu", "graph", 920, 496, 328, 208, {"source": "gpu_temp", "label": "GPU 60s", "color": "#3fb950", "seconds": 60, "decimals": 1, "unit": "°C"}, 1),
+                _widget("fps", "value", 32, 72, 496, 192, {"source": "fps", "label": "FPS", "size": 146, "label_size": 22, "decimals": 0, "color": "#3fb950", "align": "left"}, 1),
+                _widget("fps_graph", "graph", 32, 280, 496, 192, {"source": "fps", "label": "FPS 60s", "auto_range": False, "min": 0, "max": 240, "seconds": 60, "color": "#3fb950", "decimals": 0}, 1),
+                _widget("gpu_bg", "rect", 552, 80, 344, 392, {"fill": "#0b0e15", "alpha": 190, "radius": 14}, 0),
+                _widget("gpu_temp", "value", 576, 92, 296, 124, {"source": "gpu_temp", "label": "GPU", "size": 84, "label_size": 16, "decimals": 1, "warn": 75, "hot": 83}, 1),
+                _widget("gpu_load", "bar", 576, 224, 296, 56, {"source": "gpu_load", "label": "TẢI GPU", "decimals": 1, "color": "#00e5ff", "warn": 95, "thickness": 14}, 1),
+                _widget("gpu_vram", "bar", 576, 288, 296, 56, {"source": "gpu_vram", "label": "VRAM", "decimals": 0, "color": "#8b5cf6", "thickness": 14}, 1),
+                _widget("gpu_power", "value", 576, 356, 144, 88, {"source": "gpu_power", "label": "CÔNG SUẤT", "size": 28, "label_size": 12, "decimals": 1}, 1),
+                _widget("gpu_clock", "value", 728, 356, 144, 88, {"source": "gpu_clock", "label": "XUNG NHỊP", "size": 22, "label_size": 12, "decimals": 0, "align": "right"}, 1),
+                _widget("cpu_bg", "rect", 920, 80, 328, 392, {"fill": "#0b0e15", "alpha": 190, "radius": 14}, 0),
+                _widget("cpu_temp", "value", 944, 92, 280, 124, {"source": "cpu_temp", "label": "CPU", "size": 84, "label_size": 16, "decimals": 1, "warn": 80, "hot": 90}, 1),
+                _widget("cpu_load", "bar", 944, 224, 280, 56, {"source": "cpu_load", "label": "TẢI CPU", "decimals": 1, "color": "#00e5ff", "warn": 95, "thickness": 14}, 1),
+                _widget("cpu_power", "value", 944, 288, 136, 78, {"source": "cpu_power", "label": "CÔNG SUẤT", "size": 26, "label_size": 12, "decimals": 1}, 1),
+                _widget("cpu_clock", "value", 1088, 288, 136, 78, {"source": "cpu_clock", "label": "XUNG NHỊP", "size": 20, "label_size": 12, "decimals": 0, "align": "right"}, 1),
+                _widget("ram_load", "value", 944, 374, 136, 78, {"source": "ram_load", "label": "RAM", "size": 26, "label_size": 12, "decimals": 1}, 1),
+                _widget("ram_temp", "value", 1088, 374, 136, 78, {"source": "ram_temp", "label": "NHIỆT RAM", "size": 26, "label_size": 12, "decimals": 1, "warn": 55, "hot": 70, "align": "right"}, 1),
+                *_quota_block(32, 484, 552, 220, **_QUOTA_STYLES["game"]),
+                _widget("graph_cpu", "graph", 600, 484, 316, 220, {"source": "cpu_temp", "label": "CPU 60s", "color": "#00e5ff", "seconds": 60, "decimals": 1, "unit": "°C"}, 1),
+                _widget("graph_gpu", "graph", 932, 484, 316, 220, {"source": "gpu_temp", "label": "GPU 60s", "color": "#3fb950", "seconds": 60, "decimals": 1, "unit": "°C"}, 1),
             ],
         },
     )
@@ -1010,37 +1772,27 @@ def _layout_templates() -> OrderedDict[str, dict[str, Any]]:
                 _widget("title", "text", 48, 32, 224, 48, {"text": "ASTRYX", "size": 30, "font": "ChakraPetch-Bold", "color": "#f4f7fc"}, 1),
                 _widget("date", "clock", 48, 80, 224, 32, {"format": "%d/%m/%Y", "size": 18, "color": "#8491a6", "font": "BeVietnamPro-Regular"}, 1),
                 _widget("clock", "clock", 296, 32, 376, 80, {"format": "%H:%M:%S", "size": 48, "font": "ChakraPetch-Bold", "color": "#f4f7fc", "align": "right"}, 1),
-                _widget("cpu_gauge", "gauge", 40, 144, 304, 304, {"source": "cpu_temp", "label": "CPU", "min": 0, "max": 100, "thickness": 24, "color": "#00e5ff", "warn": 80, "hot": 90, "decimals": 1}, 1),
-                _widget("gpu_gauge", "gauge", 376, 144, 304, 304, {"source": "gpu_temp", "label": "GPU", "min": 0, "max": 100, "thickness": 24, "color": "#00e5ff", "warn": 75, "hot": 83, "decimals": 1}, 1),
-                _widget("cpu_load", "value", 40, 464, 304, 80, {"source": "cpu_load", "label": "TẢI CPU", "size": 34, "label_size": 14, "decimals": 1}, 1),
-                _widget("cpu_power", "value", 376, 464, 304, 80, {"source": "cpu_power", "label": "CÔNG SUẤT CPU", "size": 34, "label_size": 14, "decimals": 1, "align": "right"}, 1),
-                _widget("ram_load", "value", 40, 552, 304, 80, {"source": "ram_load", "label": "TẢI RAM", "size": 34, "label_size": 14, "decimals": 1}, 1),
-                _widget("ram_used", "value", 376, 552, 304, 80, {"source": "ram_used_gb", "label": "RAM ĐÃ DÙNG", "size": 34, "label_size": 14, "decimals": 1, "align": "right"}, 1),
-                _widget("ram_bar", "bar", 40, 640, 640, 24, {"source": "ram_load", "label": "", "show_label": False, "show_value": False, "decimals": 0, "color": "#8b5cf6"}, 1),
-                _widget("water_bg", "rect", 24, 680, 672, 136, {"fill": "#0b0e15", "alpha": 190, "radius": 12}, 0),
-                _widget("water_temp", "value", 48, 696, 216, 104, {"source": "water_temp", "label": "NƯỚC", "size": 52, "label_size": 14, "decimals": 1, "warn": 38, "hot": 42}, 1),
-                _widget("pump", "value", 280, 712, 192, 72, {"source": "pump_rpm", "label": "BƠM", "size": 26, "label_size": 12, "decimals": 0}, 1),
-                _widget("flow", "value", 480, 712, 192, 72, {"source": "water_flow", "label": "LƯU LƯỢNG", "size": 24, "label_size": 12, "decimals": 1, "align": "right"}, 1),
-                _widget("fans_bg", "rect", 24, 832, 672, 200, {"fill": "#0b0e15", "alpha": 190, "radius": 12}, 0),
-                _widget("fan0", "value", 48, 848, 144, 72, {"source": "fan_0", "label": "Fan 1", "size": 22, "label_size": 12, "decimals": 0}, 1),
-                _widget("fan1", "value", 208, 848, 144, 72, {"source": "fan_1", "label": "Fan 2", "size": 22, "label_size": 12, "decimals": 0}, 1),
-                _widget("fan2", "value", 368, 848, 144, 72, {"source": "fan_2", "label": "Fan 3", "size": 22, "label_size": 12, "decimals": 0}, 1),
-                _widget("fan3", "value", 528, 848, 144, 72, {"source": "fan_3", "label": "Fan 4", "size": 22, "label_size": 12, "decimals": 0}, 1),
-                _widget("fan4", "value", 48, 936, 144, 72, {"source": "fan_4", "label": "Fan 5", "size": 22, "label_size": 12, "decimals": 0}, 1),
-                _widget("fan5", "value", 208, 936, 144, 72, {"source": "fan_5", "label": "Fan 6", "size": 22, "label_size": 12, "decimals": 0}, 1),
-                _widget("fan6", "value", 368, 936, 144, 72, {"source": "fan_6", "label": "Fan 7", "size": 22, "label_size": 12, "decimals": 0}, 1),
-                _widget("pump_pwm", "value", 528, 936, 144, 72, {"source": "pump_pwm", "label": "PWM Bơm", "size": 22, "label_size": 12, "decimals": 0}, 1),
-                _widget("quota_bg", "rect", 24, 1048, 672, 208, {"fill": "#0b0e15", "alpha": 190, "radius": 12}, 0),
-                _widget("quota_title", "text", 48, 1056, 260, 24, {"text": "AI QUOTA · 5H & TUẦN", "size": 15, "font": "ChakraPetch-Bold", "color": "#8491a6"}, 1),
-                _widget("qc_lbl", "text", 48, 1088, 192, 24, {"text": "CLAUDE", "size": 16, "font": "ChakraPetch-Bold", "color": "#e2e8f0"}, 1),
-                _qbar("quota_claude_5h", 48, 1120, 192, 56, "quota_claude_5h", "5h", label_size=14, value_size=20, thickness=12),
-                _qbar("quota_claude_tuan", 48, 1184, 192, 56, "quota_claude_tuan", "Tuần", label_size=14, value_size=20, thickness=12),
-                _widget("qg_lbl", "text", 264, 1088, 192, 24, {"text": "GEMINI", "size": 16, "font": "ChakraPetch-Bold", "color": "#e2e8f0"}, 1),
-                _qbar("quota_gemini_5h", 264, 1120, 192, 56, "quota_gemini_5h", "5h", label_size=14, value_size=20, thickness=12),
-                _qbar("quota_gemini_tuan", 264, 1184, 192, 56, "quota_gemini_tuan", "Tuần", label_size=14, value_size=20, thickness=12),
-                _widget("qo_lbl", "text", 480, 1088, 192, 24, {"text": "OPENCODE", "size": 16, "font": "ChakraPetch-Bold", "color": "#e2e8f0"}, 1),
-                _qbar("quota_opencode_5h", 480, 1120, 192, 56, "quota_opencode_5h", "5h", label_size=14, value_size=20, thickness=12),
-                _qbar("quota_opencode_tuan", 480, 1184, 192, 56, "quota_opencode_tuan", "Tuần", label_size=14, value_size=20, thickness=12),
+                _widget("cpu_gauge", "gauge", 48, 140, 276, 276, {"source": "cpu_temp", "label": "CPU", "min": 0, "max": 100, "thickness": 22, "color": "#00e5ff", "warn": 80, "hot": 90, "decimals": 1}, 1),
+                _widget("gpu_gauge", "gauge", 396, 140, 276, 276, {"source": "gpu_temp", "label": "GPU", "min": 0, "max": 100, "thickness": 22, "color": "#00e5ff", "warn": 75, "hot": 83, "decimals": 1}, 1),
+                _widget("cpu_load", "value", 40, 428, 304, 76, {"source": "cpu_load", "label": "TẢI CPU", "size": 34, "label_size": 14, "decimals": 1}, 1),
+                _widget("cpu_power", "value", 376, 428, 304, 76, {"source": "cpu_power", "label": "CÔNG SUẤT CPU", "size": 34, "label_size": 14, "decimals": 1, "align": "right"}, 1),
+                _widget("ram_load", "value", 40, 512, 304, 76, {"source": "ram_load", "label": "TẢI RAM", "size": 34, "label_size": 14, "decimals": 1}, 1),
+                _widget("ram_used", "value", 376, 512, 304, 76, {"source": "ram_used_gb", "label": "RAM ĐÃ DÙNG", "size": 34, "label_size": 14, "decimals": 1, "align": "right"}, 1),
+                _widget("ram_bar", "bar", 40, 596, 640, 22, {"source": "ram_load", "label": "", "show_label": False, "show_value": False, "decimals": 0, "color": "#8b5cf6"}, 1),
+                _widget("water_bg", "rect", 24, 632, 672, 128, {"fill": "#0b0e15", "alpha": 190, "radius": 12}, 0),
+                _widget("water_temp", "value", 48, 644, 216, 104, {"source": "water_temp", "label": "NƯỚC", "size": 52, "label_size": 14, "decimals": 1, "warn": 38, "hot": 42}, 1),
+                _widget("pump", "value", 280, 660, 192, 72, {"source": "pump_rpm", "label": "BƠM", "size": 26, "label_size": 12, "decimals": 0}, 1),
+                _widget("flow", "value", 480, 660, 192, 72, {"source": "water_flow", "label": "LƯU LƯỢNG", "size": 24, "label_size": 12, "decimals": 1, "align": "right"}, 1),
+                _widget("fans_bg", "rect", 24, 776, 672, 200, {"fill": "#0b0e15", "alpha": 190, "radius": 12}, 0),
+                _widget("fan0", "value", 48, 792, 144, 72, {"source": "fan_0", "label": "Fan 1", "size": 22, "label_size": 12, "decimals": 0}, 1),
+                _widget("fan1", "value", 208, 792, 144, 72, {"source": "fan_1", "label": "Fan 2", "size": 22, "label_size": 12, "decimals": 0}, 1),
+                _widget("fan2", "value", 368, 792, 144, 72, {"source": "fan_2", "label": "Fan 3", "size": 22, "label_size": 12, "decimals": 0}, 1),
+                _widget("fan3", "value", 528, 792, 144, 72, {"source": "fan_3", "label": "Fan 4", "size": 22, "label_size": 12, "decimals": 0}, 1),
+                _widget("fan4", "value", 48, 880, 144, 72, {"source": "fan_4", "label": "Fan 5", "size": 22, "label_size": 12, "decimals": 0}, 1),
+                _widget("fan5", "value", 208, 880, 144, 72, {"source": "fan_5", "label": "Fan 6", "size": 22, "label_size": 12, "decimals": 0}, 1),
+                _widget("fan6", "value", 368, 880, 144, 72, {"source": "fan_6", "label": "Fan 7", "size": 22, "label_size": 12, "decimals": 0}, 1),
+                _widget("pump_pwm", "value", 528, 880, 144, 72, {"source": "pump_pwm", "label": "PWM Bơm", "size": 22, "label_size": 12, "decimals": 0}, 1),
+                *_quota_block(24, 992, 672, 264, **_QUOTA_STYLES["doc"]),
             ],
         },
     )
@@ -1083,24 +1835,17 @@ def _layout_templates() -> OrderedDict[str, dict[str, Any]]:
                 _widget("gpu_clock", "value", 864, 350, 180, 78, {"source": "gpu_clock", "label": "XUNG GPU", "size": 28, "label_size": 12, "decimals": 0, "color": "#f4f7fc", "label_color": "#a89298"}, 1),
                 _widget("ram_load", "bar", 1052, 358, 188, 62, {"source": "ram_load", "label": "TẢI RAM", "decimals": 0, "style": "segments", "segments": 10, "skew": 6, "color": "#ff3b52", "track": "#2c141c", "thickness": 12, "label_size": 12, "value_size": 18, "label_font": "ChakraPetch-SemiBold", "label_color": "#b8a0a6"}, 1),
                 # Bottom Left: Nuoc + LEAKSHIELD
-                _widget("wat_bg", "rect", 16, 460, 312, 244, {"fill": "#120a0e", "alpha": 228, "chamfer": 14, "chamfer_corners": "bl", "outline": "#7d1828", "border_width": 1, "accent_line": "left", "accent_color": "#ff0a2b"}, 0),
-                _widget("wat_hdr", "text", 34, 472, 276, 24, {"text": "LOOP // LEAKSHIELD", "size": 14, "font": "ChakraPetch-Bold", "color": "#ff3b52", "letter_spacing": 2}, 1),
-                _widget("water_t", "value", 34, 504, 148, 86, {"source": "water_temp", "label": "NHIỆT NƯỚC", "size": 44, "label_size": 12, "decimals": 1, "color": "#3fb6e8", "label_color": "#a89298", "warn": 38, "hot": 42}, 1),
-                _widget("pump_rpm", "value", 188, 504, 122, 86, {"source": "pump_rpm", "label": "BƠM", "size": 24, "label_size": 12, "decimals": 0, "color": "#f4f7fc", "label_color": "#a89298", "align": "right"}, 1),
-                _widget("leak_p", "value", 34, 602, 276, 86, {"source": "leak_pressure", "label": "ÁP SUẤT LEAKSHIELD", "size": 36, "label_size": 12, "decimals": 1, "color": "#ff6b7d", "label_color": "#a89298"}, 1),
+                _widget("wat_bg", "rect", 16, 460, 296, 244, {"fill": "#120a0e", "alpha": 228, "chamfer": 14, "chamfer_corners": "bl", "outline": "#7d1828", "border_width": 1, "accent_line": "left", "accent_color": "#ff0a2b"}, 0),
+                _widget("wat_hdr", "text", 34, 472, 260, 24, {"text": "LOOP // LEAKSHIELD", "size": 14, "font": "ChakraPetch-Bold", "color": "#ff3b52", "letter_spacing": 2}, 1),
+                _widget("water_t", "value", 34, 504, 136, 86, {"source": "water_temp", "label": "NHIỆT NƯỚC", "size": 40, "label_size": 12, "decimals": 1, "color": "#3fb6e8", "label_color": "#a89298", "warn": 38, "hot": 42}, 1),
+                _widget("pump_rpm", "value", 176, 504, 118, 86, {"source": "pump_rpm", "label": "BƠM", "size": 24, "label_size": 12, "decimals": 0, "color": "#f4f7fc", "label_color": "#a89298", "align": "right"}, 1),
+                _widget("leak_p", "value", 34, 602, 260, 86, {"source": "leak_pressure", "label": "ÁP SUẤT LEAKSHIELD", "size": 36, "label_size": 12, "decimals": 1, "color": "#ff6b7d", "label_color": "#a89298"}, 1),
                 # Bottom Mid: Graphs
-                _widget("gr_bg", "rect", 344, 460, 368, 244, {"fill": "#120a0e", "alpha": 228, "chamfer": 14, "chamfer_corners": "tr_bl", "outline": "#6e1424", "border_width": 1}, 0),
-                _widget("gr_cpu", "graph", 360, 474, 336, 102, {"source": "cpu_temp", "label": "CPU 60s", "color": "#ff0a2b", "fill_alpha": 65, "line_width": 3, "glow": 3, "seconds": 60, "decimals": 1}, 1),
-                _widget("gr_gpu", "graph", 360, 586, 336, 102, {"source": "gpu_temp", "label": "GPU 60s", "color": "#ff5c72", "fill_alpha": 65, "line_width": 3, "glow": 3, "seconds": 60, "decimals": 1}, 1),
-                # Bottom Right: AI Quota 5h & Tuan
-                _widget("quota_bg", "rect", 728, 460, 536, 244, {"fill": "#120a0e", "alpha": 228, "chamfer": 14, "chamfer_corners": "tr_bl", "outline": "#ff0a2b", "border_width": 1, "accent_line": "bottom", "accent_color": "#ff0a2b"}, 0),
-                _widget("q_hdr", "text", 748, 472, 340, 24, {"text": "AI QUOTA // 5H & TUẦN", "size": 15, "font": "ChakraPetch-Bold", "color": "#ff3b52", "letter_spacing": 2}, 1),
-                _qbar("quota_claude_5h", 748, 504, 240, 58, "quota_claude_5h", "Claude 5h", label_size=13, value_size=18, thickness=12, track="#28141a", style="segments", segments=12, skew=6, label_font="ChakraPetch-SemiBold", label_color="#c4b0b6"),
-                _qbar("quota_claude_tuan", 1004, 504, 240, 58, "quota_claude_tuan", "Claude tuần", label_size=13, value_size=18, thickness=12, track="#28141a", style="segments", segments=12, skew=6, label_font="ChakraPetch-SemiBold", label_color="#c4b0b6"),
-                _qbar("quota_gemini_5h", 748, 568, 240, 58, "quota_gemini_5h", "Gemini 5h", label_size=13, value_size=18, thickness=12, track="#28141a", style="segments", segments=12, skew=6, label_font="ChakraPetch-SemiBold", label_color="#c4b0b6"),
-                _qbar("quota_gemini_tuan", 1004, 568, 240, 58, "quota_gemini_tuan", "Gemini tuần", label_size=13, value_size=18, thickness=12, track="#28141a", style="segments", segments=12, skew=6, label_font="ChakraPetch-SemiBold", label_color="#c4b0b6"),
-                _qbar("quota_opencode_5h", 748, 632, 240, 58, "quota_opencode_5h", "OpenCode 5h", label_size=12, value_size=18, thickness=12, track="#28141a", style="segments", segments=12, skew=6, label_font="ChakraPetch-SemiBold", label_color="#c4b0b6"),
-                _qbar("quota_opencode_tuan", 1004, 632, 240, 58, "quota_opencode_tuan", "OpenCode tuần", label_size=12, value_size=18, thickness=12, track="#28141a", style="segments", segments=12, skew=6, label_font="ChakraPetch-SemiBold", label_color="#c4b0b6"),
+                _widget("gr_bg", "rect", 328, 460, 328, 244, {"fill": "#120a0e", "alpha": 228, "chamfer": 14, "chamfer_corners": "tr_bl", "outline": "#6e1424", "border_width": 1}, 0),
+                _widget("gr_cpu", "graph", 344, 474, 296, 102, {"source": "cpu_temp", "label": "CPU 60s", "color": "#ff0a2b", "fill_alpha": 65, "line_width": 3, "glow": 3, "seconds": 60, "decimals": 1}, 1),
+                _widget("gr_gpu", "graph", 344, 586, 296, 102, {"source": "gpu_temp", "label": "GPU 60s", "color": "#ff5c72", "fill_alpha": 65, "line_width": 3, "glow": 3, "seconds": 60, "decimals": 1}, 1),
+                # Bottom Right: AI Quota 5 nguon x (5h + tuan)
+                *_quota_block(672, 460, 592, 244, **_QUOTA_STYLES["rog"]),
             ],
         },
     )
@@ -1155,17 +1900,7 @@ def _layout_templates() -> OrderedDict[str, dict[str, Any]]:
                 _widget("gr_cpu", "graph", 32, 492, 226, 196, {"source": "cpu_temp", "label": "CPU 60s", "color": "#ff0a2b", "fill_alpha": 65, "line_width": 3, "glow": 4, "seconds": 60, "decimals": 1}, 1),
                 _widget("gr_gpu", "graph", 274, 492, 226, 196, {"source": "gpu_temp", "label": "GPU 60s", "color": "#ff5c72", "fill_alpha": 65, "line_width": 3, "glow": 4, "seconds": 60, "decimals": 1}, 1),
                 # Bottom Right: AI Quota
-                _widget("quota_bg", "rect", 532, 476, 732, 228, {"fill": "#120a0e", "alpha": 228, "chamfer": 14, "chamfer_corners": "tr_bl", "outline": "#ff0a2b", "border_width": 1, "accent_line": "left", "accent_color": "#ff0a2b"}, 0),
-                _widget("q_hdr", "text", 554, 490, 420, 24, {"text": "AI QUOTA // 5H & TUẦN", "size": 15, "font": "ChakraPetch-Bold", "color": "#ff3b52", "letter_spacing": 2}, 1),
-                _widget("qc_lbl", "text", 554, 522, 218, 22, {"text": "CLAUDE", "size": 15, "font": "ChakraPetch-Bold", "color": "#f4f7fc", "letter_spacing": 2}, 1),
-                _qbar("quota_claude_5h", 554, 550, 218, 66, "quota_claude_5h", "5h", label_size=13, value_size=18, thickness=12, track="#28141a", style="segments", segments=14, skew=6, label_font="ChakraPetch-SemiBold", label_color="#b8a0a6"),
-                _qbar("quota_claude_tuan", 554, 622, 218, 66, "quota_claude_tuan", "Tuần", label_size=13, value_size=18, thickness=12, track="#28141a", style="segments", segments=14, skew=6, label_font="ChakraPetch-SemiBold", label_color="#b8a0a6"),
-                _widget("qg_lbl", "text", 791, 522, 218, 22, {"text": "GEMINI", "size": 15, "font": "ChakraPetch-Bold", "color": "#f4f7fc", "letter_spacing": 2}, 1),
-                _qbar("quota_gemini_5h", 791, 550, 218, 66, "quota_gemini_5h", "5h", label_size=13, value_size=18, thickness=12, track="#28141a", style="segments", segments=14, skew=6, label_font="ChakraPetch-SemiBold", label_color="#b8a0a6"),
-                _qbar("quota_gemini_tuan", 791, 622, 218, 66, "quota_gemini_tuan", "Tuần", label_size=13, value_size=18, thickness=12, track="#28141a", style="segments", segments=14, skew=6, label_font="ChakraPetch-SemiBold", label_color="#b8a0a6"),
-                _widget("qo_lbl", "text", 1028, 522, 218, 22, {"text": "OPENCODE", "size": 15, "font": "ChakraPetch-Bold", "color": "#f4f7fc", "letter_spacing": 2}, 1),
-                _qbar("quota_opencode_5h", 1028, 550, 218, 66, "quota_opencode_5h", "5h", label_size=13, value_size=18, thickness=12, track="#28141a", style="segments", segments=14, skew=6, label_font="ChakraPetch-SemiBold", label_color="#b8a0a6"),
-                _qbar("quota_opencode_tuan", 1028, 622, 218, 66, "quota_opencode_tuan", "Tuần", label_size=13, value_size=18, thickness=12, track="#28141a", style="segments", segments=14, skew=6, label_font="ChakraPetch-SemiBold", label_color="#b8a0a6"),
+                *_quota_block(532, 476, 732, 228, **_QUOTA_STYLES["rog_strix"]),
             ],
         },
     )
@@ -1218,17 +1953,7 @@ def _layout_templates() -> OrderedDict[str, dict[str, Any]]:
                 _widget("gr_cpu", "graph", 34, 892, 318, 112, {"source": "cpu_temp", "label": "CPU 60s", "color": "#ff0a2b", "fill_alpha": 65, "line_width": 3, "glow": 3, "seconds": 60, "decimals": 1}, 1),
                 _widget("gr_gpu", "graph", 368, 892, 318, 112, {"source": "gpu_temp", "label": "GPU 60s", "color": "#ff5c72", "fill_alpha": 65, "line_width": 3, "glow": 3, "seconds": 60, "decimals": 1}, 1),
                 # AI Quota
-                _widget("quota_bg", "rect", 16, 1032, 688, 232, {"fill": "#120a0e", "alpha": 228, "chamfer": 16, "chamfer_corners": "tr_bl", "outline": "#ff0a2b", "border_width": 1, "accent_line": "bottom", "accent_color": "#ff0a2b"}, 0),
-                _widget("q_hdr", "text", 36, 1044, 360, 24, {"text": "AI QUOTA // 5H & TUẦN", "size": 15, "font": "ChakraPetch-Bold", "color": "#ff3b52", "letter_spacing": 2}, 1),
-                _widget("qc_lbl", "text", 36, 1076, 204, 22, {"text": "CLAUDE", "size": 15, "font": "ChakraPetch-Bold", "color": "#f4f7fc", "letter_spacing": 2}, 1),
-                _qbar("quota_claude_5h", 36, 1104, 204, 68, "quota_claude_5h", "5h", label_size=13, value_size=18, thickness=12, track="#28141a", style="segments", segments=12, skew=6, label_font="ChakraPetch-SemiBold", label_color="#b8a0a6"),
-                _qbar("quota_claude_tuan", 36, 1178, 204, 68, "quota_claude_tuan", "Tuần", label_size=13, value_size=18, thickness=12, track="#28141a", style="segments", segments=12, skew=6, label_font="ChakraPetch-SemiBold", label_color="#b8a0a6"),
-                _widget("qg_lbl", "text", 258, 1076, 204, 22, {"text": "GEMINI", "size": 15, "font": "ChakraPetch-Bold", "color": "#f4f7fc", "letter_spacing": 2}, 1),
-                _qbar("quota_gemini_5h", 258, 1104, 204, 68, "quota_gemini_5h", "5h", label_size=13, value_size=18, thickness=12, track="#28141a", style="segments", segments=12, skew=6, label_font="ChakraPetch-SemiBold", label_color="#b8a0a6"),
-                _qbar("quota_gemini_tuan", 258, 1178, 204, 68, "quota_gemini_tuan", "Tuần", label_size=13, value_size=18, thickness=12, track="#28141a", style="segments", segments=12, skew=6, label_font="ChakraPetch-SemiBold", label_color="#b8a0a6"),
-                _widget("qo_lbl", "text", 480, 1076, 204, 22, {"text": "OPENCODE", "size": 15, "font": "ChakraPetch-Bold", "color": "#f4f7fc", "letter_spacing": 2}, 1),
-                _qbar("quota_opencode_5h", 480, 1104, 204, 68, "quota_opencode_5h", "5h", label_size=13, value_size=18, thickness=12, track="#28141a", style="segments", segments=12, skew=6, label_font="ChakraPetch-SemiBold", label_color="#b8a0a6"),
-                _qbar("quota_opencode_tuan", 480, 1178, 204, 68, "quota_opencode_tuan", "Tuần", label_size=13, value_size=18, thickness=12, track="#28141a", style="segments", segments=12, skew=6, label_font="ChakraPetch-SemiBold", label_color="#b8a0a6"),
+                *_quota_block(16, 1032, 688, 232, **_QUOTA_STYLES["rog_strix_doc"]),
             ],
         },
     )
@@ -1283,17 +2008,7 @@ def _layout_templates() -> OrderedDict[str, dict[str, Any]]:
                 _widget("gr_cpu", "graph", 32, 498, 208, 192, {"source": "cpu_temp", "label": "CPU 60s", "color": "#3fb6e8", "fill_alpha": 60, "line_width": 3, "glow": 3, "seconds": 60, "decimals": 1}, 1),
                 _widget("gr_gpu", "graph", 256, 498, 208, 192, {"source": "gpu_temp", "label": "GPU 60s", "color": "#9ee2fd", "fill_alpha": 60, "line_width": 3, "glow": 3, "seconds": 60, "decimals": 1}, 1),
                 # Bottom Right: AI Quota
-                _widget("quota_bg", "rect", 496, 484, 768, 220, {"fill": "#0d1926", "alpha": 218, "chamfer": 14, "chamfer_corners": "tr_bl", "outline": "#62cefa", "border_width": 1, "accent_line": "left", "accent_color": "#e30019"}, 0),
-                _widget("q_hdr", "text", 518, 496, 420, 24, {"text": "AI QUOTA // 5H & TUẦN", "size": 15, "font": "ChakraPetch-Bold", "color": "#62cefa", "letter_spacing": 2}, 1),
-                _widget("qc_lbl", "text", 518, 526, 232, 22, {"text": "CLAUDE", "size": 15, "font": "ChakraPetch-Bold", "color": "#edf6fc", "letter_spacing": 2}, 1),
-                _qbar("quota_claude_5h", 518, 554, 232, 64, "quota_claude_5h", "5h", label_size=13, value_size=18, thickness=12, track="#162d40", style="segments", segments=14, radius=2, label_font="ChakraPetch-SemiBold", label_color="#8cb6ce"),
-                _qbar("quota_claude_tuan", 518, 624, 232, 64, "quota_claude_tuan", "Tuần", label_size=13, value_size=18, thickness=12, track="#162d40", style="segments", segments=14, radius=2, label_font="ChakraPetch-SemiBold", label_color="#8cb6ce"),
-                _widget("qg_lbl", "text", 766, 526, 232, 22, {"text": "GEMINI", "size": 15, "font": "ChakraPetch-Bold", "color": "#edf6fc", "letter_spacing": 2}, 1),
-                _qbar("quota_gemini_5h", 766, 554, 232, 64, "quota_gemini_5h", "5h", label_size=13, value_size=18, thickness=12, track="#162d40", style="segments", segments=14, radius=2, label_font="ChakraPetch-SemiBold", label_color="#8cb6ce"),
-                _qbar("quota_gemini_tuan", 766, 624, 232, 64, "quota_gemini_tuan", "Tuần", label_size=13, value_size=18, thickness=12, track="#162d40", style="segments", segments=14, radius=2, label_font="ChakraPetch-SemiBold", label_color="#8cb6ce"),
-                _widget("qo_lbl", "text", 1014, 526, 232, 22, {"text": "OPENCODE", "size": 15, "font": "ChakraPetch-Bold", "color": "#edf6fc", "letter_spacing": 2}, 1),
-                _qbar("quota_opencode_5h", 1014, 554, 232, 64, "quota_opencode_5h", "5h", label_size=13, value_size=18, thickness=12, track="#162d40", style="segments", segments=14, radius=2, label_font="ChakraPetch-SemiBold", label_color="#8cb6ce"),
-                _qbar("quota_opencode_tuan", 1014, 624, 232, 64, "quota_opencode_tuan", "Tuần", label_size=13, value_size=18, thickness=12, track="#162d40", style="segments", segments=14, radius=2, label_font="ChakraPetch-SemiBold", label_color="#8cb6ce"),
+                *_quota_block(496, 484, 768, 220, **_QUOTA_STYLES["rog_glacial"]),
             ],
         },
     )
@@ -1345,17 +2060,7 @@ def _layout_templates() -> OrderedDict[str, dict[str, Any]]:
                 _widget("gr_cpu", "graph", 34, 892, 318, 112, {"source": "cpu_temp", "label": "CPU 60s", "color": "#3fb6e8", "fill_alpha": 60, "line_width": 3, "glow": 3, "seconds": 60, "decimals": 1}, 1),
                 _widget("gr_gpu", "graph", 368, 892, 318, 112, {"source": "gpu_temp", "label": "GPU 60s", "color": "#9ee2fd", "fill_alpha": 60, "line_width": 3, "glow": 3, "seconds": 60, "decimals": 1}, 1),
                 # AI Quota
-                _widget("quota_bg", "rect", 16, 1032, 688, 232, {"fill": "#0d1926", "alpha": 220, "chamfer": 16, "chamfer_corners": "tr_bl", "outline": "#62cefa", "border_width": 1, "accent_line": "bottom", "accent_color": "#3fb6e8"}, 0),
-                _widget("q_hdr", "text", 36, 1044, 360, 24, {"text": "AI QUOTA // 5H & TUẦN", "size": 15, "font": "ChakraPetch-Bold", "color": "#62cefa", "letter_spacing": 2}, 1),
-                _widget("qc_lbl", "text", 36, 1076, 204, 22, {"text": "CLAUDE", "size": 15, "font": "ChakraPetch-Bold", "color": "#edf6fc", "letter_spacing": 2}, 1),
-                _qbar("quota_claude_5h", 36, 1104, 204, 68, "quota_claude_5h", "5h", label_size=13, value_size=18, thickness=12, track="#162d40", style="segments", segments=12, radius=2, label_font="ChakraPetch-SemiBold", label_color="#8cb6ce"),
-                _qbar("quota_claude_tuan", 36, 1178, 204, 68, "quota_claude_tuan", "Tuần", label_size=13, value_size=18, thickness=12, track="#162d40", style="segments", segments=12, radius=2, label_font="ChakraPetch-SemiBold", label_color="#8cb6ce"),
-                _widget("qg_lbl", "text", 258, 1076, 204, 22, {"text": "GEMINI", "size": 15, "font": "ChakraPetch-Bold", "color": "#edf6fc", "letter_spacing": 2}, 1),
-                _qbar("quota_gemini_5h", 258, 1104, 204, 68, "quota_gemini_5h", "5h", label_size=13, value_size=18, thickness=12, track="#162d40", style="segments", segments=12, radius=2, label_font="ChakraPetch-SemiBold", label_color="#8cb6ce"),
-                _qbar("quota_gemini_tuan", 258, 1178, 204, 68, "quota_gemini_tuan", "Tuần", label_size=13, value_size=18, thickness=12, track="#162d40", style="segments", segments=12, radius=2, label_font="ChakraPetch-SemiBold", label_color="#8cb6ce"),
-                _widget("qo_lbl", "text", 480, 1076, 204, 22, {"text": "OPENCODE", "size": 15, "font": "ChakraPetch-Bold", "color": "#edf6fc", "letter_spacing": 2}, 1),
-                _qbar("quota_opencode_5h", 480, 1104, 204, 68, "quota_opencode_5h", "5h", label_size=13, value_size=18, thickness=12, track="#162d40", style="segments", segments=12, radius=2, label_font="ChakraPetch-SemiBold", label_color="#8cb6ce"),
-                _qbar("quota_opencode_tuan", 480, 1178, 204, 68, "quota_opencode_tuan", "Tuần", label_size=13, value_size=18, thickness=12, track="#162d40", style="segments", segments=12, radius=2, label_font="ChakraPetch-SemiBold", label_color="#8cb6ce"),
+                *_quota_block(16, 1032, 688, 232, **_QUOTA_STYLES["rog_glacial_doc"]),
             ],
         },
     )
@@ -1409,17 +2114,7 @@ def _layout_templates() -> OrderedDict[str, dict[str, Any]]:
                 _widget("gr_gpu", "graph", 32, 498, 216, 192, {"source": "gpu_temp", "label": "GPU 60s", "color": "#a855f7", "fill_alpha": 65, "line_width": 3, "glow": 4, "seconds": 60, "decimals": 1}, 1),
                 _widget("gr_cpu", "graph", 264, 498, 216, 192, {"source": "cpu_temp", "label": "CPU 60s", "color": "#38bdf8", "fill_alpha": 65, "line_width": 3, "glow": 4, "seconds": 60, "decimals": 1}, 1),
                 # Bottom Right: AI Quota
-                _widget("quota_bg", "rect", 512, 484, 752, 220, {"fill": "#13151c", "alpha": 228, "chamfer": 10, "chamfer_corners": "tr_bl", "outline": "#8b94ab", "border_width": 1, "pattern": "brushed", "pattern_color": "#e2e8f6", "pattern_alpha": 10, "pattern_spacing": 12, "accent_line": "bottom", "accent_color": "prism"}, 0),
-                _widget("q_hdr", "text", 534, 496, 420, 24, {"text": "AI QUOTA // 5H & TUẦN", "size": 15, "font": "ChakraPetch-Bold", "color": "#e2e8f6", "letter_spacing": 2}, 1),
-                _widget("qc_lbl", "text", 534, 526, 224, 22, {"text": "CLAUDE", "size": 15, "font": "ChakraPetch-Bold", "color": "#f2f4f8", "letter_spacing": 2}, 1),
-                _qbar("quota_claude_5h", 534, 554, 224, 64, "quota_claude_5h", "5h", label_size=13, value_size=18, thickness=12, track="#222532", style="segments", segments=14, skew=6, label_font="ChakraPetch-SemiBold", label_color="#a8b0c4"),
-                _qbar("quota_claude_tuan", 534, 624, 224, 64, "quota_claude_tuan", "Tuần", label_size=13, value_size=18, thickness=12, track="#222532", style="segments", segments=14, skew=6, label_font="ChakraPetch-SemiBold", label_color="#a8b0c4"),
-                _widget("qg_lbl", "text", 776, 526, 224, 22, {"text": "GEMINI", "size": 15, "font": "ChakraPetch-Bold", "color": "#f2f4f8", "letter_spacing": 2}, 1),
-                _qbar("quota_gemini_5h", 776, 554, 224, 64, "quota_gemini_5h", "5h", label_size=13, value_size=18, thickness=12, track="#222532", style="segments", segments=14, skew=6, label_font="ChakraPetch-SemiBold", label_color="#a8b0c4"),
-                _qbar("quota_gemini_tuan", 776, 624, 224, 64, "quota_gemini_tuan", "Tuần", label_size=13, value_size=18, thickness=12, track="#222532", style="segments", segments=14, skew=6, label_font="ChakraPetch-SemiBold", label_color="#a8b0c4"),
-                _widget("qo_lbl", "text", 1018, 526, 224, 22, {"text": "OPENCODE", "size": 15, "font": "ChakraPetch-Bold", "color": "#f2f4f8", "letter_spacing": 2}, 1),
-                _qbar("quota_opencode_5h", 1018, 554, 224, 64, "quota_opencode_5h", "5h", label_size=13, value_size=18, thickness=12, track="#222532", style="segments", segments=14, skew=6, label_font="ChakraPetch-SemiBold", label_color="#a8b0c4"),
-                _qbar("quota_opencode_tuan", 1018, 624, 224, 64, "quota_opencode_tuan", "Tuần", label_size=13, value_size=18, thickness=12, track="#222532", style="segments", segments=14, skew=6, label_font="ChakraPetch-SemiBold", label_color="#a8b0c4"),
+                *_quota_block(512, 484, 752, 220, **_QUOTA_STYLES["rog_astral"]),
             ],
         },
     )
@@ -1471,17 +2166,7 @@ def _layout_templates() -> OrderedDict[str, dict[str, Any]]:
                 _widget("gr_gpu", "graph", 34, 892, 318, 112, {"source": "gpu_temp", "label": "GPU 60s", "color": "#a855f7", "fill_alpha": 65, "line_width": 3, "glow": 3, "seconds": 60, "decimals": 1}, 1),
                 _widget("gr_cpu", "graph", 368, 892, 318, 112, {"source": "cpu_temp", "label": "CPU 60s", "color": "#38bdf8", "fill_alpha": 65, "line_width": 3, "glow": 3, "seconds": 60, "decimals": 1}, 1),
                 # AI Quota
-                _widget("quota_bg", "rect", 16, 1032, 688, 232, {"fill": "#13151c", "alpha": 228, "chamfer": 12, "chamfer_corners": "tr_bl", "outline": "#8b94ab", "border_width": 1, "pattern": "brushed", "pattern_color": "#e2e8f6", "pattern_alpha": 10, "pattern_spacing": 12, "accent_line": "bottom", "accent_color": "prism"}, 0),
-                _widget("q_hdr", "text", 36, 1044, 360, 24, {"text": "AI QUOTA // 5H & TUẦN", "size": 15, "font": "ChakraPetch-Bold", "color": "#e2e8f6", "letter_spacing": 2}, 1),
-                _widget("qc_lbl", "text", 36, 1076, 204, 22, {"text": "CLAUDE", "size": 15, "font": "ChakraPetch-Bold", "color": "#f2f4f8", "letter_spacing": 2}, 1),
-                _qbar("quota_claude_5h", 36, 1104, 204, 68, "quota_claude_5h", "5h", label_size=13, value_size=18, thickness=12, track="#222532", style="segments", segments=12, skew=6, label_font="ChakraPetch-SemiBold", label_color="#a8b0c4"),
-                _qbar("quota_claude_tuan", 36, 1178, 204, 68, "quota_claude_tuan", "Tuần", label_size=13, value_size=18, thickness=12, track="#222532", style="segments", segments=12, skew=6, label_font="ChakraPetch-SemiBold", label_color="#a8b0c4"),
-                _widget("qg_lbl", "text", 258, 1076, 204, 22, {"text": "GEMINI", "size": 15, "font": "ChakraPetch-Bold", "color": "#f2f4f8", "letter_spacing": 2}, 1),
-                _qbar("quota_gemini_5h", 258, 1104, 204, 68, "quota_gemini_5h", "5h", label_size=13, value_size=18, thickness=12, track="#222532", style="segments", segments=12, skew=6, label_font="ChakraPetch-SemiBold", label_color="#a8b0c4"),
-                _qbar("quota_gemini_tuan", 258, 1178, 204, 68, "quota_gemini_tuan", "Tuần", label_size=13, value_size=18, thickness=12, track="#222532", style="segments", segments=12, skew=6, label_font="ChakraPetch-SemiBold", label_color="#a8b0c4"),
-                _widget("qo_lbl", "text", 480, 1076, 204, 22, {"text": "OPENCODE", "size": 15, "font": "ChakraPetch-Bold", "color": "#f2f4f8", "letter_spacing": 2}, 1),
-                _qbar("quota_opencode_5h", 480, 1104, 204, 68, "quota_opencode_5h", "5h", label_size=13, value_size=18, thickness=12, track="#222532", style="segments", segments=12, skew=6, label_font="ChakraPetch-SemiBold", label_color="#a8b0c4"),
-                _qbar("quota_opencode_tuan", 480, 1178, 204, 68, "quota_opencode_tuan", "Tuần", label_size=13, value_size=18, thickness=12, track="#222532", style="segments", segments=12, skew=6, label_font="ChakraPetch-SemiBold", label_color="#a8b0c4"),
+                *_quota_block(16, 1032, 688, 232, **_QUOTA_STYLES["rog_astral_doc"]),
             ],
         },
     )
@@ -1517,23 +2202,16 @@ def _layout_templates() -> OrderedDict[str, dict[str, Any]]:
                 _widget("v_flow", "value", 1112, 216, 128, 80, {"source": "water_flow", "label": "LƯU LƯỢNG", "size": 32, "label_size": 13, "color": "#ff2bd6", "decimals": 1, "align": "right"}, 1),
                 _widget("v_pump", "value", 976, 312, 264, 72, {"source": "pump_rpm", "label": "BƠM", "size": 36, "label_size": 13, "color": "#00f5ff", "decimals": 0}, 1),
                 # Bottom glowing graphs + neon quota
-                _widget("b1_bg", "rect", 16, 416, 416, 288, {"fill": "#0e0c24", "alpha": 235, "radius": 12, "outline": "#00f5ff", "border_width": 2}, 0),
-                _widget("gr_cpu", "graph", 32, 432, 384, 256, {"source": "cpu_temp", "label": "CPU TEMP 60s", "color": "#00f5ff", "fill_alpha": 65, "line_width": 4, "glow": 6, "seconds": 60, "decimals": 1, "value_size": 24}, 1),
-                _widget("b2_bg", "rect", 448, 416, 416, 288, {"fill": "#0e0c24", "alpha": 235, "radius": 12, "outline": "#ff2bd6", "border_width": 2}, 0),
-                _widget("gr_gpu", "graph", 464, 432, 384, 256, {"source": "gpu_temp", "label": "GPU TEMP 60s", "color": "#ff2bd6", "fill_alpha": 65, "line_width": 4, "glow": 6, "seconds": 60, "decimals": 1, "value_size": 24}, 1),
-                _widget("b3_bg", "rect", 880, 416, 384, 288, {"fill": "#0e0c24", "alpha": 235, "radius": 12, "outline": "#fcee0a", "border_width": 2}, 0),
-                _widget("q_hdr", "text", 896, 432, 352, 28, {"text": "AI QUOTA // 5H & TUẦN", "size": 16, "font": "ChakraPetch-Bold", "color": "#fcee0a"}, 1),
-                _qbar("quota_claude_5h", 896, 472, 168, 64, "quota_claude_5h", "Claude 5h", label_size=13, value_size=22, thickness=14, track="#1a1830"),
-                _qbar("quota_claude_tuan", 1080, 472, 168, 64, "quota_claude_tuan", "Tuần", label_size=13, value_size=22, thickness=14, track="#1a1830"),
-                _qbar("quota_gemini_5h", 896, 544, 168, 64, "quota_gemini_5h", "Gemini 5h", label_size=13, value_size=22, thickness=14, track="#1a1830"),
-                _qbar("quota_gemini_tuan", 1080, 544, 168, 64, "quota_gemini_tuan", "Tuần", label_size=13, value_size=22, thickness=14, track="#1a1830"),
-                _qbar("quota_opencode_5h", 896, 616, 168, 64, "quota_opencode_5h", "OpenCode 5h", label_size=12, value_size=22, thickness=14, track="#1a1830"),
-                _qbar("quota_opencode_tuan", 1080, 616, 168, 64, "quota_opencode_tuan", "Tuần", label_size=13, value_size=22, thickness=14, track="#1a1830"),
+                _widget("b1_bg", "rect", 16, 416, 336, 288, {"fill": "#0e0c24", "alpha": 235, "radius": 12, "outline": "#00f5ff", "border_width": 2}, 0),
+                _widget("gr_cpu", "graph", 32, 432, 304, 256, {"source": "cpu_temp", "label": "CPU TEMP 60s", "color": "#00f5ff", "fill_alpha": 65, "line_width": 4, "glow": 6, "seconds": 60, "decimals": 1, "value_size": 24}, 1),
+                _widget("b2_bg", "rect", 368, 416, 336, 288, {"fill": "#0e0c24", "alpha": 235, "radius": 12, "outline": "#ff2bd6", "border_width": 2}, 0),
+                _widget("gr_gpu", "graph", 384, 432, 304, 256, {"source": "gpu_temp", "label": "GPU TEMP 60s", "color": "#ff2bd6", "fill_alpha": 65, "line_width": 4, "glow": 6, "seconds": 60, "decimals": 1, "value_size": 24}, 1),
+                *_quota_block(720, 416, 544, 288, **_QUOTA_STYLES["cyberpunk"]),
             ],
         },
     )
 
-    # 7) Toi gian dong ho (ngang): gio to giua man, ngay, 4 so nho phia duoi
+    # 7) Toi gian dong ho (ngang): gio to giua man, ngay, 3 so he thong + dai 5 nguon AI tuan
     _add(
         "toigian",
         {
@@ -1541,17 +2219,26 @@ def _layout_templates() -> OrderedDict[str, dict[str, Any]]:
             "orient": "landscape",
             "background": {"type": "color", "value": "#090b10", "fit": "cover"},
             "widgets": [
-                _widget("clk_main", "clock", 160, 88, 960, 264, {"format": "%H:%M", "size": 220, "font": "ChakraPetch-Bold", "color": "#f8fafc", "align": "center", "valign": "middle"}, 1),
-                _widget("clk_date", "clock", 320, 368, 640, 56, {"format": "%A, %d/%m/%Y", "size": 32, "font": "BeVietnamPro-SemiBold", "color": "#8b9bb4", "align": "center", "valign": "middle"}, 1),
-                _widget("divider", "rect", 160, 456, 960, 2, {"fill": "#252e3f", "alpha": 255, "radius": 1, "outline": "", "border_width": 0}, 0),
-                _widget("c1_bg", "rect", 48, 496, 272, 168, {"fill": "#11151f", "alpha": 225, "radius": 16, "outline": "#222a3a", "border_width": 1}, 0),
-                _widget("m_cpu", "value", 64, 512, 240, 136, {"source": "cpu_temp", "label": "CPU", "size": 56, "label_size": 16, "decimals": 1, "color": "#f8fafc", "align": "center", "warn": 80, "hot": 90}, 1),
-                _widget("c2_bg", "rect", 352, 496, 272, 168, {"fill": "#11151f", "alpha": 225, "radius": 16, "outline": "#222a3a", "border_width": 1}, 0),
-                _widget("m_gpu", "value", 368, 512, 240, 136, {"source": "gpu_temp", "label": "GPU", "size": 56, "label_size": 16, "decimals": 1, "color": "#f8fafc", "align": "center", "warn": 75, "hot": 83}, 1),
-                _widget("c3_bg", "rect", 656, 496, 272, 168, {"fill": "#11151f", "alpha": 225, "radius": 16, "outline": "#222a3a", "border_width": 1}, 0),
-                _widget("m_water", "value", 672, 512, 240, 136, {"source": "water_temp", "label": "NƯỚC", "size": 56, "label_size": 16, "decimals": 1, "color": "#38bdf8", "align": "center", "warn": 38, "hot": 42}, 1),
-                _widget("c4_bg", "rect", 960, 496, 272, 168, {"fill": "#11151f", "alpha": 225, "radius": 16, "outline": "#222a3a", "border_width": 1}, 0),
-                _widget("m_claude", "value", 976, 512, 240, 136, {"source": "quota_claude_tuan", "label": "CLAUDE TUẦN", "size": 56, "label_size": 16, "decimals": 0, "align": "center", **_QUOTA_THRESH}, 1),
+                _widget("clk_main", "clock", 160, 44, 960, 224, {"format": "%H:%M", "size": 200, "font": "ChakraPetch-Bold", "color": "#f8fafc", "align": "center", "valign": "middle"}, 1),
+                _widget("clk_date", "clock", 320, 276, 640, 48, {"format": "%A, %d/%m/%Y", "size": 30, "font": "BeVietnamPro-SemiBold", "color": "#8b9bb4", "align": "center", "valign": "middle"}, 1),
+                _widget("divider", "rect", 160, 340, 960, 2, {"fill": "#252e3f", "alpha": 255, "radius": 1, "outline": "", "border_width": 0}, 0),
+                _widget("c1_bg", "rect", 48, 364, 376, 144, {"fill": "#11151f", "alpha": 225, "radius": 16, "outline": "#222a3a", "border_width": 1}, 0),
+                _widget("m_cpu", "value", 64, 380, 344, 112, {"source": "cpu_temp", "label": "CPU", "size": 56, "label_size": 16, "decimals": 1, "color": "#f8fafc", "align": "center", "warn": 80, "hot": 90}, 1),
+                _widget("c2_bg", "rect", 452, 364, 376, 144, {"fill": "#11151f", "alpha": 225, "radius": 16, "outline": "#222a3a", "border_width": 1}, 0),
+                _widget("m_gpu", "value", 468, 380, 344, 112, {"source": "gpu_temp", "label": "GPU", "size": 56, "label_size": 16, "decimals": 1, "color": "#f8fafc", "align": "center", "warn": 75, "hot": 83}, 1),
+                _widget("c3_bg", "rect", 856, 364, 376, 144, {"fill": "#11151f", "alpha": 225, "radius": 16, "outline": "#222a3a", "border_width": 1}, 0),
+                _widget("m_water", "value", 872, 380, 344, 112, {"source": "water_temp", "label": "NƯỚC", "size": 56, "label_size": 16, "decimals": 1, "color": "#38bdf8", "align": "center", "warn": 38, "hot": 42}, 1),
+                *_quota_weekly_block(
+                    48,
+                    532,
+                    1184,
+                    144,
+                    bg_id="q_bg",
+                    rect_props={"fill": "#11151f", "alpha": 225, "radius": 16, "outline": "#222a3a", "border_width": 1},
+                    title="AI QUOTA · TUẦN",
+                    title_color="#8b9bb4",
+                    track="#1c222f",
+                ),
             ],
         },
     )
@@ -1606,7 +2293,7 @@ def _layout_templates() -> OrderedDict[str, dict[str, Any]]:
         },
     )
 
-    # 9) AI quota (ngang): ca man danh cho quota, gauge lon kem thanh
+    # 9) AI quota (ngang): ca man danh cho 5 nguon quota, 5 the can doi
     _add(
         "ai_quota",
         {
@@ -1615,30 +2302,10 @@ def _layout_templates() -> OrderedDict[str, dict[str, Any]]:
             "background": {"type": "color", "value": "#080c14", "fit": "cover"},
             "widgets": [
                 _widget("hdr_bg", "rect", 16, 16, 1248, 64, {"fill": "#101726", "alpha": 235, "radius": 12, "outline": "#25334d", "border_width": 1}, 0),
-                _widget("ai_title", "text", 40, 24, 400, 48, {"text": "AI QUOTA · CÒN LẠI", "size": 28, "font": "ChakraPetch-Bold", "color": "#f4f7fc"}, 1),
-                _widget("ai_legend", "text", 456, 24, 480, 48, {"text": ">50% Xanh  ·  20–50% Vàng  ·  <20% Đỏ", "size": 16, "color": "#94a3b8", "align": "center"}, 1),
+                _widget("ai_title", "text", 40, 24, 380, 48, {"text": "AI QUOTA · CÒN LẠI", "size": 28, "font": "ChakraPetch-Bold", "color": "#f4f7fc"}, 1),
+                _widget("ai_legend", "text", 436, 24, 540, 48, {"text": ">50% Ổn  ·  20–50% Vàng  ·  <20% Đỏ", "size": 16, "color": "#94a3b8", "align": "center"}, 1),
                 _widget("ai_clk", "clock", 1040, 24, 200, 48, {"format": "%H:%M", "size": 38, "font": "ChakraPetch-Bold", "color": "#f4f7fc", "align": "right"}, 1),
-                # Claude
-                _widget("c_bg", "rect", 16, 96, 400, 608, {"fill": "#101726", "alpha": 235, "radius": 16, "outline": "#2a3b58", "border_width": 1}, 0),
-                _widget("c_hdr", "text", 40, 112, 352, 40, {"text": "CLAUDE", "size": 28, "font": "ChakraPetch-Bold", "color": "#f4f7fc", "align": "center"}, 1),
-                _widget("c_g5", "gauge", 80, 160, 272, 272, {"source": "quota_claude_5h", "label": "CỬA SỔ 5H", "min": 0, "max": 100, "thickness": 24, "decimals": 0, "track": "#1b2638", **_QUOTA_THRESH}, 1),
-                _qbar("c_b5", 40, 448, 352, 64, "quota_claude_5h", "Claude 5h", label_size=16, value_size=26, thickness=18, track="#1b2638"),
-                _qbar("c_bt", 40, 528, 352, 64, "quota_claude_tuan", "Claude tuần", label_size=16, value_size=26, thickness=18, track="#1b2638"),
-                _widget("c_vt", "value", 40, 608, 352, 80, {"source": "quota_claude_tuan", "label": "TUẦN CÒN LẠI", "size": 46, "label_size": 13, "decimals": 0, "align": "center", **_QUOTA_THRESH}, 1),
-                # Gemini
-                _widget("g_bg", "rect", 440, 96, 400, 608, {"fill": "#101726", "alpha": 235, "radius": 16, "outline": "#2a3b58", "border_width": 1}, 0),
-                _widget("g_hdr", "text", 464, 112, 352, 40, {"text": "GEMINI", "size": 28, "font": "ChakraPetch-Bold", "color": "#f4f7fc", "align": "center"}, 1),
-                _widget("g_g5", "gauge", 504, 160, 272, 272, {"source": "quota_gemini_5h", "label": "CỬA SỔ 5H", "min": 0, "max": 100, "thickness": 24, "decimals": 0, "track": "#1b2638", **_QUOTA_THRESH}, 1),
-                _qbar("g_b5", 464, 448, 352, 64, "quota_gemini_5h", "Gemini 5h", label_size=16, value_size=26, thickness=18, track="#1b2638"),
-                _qbar("g_bt", 464, 528, 352, 64, "quota_gemini_tuan", "Gemini tuần", label_size=16, value_size=26, thickness=18, track="#1b2638"),
-                _widget("g_vt", "value", 464, 608, 352, 80, {"source": "quota_gemini_tuan", "label": "TUẦN CÒN LẠI", "size": 46, "label_size": 13, "decimals": 0, "align": "center", **_QUOTA_THRESH}, 1),
-                # OpenCode (5h + tuan + thang)
-                _widget("o_bg", "rect", 864, 96, 400, 608, {"fill": "#101726", "alpha": 235, "radius": 16, "outline": "#2a3b58", "border_width": 1}, 0),
-                _widget("o_hdr", "text", 888, 112, 352, 40, {"text": "OPENCODE", "size": 28, "font": "ChakraPetch-Bold", "color": "#f4f7fc", "align": "center"}, 1),
-                _widget("o_g5", "gauge", 928, 160, 272, 272, {"source": "quota_opencode_5h", "label": "CỬA SỔ 5H", "min": 0, "max": 100, "thickness": 24, "decimals": 0, "track": "#1b2638", **_QUOTA_THRESH}, 1),
-                _qbar("o_b5", 888, 448, 352, 64, "quota_opencode_5h", "OpenCode 5h", label_size=16, value_size=24, thickness=16, track="#1b2638"),
-                _qbar("o_bt", 888, 528, 352, 64, "quota_opencode_tuan", "OpenCode tuần", label_size=16, value_size=24, thickness=16, track="#1b2638"),
-                _qbar("o_bm", 888, 608, 352, 64, "quota_opencode_thang", "OpenCode tháng", label_size=16, value_size=24, thickness=16, track="#1b2638"),
+                *_ai_quota_cards(16, 96, 1248, 608),
             ],
         },
     )
@@ -1752,19 +2419,12 @@ def _layout_templates() -> OrderedDict[str, dict[str, Any]]:
                 _widget("d2_delta", "value", 216, 880, 216, 72, {"source": "water_delta", "label": "DELTA CPU–NƯỚC", "size": 32, "label_size": 12, "decimals": 1, "color": "#38bdf8"}, 1),
                 _widget("d2_ssd", "value", 448, 880, 224, 72, {"source": "disk_temp", "label": "SSD CAO NHẤT", "size": 32, "label_size": 12, "decimals": 0, "warn": 60, "hot": 70, "align": "right"}, 1),
                 # Bottom Quota 5h/tuan
-                _widget("q_bg", "rect", 24, 984, 672, 272, {"fill": "#0d1322", "alpha": 235, "radius": 16, "outline": "#253452", "border_width": 1}, 0),
-                _widget("d2_q_hdr", "text", 48, 1000, 320, 28, {"text": "AI QUOTA · 5H & TUẦN", "size": 18, "font": "ChakraPetch-Bold", "color": "#94a3b8"}, 1),
-                _qbar("quota_claude_5h", 48, 1040, 304, 64, "quota_claude_5h", "Claude 5h", label_size=15, value_size=22, thickness=14, track="#172238"),
-                _qbar("quota_claude_tuan", 368, 1040, 304, 64, "quota_claude_tuan", "Claude tuần", label_size=15, value_size=22, thickness=14, track="#172238"),
-                _qbar("quota_gemini_5h", 48, 1112, 304, 64, "quota_gemini_5h", "Gemini 5h", label_size=15, value_size=22, thickness=14, track="#172238"),
-                _qbar("quota_gemini_tuan", 368, 1112, 304, 64, "quota_gemini_tuan", "Gemini tuần", label_size=15, value_size=22, thickness=14, track="#172238"),
-                _qbar("quota_opencode_5h", 48, 1184, 304, 64, "quota_opencode_5h", "OpenCode 5h", label_size=14, value_size=22, thickness=14, track="#172238"),
-                _qbar("quota_opencode_tuan", 368, 1184, 304, 64, "quota_opencode_tuan", "OpenCode tuần", label_size=14, value_size=22, thickness=14, track="#172238"),
+                *_quota_block(24, 984, 672, 272, **_QUOTA_STYLES["doc_tongquan2"]),
             ],
         },
     )
 
-    # 13) Doc toi gian (doc 720x1280): dong ho lon va 3 so lon
+    # 13) Doc toi gian (doc 720x1280): dong ho lon, 3 so lon + dai 5 nguon AI tuan
     _add(
         "doc_toigian",
         {
@@ -1772,18 +2432,29 @@ def _layout_templates() -> OrderedDict[str, dict[str, Any]]:
             "orient": "portrait",
             "background": {"type": "color", "value": "#0a0a0c", "fit": "cover"},
             "widgets": [
-                _widget("dt_clk", "clock", 48, 88, 624, 208, {"format": "%H:%M", "size": 196, "font": "ChakraPetch-Bold", "color": "#fafafa", "align": "center"}, 1),
-                _widget("dt_date", "clock", 48, 312, 624, 56, {"format": "%A, %d/%m/%Y", "size": 30, "font": "BeVietnamPro-SemiBold", "color": "#8892a4", "align": "center"}, 1),
-                _widget("dt_div", "rect", 160, 408, 400, 2, {"fill": "#272a34", "alpha": 255, "radius": 1, "outline": "", "border_width": 0}, 0),
-                _widget("c1_bg", "rect", 48, 464, 624, 216, {"fill": "#12141a", "alpha": 235, "radius": 20, "outline": "#232836", "border_width": 1}, 0),
-                _widget("dt_cpu", "value", 80, 488, 360, 168, {"source": "cpu_temp", "label": "CPU", "size": 112, "label_size": 22, "decimals": 1, "color": "#f8fafc", "warn": 80, "hot": 90}, 1),
-                _widget("dt_cpu_l", "value", 464, 520, 176, 112, {"source": "cpu_load", "label": "TẢI", "size": 44, "label_size": 16, "decimals": 0, "color": "#94a3b8", "align": "right"}, 1),
-                _widget("c2_bg", "rect", 48, 712, 624, 216, {"fill": "#12141a", "alpha": 235, "radius": 20, "outline": "#232836", "border_width": 1}, 0),
-                _widget("dt_gpu", "value", 80, 736, 360, 168, {"source": "gpu_temp", "label": "GPU", "size": 112, "label_size": 22, "decimals": 1, "color": "#f8fafc", "warn": 75, "hot": 83}, 1),
-                _widget("dt_gpu_l", "value", 464, 768, 176, 112, {"source": "gpu_load", "label": "TẢI", "size": 44, "label_size": 16, "decimals": 0, "color": "#94a3b8", "align": "right"}, 1),
-                _widget("c3_bg", "rect", 48, 960, 624, 216, {"fill": "#12141a", "alpha": 235, "radius": 20, "outline": "#232836", "border_width": 1}, 0),
-                _widget("dt_wat", "value", 80, 984, 360, 168, {"source": "water_temp", "label": "NƯỚC", "size": 112, "label_size": 22, "decimals": 1, "color": "#38bdf8", "warn": 38, "hot": 42}, 1),
-                _widget("dt_cl", "value", 464, 1016, 176, 112, {"source": "quota_claude_tuan", "label": "CLAUDE TUẦN", "size": 44, "label_size": 14, "decimals": 0, "align": "right", **_QUOTA_THRESH}, 1),
+                _widget("dt_clk", "clock", 48, 48, 624, 184, {"format": "%H:%M", "size": 180, "font": "ChakraPetch-Bold", "color": "#fafafa", "align": "center"}, 1),
+                _widget("dt_date", "clock", 48, 240, 624, 48, {"format": "%A, %d/%m/%Y", "size": 28, "font": "BeVietnamPro-SemiBold", "color": "#8892a4", "align": "center"}, 1),
+                _widget("dt_div", "rect", 160, 308, 400, 2, {"fill": "#272a34", "alpha": 255, "radius": 1, "outline": "", "border_width": 0}, 0),
+                _widget("c1_bg", "rect", 48, 336, 624, 168, {"fill": "#12141a", "alpha": 235, "radius": 20, "outline": "#232836", "border_width": 1}, 0),
+                _widget("dt_cpu", "value", 80, 356, 360, 128, {"source": "cpu_temp", "label": "CPU", "size": 92, "label_size": 20, "decimals": 1, "color": "#f8fafc", "warn": 80, "hot": 90}, 1),
+                _widget("dt_cpu_l", "value", 464, 372, 176, 96, {"source": "cpu_load", "label": "TẢI", "size": 42, "label_size": 16, "decimals": 0, "color": "#94a3b8", "align": "right"}, 1),
+                _widget("c2_bg", "rect", 48, 524, 624, 168, {"fill": "#12141a", "alpha": 235, "radius": 20, "outline": "#232836", "border_width": 1}, 0),
+                _widget("dt_gpu", "value", 80, 544, 360, 128, {"source": "gpu_temp", "label": "GPU", "size": 92, "label_size": 20, "decimals": 1, "color": "#f8fafc", "warn": 75, "hot": 83}, 1),
+                _widget("dt_gpu_l", "value", 464, 560, 176, 96, {"source": "gpu_load", "label": "TẢI", "size": 42, "label_size": 16, "decimals": 0, "color": "#94a3b8", "align": "right"}, 1),
+                _widget("c3_bg", "rect", 48, 712, 624, 152, {"fill": "#12141a", "alpha": 235, "radius": 20, "outline": "#232836", "border_width": 1}, 0),
+                _widget("dt_wat", "value", 80, 728, 360, 120, {"source": "water_temp", "label": "NƯỚC", "size": 88, "label_size": 20, "decimals": 1, "color": "#38bdf8", "warn": 38, "hot": 42}, 1),
+                _widget("dt_pump", "value", 456, 744, 184, 92, {"source": "pump_rpm", "label": "BƠM", "size": 36, "label_size": 16, "decimals": 0, "color": "#94a3b8", "align": "right"}, 1),
+                *_quota_weekly_block(
+                    48,
+                    888,
+                    624,
+                    344,
+                    bg_id="q_bg",
+                    rect_props={"fill": "#12141a", "alpha": 235, "radius": 20, "outline": "#232836", "border_width": 1},
+                    title="AI QUOTA · TUẦN",
+                    title_color="#8892a4",
+                    track="#1c222f",
+                ),
             ],
         },
     )
@@ -1818,6 +2489,102 @@ def _new_layout_id(layouts: dict[str, Any]) -> str:
     return "layout_" + uuid.uuid4().hex
 
 
+# Dinh nghia nhom widget quota ban rev 3 cua 16 template de so khop khi nang cap layout da sua.
+_REV3_QUOTA_GROUPS_JSON = '{"goc":[{"id":"quota_bg","type":"rect","x":16,"y":528,"w":1248,"h":176,"z":0,"props":{"alpha":212,"radius":14}},{"id":"quota_title","type":"text","x":32,"y":536,"w":240,"h":24,"z":1,"props":{"text":"AI QUOTA · 5H & TUẦN","size":15,"font":"ChakraPetch-Bold","color":"#8491a6"}},{"id":"qc_lbl","type":"text","x":32,"y":560,"w":384,"h":24,"z":1,"props":{"text":"CLAUDE","size":17,"font":"ChakraPetch-Bold","color":"#e2e8f0"}},{"id":"quota_claude_5h","type":"bar","x":32,"y":592,"w":384,"h":48,"z":1,"props":{"source":"quota_claude_5h","label":"5h","thickness":12,"color":"#3fb950","radius":6,"warn":50,"hot":20,"invert_threshold":true,"label_color":"#8491a6"}},{"id":"quota_claude_tuan","type":"bar","x":32,"y":648,"w":384,"h":48,"z":1,"props":{"source":"quota_claude_tuan","label":"Tuần","thickness":12,"color":"#3fb950","radius":6,"warn":50,"hot":20,"invert_threshold":true,"label_color":"#8491a6"}},{"id":"qg_lbl","type":"text","x":448,"y":560,"w":384,"h":24,"z":1,"props":{"text":"GEMINI","size":17,"font":"ChakraPetch-Bold","color":"#e2e8f0"}},{"id":"quota_gemini_5h","type":"bar","x":448,"y":592,"w":384,"h":48,"z":1,"props":{"source":"quota_gemini_5h","label":"5h","thickness":12,"color":"#3fb950","radius":6,"warn":50,"hot":20,"invert_threshold":true,"label_color":"#8491a6"}},{"id":"quota_gemini_tuan","type":"bar","x":448,"y":648,"w":384,"h":48,"z":1,"props":{"source":"quota_gemini_tuan","label":"Tuần","thickness":12,"color":"#3fb950","radius":6,"warn":50,"hot":20,"invert_threshold":true,"label_color":"#8491a6"}},{"id":"qo_lbl","type":"text","x":864,"y":560,"w":384,"h":24,"z":1,"props":{"text":"OPENCODE","size":17,"font":"ChakraPetch-Bold","color":"#e2e8f0"}},{"id":"quota_opencode_5h","type":"bar","x":864,"y":592,"w":384,"h":48,"z":1,"props":{"source":"quota_opencode_5h","label":"5h","thickness":12,"color":"#3fb950","radius":6,"warn":50,"hot":20,"invert_threshold":true,"label_color":"#8491a6"}},{"id":"quota_opencode_tuan","type":"bar","x":864,"y":648,"w":384,"h":48,"z":1,"props":{"source":"quota_opencode_tuan","label":"Tuần","thickness":12,"color":"#3fb950","radius":6,"warn":50,"hot":20,"invert_threshold":true,"label_color":"#8491a6"}}],"tongquan":[{"id":"quota_bg","type":"rect","x":832,"y":544,"w":432,"h":160,"z":0,"props":{"alpha":190,"radius":12}},{"id":"quota_claude_5h","type":"bar","x":848,"y":560,"w":192,"h":40,"z":1,"props":{"source":"quota_claude_5h","label":"Claude 5h","thickness":10,"color":"#3fb950","radius":6,"warn":50,"hot":20,"invert_threshold":true,"label_size":13,"value_size":16,"label_color":"#8491a6"}},{"id":"quota_claude_tuan","type":"bar","x":1056,"y":560,"w":192,"h":40,"z":1,"props":{"source":"quota_claude_tuan","label":"Tuần","thickness":10,"color":"#3fb950","radius":6,"warn":50,"hot":20,"invert_threshold":true,"label_size":13,"value_size":16,"label_color":"#8491a6"}},{"id":"quota_gemini_5h","type":"bar","x":848,"y":608,"w":192,"h":40,"z":1,"props":{"source":"quota_gemini_5h","label":"Gemini 5h","thickness":10,"color":"#3fb950","radius":6,"warn":50,"hot":20,"invert_threshold":true,"label_size":13,"value_size":16,"label_color":"#8491a6"}},{"id":"quota_gemini_tuan","type":"bar","x":1056,"y":608,"w":192,"h":40,"z":1,"props":{"source":"quota_gemini_tuan","label":"Tuần","thickness":10,"color":"#3fb950","radius":6,"warn":50,"hot":20,"invert_threshold":true,"label_size":13,"value_size":16,"label_color":"#8491a6"}},{"id":"quota_opencode_5h","type":"bar","x":848,"y":656,"w":192,"h":40,"z":1,"props":{"source":"quota_opencode_5h","label":"OpenCode 5h","thickness":10,"color":"#3fb950","radius":6,"warn":50,"hot":20,"invert_threshold":true,"label_size":12,"value_size":16,"label_color":"#8491a6"}},{"id":"quota_opencode_tuan","type":"bar","x":1056,"y":656,"w":192,"h":40,"z":1,"props":{"source":"quota_opencode_tuan","label":"Tuần","thickness":10,"color":"#3fb950","radius":6,"warn":50,"hot":20,"invert_threshold":true,"label_size":13,"value_size":16,"label_color":"#8491a6"}}],"game":[{"id":"quota_bg","type":"rect","x":32,"y":496,"w":496,"h":208,"z":0,"props":{"alpha":190,"radius":12}},{"id":"quota_title","type":"text","x":48,"y":504,"w":240,"h":24,"z":1,"props":{"text":"AI QUOTA · 5H & TUẦN","size":14,"font":"ChakraPetch-Bold","color":"#8491a6"}},{"id":"quota_claude_5h","type":"bar","x":48,"y":536,"w":224,"h":48,"z":1,"props":{"source":"quota_claude_5h","label":"Claude 5h","thickness":12,"color":"#3fb950","radius":6,"warn":50,"hot":20,"invert_threshold":true,"label_size":13,"value_size":18,"label_color":"#8491a6"}},{"id":"quota_claude_tuan","type":"bar","x":288,"y":536,"w":224,"h":48,"z":1,"props":{"source":"quota_claude_tuan","label":"Tuần","thickness":12,"color":"#3fb950","radius":6,"warn":50,"hot":20,"invert_threshold":true,"label_size":13,"value_size":18,"label_color":"#8491a6"}},{"id":"quota_gemini_5h","type":"bar","x":48,"y":592,"w":224,"h":48,"z":1,"props":{"source":"quota_gemini_5h","label":"Gemini 5h","thickness":12,"color":"#3fb950","radius":6,"warn":50,"hot":20,"invert_threshold":true,"label_size":13,"value_size":18,"label_color":"#8491a6"}},{"id":"quota_gemini_tuan","type":"bar","x":288,"y":592,"w":224,"h":48,"z":1,"props":{"source":"quota_gemini_tuan","label":"Tuần","thickness":12,"color":"#3fb950","radius":6,"warn":50,"hot":20,"invert_threshold":true,"label_size":13,"value_size":18,"label_color":"#8491a6"}},{"id":"quota_opencode_5h","type":"bar","x":48,"y":648,"w":224,"h":48,"z":1,"props":{"source":"quota_opencode_5h","label":"OpenCode 5h","thickness":12,"color":"#3fb950","radius":6,"warn":50,"hot":20,"invert_threshold":true,"label_size":12,"value_size":18,"label_color":"#8491a6"}},{"id":"quota_opencode_tuan","type":"bar","x":288,"y":648,"w":224,"h":48,"z":1,"props":{"source":"quota_opencode_tuan","label":"Tuần","thickness":12,"color":"#3fb950","radius":6,"warn":50,"hot":20,"invert_threshold":true,"label_size":13,"value_size":18,"label_color":"#8491a6"}}],"doc":[{"id":"quota_bg","type":"rect","x":24,"y":1048,"w":672,"h":208,"z":0,"props":{"alpha":190,"radius":12}},{"id":"quota_title","type":"text","x":48,"y":1056,"w":260,"h":24,"z":1,"props":{"text":"AI QUOTA · 5H & TUẦN","size":15,"font":"ChakraPetch-Bold","color":"#8491a6"}},{"id":"qc_lbl","type":"text","x":48,"y":1088,"w":192,"h":24,"z":1,"props":{"text":"CLAUDE","size":16,"font":"ChakraPetch-Bold","color":"#e2e8f0"}},{"id":"quota_claude_5h","type":"bar","x":48,"y":1120,"w":192,"h":56,"z":1,"props":{"source":"quota_claude_5h","label":"5h","thickness":12,"color":"#3fb950","radius":6,"warn":50,"hot":20,"invert_threshold":true,"label_color":"#8491a6"}},{"id":"quota_claude_tuan","type":"bar","x":48,"y":1184,"w":192,"h":56,"z":1,"props":{"source":"quota_claude_tuan","label":"Tuần","thickness":12,"color":"#3fb950","radius":6,"warn":50,"hot":20,"invert_threshold":true,"label_color":"#8491a6"}},{"id":"qg_lbl","type":"text","x":264,"y":1088,"w":192,"h":24,"z":1,"props":{"text":"GEMINI","size":16,"font":"ChakraPetch-Bold","color":"#e2e8f0"}},{"id":"quota_gemini_5h","type":"bar","x":264,"y":1120,"w":192,"h":56,"z":1,"props":{"source":"quota_gemini_5h","label":"5h","thickness":12,"color":"#3fb950","radius":6,"warn":50,"hot":20,"invert_threshold":true,"label_color":"#8491a6"}},{"id":"quota_gemini_tuan","type":"bar","x":264,"y":1184,"w":192,"h":56,"z":1,"props":{"source":"quota_gemini_tuan","label":"Tuần","thickness":12,"color":"#3fb950","radius":6,"warn":50,"hot":20,"invert_threshold":true,"label_color":"#8491a6"}},{"id":"qo_lbl","type":"text","x":480,"y":1088,"w":192,"h":24,"z":1,"props":{"text":"OPENCODE","size":16,"font":"ChakraPetch-Bold","color":"#e2e8f0"}},{"id":"quota_opencode_5h","type":"bar","x":480,"y":1120,"w":192,"h":56,"z":1,"props":{"source":"quota_opencode_5h","label":"5h","thickness":12,"color":"#3fb950","radius":6,"warn":50,"hot":20,"invert_threshold":true,"label_color":"#8491a6"}},{"id":"quota_opencode_tuan","type":"bar","x":480,"y":1184,"w":192,"h":56,"z":1,"props":{"source":"quota_opencode_tuan","label":"Tuần","thickness":12,"color":"#3fb950","radius":6,"warn":50,"hot":20,"invert_threshold":true,"label_color":"#8491a6"}}],"rog":[{"id":"quota_bg","type":"rect","x":728,"y":460,"w":536,"h":244,"z":0,"props":{"fill":"#120a0e","alpha":228,"chamfer":14,"chamfer_corners":"tr_bl","outline":"#ff0a2b","accent_line":"bottom"}},{"id":"q_hdr","type":"text","x":748,"y":472,"w":340,"h":24,"z":1,"props":{"text":"AI QUOTA // 5H & TUẦN","size":15,"font":"ChakraPetch-Bold","color":"#ff3b52","letter_spacing":2}},{"id":"quota_claude_5h","type":"bar","x":748,"y":504,"w":240,"h":58,"z":1,"props":{"source":"quota_claude_5h","label":"Claude 5h","style":"segments","segments":12,"skew":6,"thickness":12,"color":"#3fb950","track":"#28141a","radius":6,"warn":50,"hot":20,"invert_threshold":true,"label_size":13,"value_size":18,"label_font":"ChakraPetch-SemiBold","label_color":"#c4b0b6"}},{"id":"quota_claude_tuan","type":"bar","x":1004,"y":504,"w":240,"h":58,"z":1,"props":{"source":"quota_claude_tuan","label":"Claude tuần","style":"segments","segments":12,"skew":6,"thickness":12,"color":"#3fb950","track":"#28141a","radius":6,"warn":50,"hot":20,"invert_threshold":true,"label_size":13,"value_size":18,"label_font":"ChakraPetch-SemiBold","label_color":"#c4b0b6"}},{"id":"quota_gemini_5h","type":"bar","x":748,"y":568,"w":240,"h":58,"z":1,"props":{"source":"quota_gemini_5h","label":"Gemini 5h","style":"segments","segments":12,"skew":6,"thickness":12,"color":"#3fb950","track":"#28141a","radius":6,"warn":50,"hot":20,"invert_threshold":true,"label_size":13,"value_size":18,"label_font":"ChakraPetch-SemiBold","label_color":"#c4b0b6"}},{"id":"quota_gemini_tuan","type":"bar","x":1004,"y":568,"w":240,"h":58,"z":1,"props":{"source":"quota_gemini_tuan","label":"Gemini tuần","style":"segments","segments":12,"skew":6,"thickness":12,"color":"#3fb950","track":"#28141a","radius":6,"warn":50,"hot":20,"invert_threshold":true,"label_size":13,"value_size":18,"label_font":"ChakraPetch-SemiBold","label_color":"#c4b0b6"}},{"id":"quota_opencode_5h","type":"bar","x":748,"y":632,"w":240,"h":58,"z":1,"props":{"source":"quota_opencode_5h","label":"OpenCode 5h","style":"segments","segments":12,"skew":6,"thickness":12,"color":"#3fb950","track":"#28141a","radius":6,"warn":50,"hot":20,"invert_threshold":true,"label_size":12,"value_size":18,"label_font":"ChakraPetch-SemiBold","label_color":"#c4b0b6"}},{"id":"quota_opencode_tuan","type":"bar","x":1004,"y":632,"w":240,"h":58,"z":1,"props":{"source":"quota_opencode_tuan","label":"OpenCode tuần","style":"segments","segments":12,"skew":6,"thickness":12,"color":"#3fb950","track":"#28141a","radius":6,"warn":50,"hot":20,"invert_threshold":true,"label_size":12,"value_size":18,"label_font":"ChakraPetch-SemiBold","label_color":"#c4b0b6"}}],"rog_strix":[{"id":"quota_bg","type":"rect","x":532,"y":476,"w":732,"h":228,"z":0,"props":{"fill":"#120a0e","alpha":228,"chamfer":14,"chamfer_corners":"tr_bl","outline":"#ff0a2b","accent_line":"left"}},{"id":"q_hdr","type":"text","x":554,"y":490,"w":420,"h":24,"z":1,"props":{"text":"AI QUOTA // 5H & TUẦN","size":15,"font":"ChakraPetch-Bold","color":"#ff3b52","letter_spacing":2}},{"id":"qc_lbl","type":"text","x":554,"y":522,"w":218,"h":22,"z":1,"props":{"text":"CLAUDE","size":15,"font":"ChakraPetch-Bold","letter_spacing":2}},{"id":"quota_claude_5h","type":"bar","x":554,"y":550,"w":218,"h":66,"z":1,"props":{"source":"quota_claude_5h","label":"5h","style":"segments","segments":14,"skew":6,"thickness":12,"color":"#3fb950","track":"#28141a","radius":6,"warn":50,"hot":20,"invert_threshold":true,"label_size":13,"value_size":18,"label_font":"ChakraPetch-SemiBold","label_color":"#b8a0a6"}},{"id":"quota_claude_tuan","type":"bar","x":554,"y":622,"w":218,"h":66,"z":1,"props":{"source":"quota_claude_tuan","label":"Tuần","style":"segments","segments":14,"skew":6,"thickness":12,"color":"#3fb950","track":"#28141a","radius":6,"warn":50,"hot":20,"invert_threshold":true,"label_size":13,"value_size":18,"label_font":"ChakraPetch-SemiBold","label_color":"#b8a0a6"}},{"id":"qg_lbl","type":"text","x":791,"y":522,"w":218,"h":22,"z":1,"props":{"text":"GEMINI","size":15,"font":"ChakraPetch-Bold","letter_spacing":2}},{"id":"quota_gemini_5h","type":"bar","x":791,"y":550,"w":218,"h":66,"z":1,"props":{"source":"quota_gemini_5h","label":"5h","style":"segments","segments":14,"skew":6,"thickness":12,"color":"#3fb950","track":"#28141a","radius":6,"warn":50,"hot":20,"invert_threshold":true,"label_size":13,"value_size":18,"label_font":"ChakraPetch-SemiBold","label_color":"#b8a0a6"}},{"id":"quota_gemini_tuan","type":"bar","x":791,"y":622,"w":218,"h":66,"z":1,"props":{"source":"quota_gemini_tuan","label":"Tuần","style":"segments","segments":14,"skew":6,"thickness":12,"color":"#3fb950","track":"#28141a","radius":6,"warn":50,"hot":20,"invert_threshold":true,"label_size":13,"value_size":18,"label_font":"ChakraPetch-SemiBold","label_color":"#b8a0a6"}},{"id":"qo_lbl","type":"text","x":1028,"y":522,"w":218,"h":22,"z":1,"props":{"text":"OPENCODE","size":15,"font":"ChakraPetch-Bold","letter_spacing":2}},{"id":"quota_opencode_5h","type":"bar","x":1028,"y":550,"w":218,"h":66,"z":1,"props":{"source":"quota_opencode_5h","label":"5h","style":"segments","segments":14,"skew":6,"thickness":12,"color":"#3fb950","track":"#28141a","radius":6,"warn":50,"hot":20,"invert_threshold":true,"label_size":13,"value_size":18,"label_font":"ChakraPetch-SemiBold","label_color":"#b8a0a6"}},{"id":"quota_opencode_tuan","type":"bar","x":1028,"y":622,"w":218,"h":66,"z":1,"props":{"source":"quota_opencode_tuan","label":"Tuần","style":"segments","segments":14,"skew":6,"thickness":12,"color":"#3fb950","track":"#28141a","radius":6,"warn":50,"hot":20,"invert_threshold":true,"label_size":13,"value_size":18,"label_font":"ChakraPetch-SemiBold","label_color":"#b8a0a6"}}],"rog_strix_doc":[{"id":"quota_bg","type":"rect","x":16,"y":1032,"w":688,"h":232,"z":0,"props":{"fill":"#120a0e","alpha":228,"chamfer":16,"chamfer_corners":"tr_bl","outline":"#ff0a2b","accent_line":"bottom"}},{"id":"q_hdr","type":"text","x":36,"y":1044,"w":360,"h":24,"z":1,"props":{"text":"AI QUOTA // 5H & TUẦN","size":15,"font":"ChakraPetch-Bold","color":"#ff3b52","letter_spacing":2}},{"id":"qc_lbl","type":"text","x":36,"y":1076,"w":204,"h":22,"z":1,"props":{"text":"CLAUDE","size":15,"font":"ChakraPetch-Bold","letter_spacing":2}},{"id":"quota_claude_5h","type":"bar","x":36,"y":1104,"w":204,"h":68,"z":1,"props":{"source":"quota_claude_5h","label":"5h","style":"segments","segments":12,"skew":6,"thickness":12,"color":"#3fb950","track":"#28141a","radius":6,"warn":50,"hot":20,"invert_threshold":true,"label_size":13,"value_size":18,"label_font":"ChakraPetch-SemiBold","label_color":"#b8a0a6"}},{"id":"quota_claude_tuan","type":"bar","x":36,"y":1178,"w":204,"h":68,"z":1,"props":{"source":"quota_claude_tuan","label":"Tuần","style":"segments","segments":12,"skew":6,"thickness":12,"color":"#3fb950","track":"#28141a","radius":6,"warn":50,"hot":20,"invert_threshold":true,"label_size":13,"value_size":18,"label_font":"ChakraPetch-SemiBold","label_color":"#b8a0a6"}},{"id":"qg_lbl","type":"text","x":258,"y":1076,"w":204,"h":22,"z":1,"props":{"text":"GEMINI","size":15,"font":"ChakraPetch-Bold","letter_spacing":2}},{"id":"quota_gemini_5h","type":"bar","x":258,"y":1104,"w":204,"h":68,"z":1,"props":{"source":"quota_gemini_5h","label":"5h","style":"segments","segments":12,"skew":6,"thickness":12,"color":"#3fb950","track":"#28141a","radius":6,"warn":50,"hot":20,"invert_threshold":true,"label_size":13,"value_size":18,"label_font":"ChakraPetch-SemiBold","label_color":"#b8a0a6"}},{"id":"quota_gemini_tuan","type":"bar","x":258,"y":1178,"w":204,"h":68,"z":1,"props":{"source":"quota_gemini_tuan","label":"Tuần","style":"segments","segments":12,"skew":6,"thickness":12,"color":"#3fb950","track":"#28141a","radius":6,"warn":50,"hot":20,"invert_threshold":true,"label_size":13,"value_size":18,"label_font":"ChakraPetch-SemiBold","label_color":"#b8a0a6"}},{"id":"qo_lbl","type":"text","x":480,"y":1076,"w":204,"h":22,"z":1,"props":{"text":"OPENCODE","size":15,"font":"ChakraPetch-Bold","letter_spacing":2}},{"id":"quota_opencode_5h","type":"bar","x":480,"y":1104,"w":204,"h":68,"z":1,"props":{"source":"quota_opencode_5h","label":"5h","style":"segments","segments":12,"skew":6,"thickness":12,"color":"#3fb950","track":"#28141a","radius":6,"warn":50,"hot":20,"invert_threshold":true,"label_size":13,"value_size":18,"label_font":"ChakraPetch-SemiBold","label_color":"#b8a0a6"}},{"id":"quota_opencode_tuan","type":"bar","x":480,"y":1178,"w":204,"h":68,"z":1,"props":{"source":"quota_opencode_tuan","label":"Tuần","style":"segments","segments":12,"skew":6,"thickness":12,"color":"#3fb950","track":"#28141a","radius":6,"warn":50,"hot":20,"invert_threshold":true,"label_size":13,"value_size":18,"label_font":"ChakraPetch-SemiBold","label_color":"#b8a0a6"}}],"rog_glacial":[{"id":"quota_bg","type":"rect","x":496,"y":484,"w":768,"h":220,"z":0,"props":{"fill":"#0d1926","alpha":218,"chamfer":14,"chamfer_corners":"tr_bl","outline":"#62cefa","accent_line":"left","accent_color":"#e30019"}},{"id":"q_hdr","type":"text","x":518,"y":496,"w":420,"h":24,"z":1,"props":{"text":"AI QUOTA // 5H & TUẦN","size":15,"font":"ChakraPetch-Bold","color":"#62cefa","letter_spacing":2}},{"id":"qc_lbl","type":"text","x":518,"y":526,"w":232,"h":22,"z":1,"props":{"text":"CLAUDE","size":15,"font":"ChakraPetch-Bold","color":"#edf6fc","letter_spacing":2}},{"id":"quota_claude_5h","type":"bar","x":518,"y":554,"w":232,"h":64,"z":1,"props":{"source":"quota_claude_5h","label":"5h","style":"segments","segments":14,"thickness":12,"color":"#3fb950","track":"#162d40","radius":2,"warn":50,"hot":20,"invert_threshold":true,"label_size":13,"value_size":18,"label_font":"ChakraPetch-SemiBold","label_color":"#8cb6ce"}},{"id":"quota_claude_tuan","type":"bar","x":518,"y":624,"w":232,"h":64,"z":1,"props":{"source":"quota_claude_tuan","label":"Tuần","style":"segments","segments":14,"thickness":12,"color":"#3fb950","track":"#162d40","radius":2,"warn":50,"hot":20,"invert_threshold":true,"label_size":13,"value_size":18,"label_font":"ChakraPetch-SemiBold","label_color":"#8cb6ce"}},{"id":"qg_lbl","type":"text","x":766,"y":526,"w":232,"h":22,"z":1,"props":{"text":"GEMINI","size":15,"font":"ChakraPetch-Bold","color":"#edf6fc","letter_spacing":2}},{"id":"quota_gemini_5h","type":"bar","x":766,"y":554,"w":232,"h":64,"z":1,"props":{"source":"quota_gemini_5h","label":"5h","style":"segments","segments":14,"thickness":12,"color":"#3fb950","track":"#162d40","radius":2,"warn":50,"hot":20,"invert_threshold":true,"label_size":13,"value_size":18,"label_font":"ChakraPetch-SemiBold","label_color":"#8cb6ce"}},{"id":"quota_gemini_tuan","type":"bar","x":766,"y":624,"w":232,"h":64,"z":1,"props":{"source":"quota_gemini_tuan","label":"Tuần","style":"segments","segments":14,"thickness":12,"color":"#3fb950","track":"#162d40","radius":2,"warn":50,"hot":20,"invert_threshold":true,"label_size":13,"value_size":18,"label_font":"ChakraPetch-SemiBold","label_color":"#8cb6ce"}},{"id":"qo_lbl","type":"text","x":1014,"y":526,"w":232,"h":22,"z":1,"props":{"text":"OPENCODE","size":15,"font":"ChakraPetch-Bold","color":"#edf6fc","letter_spacing":2}},{"id":"quota_opencode_5h","type":"bar","x":1014,"y":554,"w":232,"h":64,"z":1,"props":{"source":"quota_opencode_5h","label":"5h","style":"segments","segments":14,"thickness":12,"color":"#3fb950","track":"#162d40","radius":2,"warn":50,"hot":20,"invert_threshold":true,"label_size":13,"value_size":18,"label_font":"ChakraPetch-SemiBold","label_color":"#8cb6ce"}},{"id":"quota_opencode_tuan","type":"bar","x":1014,"y":624,"w":232,"h":64,"z":1,"props":{"source":"quota_opencode_tuan","label":"Tuần","style":"segments","segments":14,"thickness":12,"color":"#3fb950","track":"#162d40","radius":2,"warn":50,"hot":20,"invert_threshold":true,"label_size":13,"value_size":18,"label_font":"ChakraPetch-SemiBold","label_color":"#8cb6ce"}}],"rog_glacial_doc":[{"id":"quota_bg","type":"rect","x":16,"y":1032,"w":688,"h":232,"z":0,"props":{"fill":"#0d1926","alpha":220,"chamfer":16,"chamfer_corners":"tr_bl","outline":"#62cefa","accent_line":"bottom","accent_color":"#3fb6e8"}},{"id":"q_hdr","type":"text","x":36,"y":1044,"w":360,"h":24,"z":1,"props":{"text":"AI QUOTA // 5H & TUẦN","size":15,"font":"ChakraPetch-Bold","color":"#62cefa","letter_spacing":2}},{"id":"qc_lbl","type":"text","x":36,"y":1076,"w":204,"h":22,"z":1,"props":{"text":"CLAUDE","size":15,"font":"ChakraPetch-Bold","color":"#edf6fc","letter_spacing":2}},{"id":"quota_claude_5h","type":"bar","x":36,"y":1104,"w":204,"h":68,"z":1,"props":{"source":"quota_claude_5h","label":"5h","style":"segments","segments":12,"thickness":12,"color":"#3fb950","track":"#162d40","radius":2,"warn":50,"hot":20,"invert_threshold":true,"label_size":13,"value_size":18,"label_font":"ChakraPetch-SemiBold","label_color":"#8cb6ce"}},{"id":"quota_claude_tuan","type":"bar","x":36,"y":1178,"w":204,"h":68,"z":1,"props":{"source":"quota_claude_tuan","label":"Tuần","style":"segments","segments":12,"thickness":12,"color":"#3fb950","track":"#162d40","radius":2,"warn":50,"hot":20,"invert_threshold":true,"label_size":13,"value_size":18,"label_font":"ChakraPetch-SemiBold","label_color":"#8cb6ce"}},{"id":"qg_lbl","type":"text","x":258,"y":1076,"w":204,"h":22,"z":1,"props":{"text":"GEMINI","size":15,"font":"ChakraPetch-Bold","color":"#edf6fc","letter_spacing":2}},{"id":"quota_gemini_5h","type":"bar","x":258,"y":1104,"w":204,"h":68,"z":1,"props":{"source":"quota_gemini_5h","label":"5h","style":"segments","segments":12,"thickness":12,"color":"#3fb950","track":"#162d40","radius":2,"warn":50,"hot":20,"invert_threshold":true,"label_size":13,"value_size":18,"label_font":"ChakraPetch-SemiBold","label_color":"#8cb6ce"}},{"id":"quota_gemini_tuan","type":"bar","x":258,"y":1178,"w":204,"h":68,"z":1,"props":{"source":"quota_gemini_tuan","label":"Tuần","style":"segments","segments":12,"thickness":12,"color":"#3fb950","track":"#162d40","radius":2,"warn":50,"hot":20,"invert_threshold":true,"label_size":13,"value_size":18,"label_font":"ChakraPetch-SemiBold","label_color":"#8cb6ce"}},{"id":"qo_lbl","type":"text","x":480,"y":1076,"w":204,"h":22,"z":1,"props":{"text":"OPENCODE","size":15,"font":"ChakraPetch-Bold","color":"#edf6fc","letter_spacing":2}},{"id":"quota_opencode_5h","type":"bar","x":480,"y":1104,"w":204,"h":68,"z":1,"props":{"source":"quota_opencode_5h","label":"5h","style":"segments","segments":12,"thickness":12,"color":"#3fb950","track":"#162d40","radius":2,"warn":50,"hot":20,"invert_threshold":true,"label_size":13,"value_size":18,"label_font":"ChakraPetch-SemiBold","label_color":"#8cb6ce"}},{"id":"quota_opencode_tuan","type":"bar","x":480,"y":1178,"w":204,"h":68,"z":1,"props":{"source":"quota_opencode_tuan","label":"Tuần","style":"segments","segments":12,"thickness":12,"color":"#3fb950","track":"#162d40","radius":2,"warn":50,"hot":20,"invert_threshold":true,"label_size":13,"value_size":18,"label_font":"ChakraPetch-SemiBold","label_color":"#8cb6ce"}}],"rog_astral":[{"id":"quota_bg","type":"rect","x":512,"y":484,"w":752,"h":220,"z":0,"props":{"fill":"#13151c","alpha":228,"chamfer":10,"chamfer_corners":"tr_bl","outline":"#8b94ab","pattern":"brushed","pattern_color":"#e2e8f6","pattern_alpha":10,"pattern_spacing":12,"accent_line":"bottom","accent_color":"prism"}},{"id":"q_hdr","type":"text","x":534,"y":496,"w":420,"h":24,"z":1,"props":{"text":"AI QUOTA // 5H & TUẦN","size":15,"font":"ChakraPetch-Bold","color":"#e2e8f6","letter_spacing":2}},{"id":"qc_lbl","type":"text","x":534,"y":526,"w":224,"h":22,"z":1,"props":{"text":"CLAUDE","size":15,"font":"ChakraPetch-Bold","color":"#f2f4f8","letter_spacing":2}},{"id":"quota_claude_5h","type":"bar","x":534,"y":554,"w":224,"h":64,"z":1,"props":{"source":"quota_claude_5h","label":"5h","style":"segments","segments":14,"skew":6,"thickness":12,"color":"#3fb950","track":"#222532","radius":6,"warn":50,"hot":20,"invert_threshold":true,"label_size":13,"value_size":18,"label_font":"ChakraPetch-SemiBold","label_color":"#a8b0c4"}},{"id":"quota_claude_tuan","type":"bar","x":534,"y":624,"w":224,"h":64,"z":1,"props":{"source":"quota_claude_tuan","label":"Tuần","style":"segments","segments":14,"skew":6,"thickness":12,"color":"#3fb950","track":"#222532","radius":6,"warn":50,"hot":20,"invert_threshold":true,"label_size":13,"value_size":18,"label_font":"ChakraPetch-SemiBold","label_color":"#a8b0c4"}},{"id":"qg_lbl","type":"text","x":776,"y":526,"w":224,"h":22,"z":1,"props":{"text":"GEMINI","size":15,"font":"ChakraPetch-Bold","color":"#f2f4f8","letter_spacing":2}},{"id":"quota_gemini_5h","type":"bar","x":776,"y":554,"w":224,"h":64,"z":1,"props":{"source":"quota_gemini_5h","label":"5h","style":"segments","segments":14,"skew":6,"thickness":12,"color":"#3fb950","track":"#222532","radius":6,"warn":50,"hot":20,"invert_threshold":true,"label_size":13,"value_size":18,"label_font":"ChakraPetch-SemiBold","label_color":"#a8b0c4"}},{"id":"quota_gemini_tuan","type":"bar","x":776,"y":624,"w":224,"h":64,"z":1,"props":{"source":"quota_gemini_tuan","label":"Tuần","style":"segments","segments":14,"skew":6,"thickness":12,"color":"#3fb950","track":"#222532","radius":6,"warn":50,"hot":20,"invert_threshold":true,"label_size":13,"value_size":18,"label_font":"ChakraPetch-SemiBold","label_color":"#a8b0c4"}},{"id":"qo_lbl","type":"text","x":1018,"y":526,"w":224,"h":22,"z":1,"props":{"text":"OPENCODE","size":15,"font":"ChakraPetch-Bold","color":"#f2f4f8","letter_spacing":2}},{"id":"quota_opencode_5h","type":"bar","x":1018,"y":554,"w":224,"h":64,"z":1,"props":{"source":"quota_opencode_5h","label":"5h","style":"segments","segments":14,"skew":6,"thickness":12,"color":"#3fb950","track":"#222532","radius":6,"warn":50,"hot":20,"invert_threshold":true,"label_size":13,"value_size":18,"label_font":"ChakraPetch-SemiBold","label_color":"#a8b0c4"}},{"id":"quota_opencode_tuan","type":"bar","x":1018,"y":624,"w":224,"h":64,"z":1,"props":{"source":"quota_opencode_tuan","label":"Tuần","style":"segments","segments":14,"skew":6,"thickness":12,"color":"#3fb950","track":"#222532","radius":6,"warn":50,"hot":20,"invert_threshold":true,"label_size":13,"value_size":18,"label_font":"ChakraPetch-SemiBold","label_color":"#a8b0c4"}}],"rog_astral_doc":[{"id":"quota_bg","type":"rect","x":16,"y":1032,"w":688,"h":232,"z":0,"props":{"fill":"#13151c","alpha":228,"chamfer":12,"chamfer_corners":"tr_bl","outline":"#8b94ab","pattern":"brushed","pattern_color":"#e2e8f6","pattern_alpha":10,"pattern_spacing":12,"accent_line":"bottom","accent_color":"prism"}},{"id":"q_hdr","type":"text","x":36,"y":1044,"w":360,"h":24,"z":1,"props":{"text":"AI QUOTA // 5H & TUẦN","size":15,"font":"ChakraPetch-Bold","color":"#e2e8f6","letter_spacing":2}},{"id":"qc_lbl","type":"text","x":36,"y":1076,"w":204,"h":22,"z":1,"props":{"text":"CLAUDE","size":15,"font":"ChakraPetch-Bold","color":"#f2f4f8","letter_spacing":2}},{"id":"quota_claude_5h","type":"bar","x":36,"y":1104,"w":204,"h":68,"z":1,"props":{"source":"quota_claude_5h","label":"5h","style":"segments","segments":12,"skew":6,"thickness":12,"color":"#3fb950","track":"#222532","radius":6,"warn":50,"hot":20,"invert_threshold":true,"label_size":13,"value_size":18,"label_font":"ChakraPetch-SemiBold","label_color":"#a8b0c4"}},{"id":"quota_claude_tuan","type":"bar","x":36,"y":1178,"w":204,"h":68,"z":1,"props":{"source":"quota_claude_tuan","label":"Tuần","style":"segments","segments":12,"skew":6,"thickness":12,"color":"#3fb950","track":"#222532","radius":6,"warn":50,"hot":20,"invert_threshold":true,"label_size":13,"value_size":18,"label_font":"ChakraPetch-SemiBold","label_color":"#a8b0c4"}},{"id":"qg_lbl","type":"text","x":258,"y":1076,"w":204,"h":22,"z":1,"props":{"text":"GEMINI","size":15,"font":"ChakraPetch-Bold","color":"#f2f4f8","letter_spacing":2}},{"id":"quota_gemini_5h","type":"bar","x":258,"y":1104,"w":204,"h":68,"z":1,"props":{"source":"quota_gemini_5h","label":"5h","style":"segments","segments":12,"skew":6,"thickness":12,"color":"#3fb950","track":"#222532","radius":6,"warn":50,"hot":20,"invert_threshold":true,"label_size":13,"value_size":18,"label_font":"ChakraPetch-SemiBold","label_color":"#a8b0c4"}},{"id":"quota_gemini_tuan","type":"bar","x":258,"y":1178,"w":204,"h":68,"z":1,"props":{"source":"quota_gemini_tuan","label":"Tuần","style":"segments","segments":12,"skew":6,"thickness":12,"color":"#3fb950","track":"#222532","radius":6,"warn":50,"hot":20,"invert_threshold":true,"label_size":13,"value_size":18,"label_font":"ChakraPetch-SemiBold","label_color":"#a8b0c4"}},{"id":"qo_lbl","type":"text","x":480,"y":1076,"w":204,"h":22,"z":1,"props":{"text":"OPENCODE","size":15,"font":"ChakraPetch-Bold","color":"#f2f4f8","letter_spacing":2}},{"id":"quota_opencode_5h","type":"bar","x":480,"y":1104,"w":204,"h":68,"z":1,"props":{"source":"quota_opencode_5h","label":"5h","style":"segments","segments":12,"skew":6,"thickness":12,"color":"#3fb950","track":"#222532","radius":6,"warn":50,"hot":20,"invert_threshold":true,"label_size":13,"value_size":18,"label_font":"ChakraPetch-SemiBold","label_color":"#a8b0c4"}},{"id":"quota_opencode_tuan","type":"bar","x":480,"y":1178,"w":204,"h":68,"z":1,"props":{"source":"quota_opencode_tuan","label":"Tuần","style":"segments","segments":12,"skew":6,"thickness":12,"color":"#3fb950","track":"#222532","radius":6,"warn":50,"hot":20,"invert_threshold":true,"label_size":13,"value_size":18,"label_font":"ChakraPetch-SemiBold","label_color":"#a8b0c4"}}],"cyberpunk":[{"id":"b3_bg","type":"rect","x":880,"y":416,"w":384,"h":288,"z":0,"props":{"fill":"#0e0c24","alpha":235,"radius":12,"outline":"#fcee0a","border_width":2}},{"id":"q_hdr","type":"text","x":896,"y":432,"w":352,"h":28,"z":1,"props":{"text":"AI QUOTA // 5H & TUẦN","size":16,"font":"ChakraPetch-Bold","color":"#fcee0a"}},{"id":"quota_claude_5h","type":"bar","x":896,"y":472,"w":168,"h":64,"z":1,"props":{"source":"quota_claude_5h","label":"Claude 5h","thickness":14,"color":"#3fb950","track":"#1a1830","radius":6,"warn":50,"hot":20,"invert_threshold":true,"label_size":13,"value_size":22,"label_color":"#8491a6"}},{"id":"quota_claude_tuan","type":"bar","x":1080,"y":472,"w":168,"h":64,"z":1,"props":{"source":"quota_claude_tuan","label":"Tuần","thickness":14,"color":"#3fb950","track":"#1a1830","radius":6,"warn":50,"hot":20,"invert_threshold":true,"label_size":13,"value_size":22,"label_color":"#8491a6"}},{"id":"quota_gemini_5h","type":"bar","x":896,"y":544,"w":168,"h":64,"z":1,"props":{"source":"quota_gemini_5h","label":"Gemini 5h","thickness":14,"color":"#3fb950","track":"#1a1830","radius":6,"warn":50,"hot":20,"invert_threshold":true,"label_size":13,"value_size":22,"label_color":"#8491a6"}},{"id":"quota_gemini_tuan","type":"bar","x":1080,"y":544,"w":168,"h":64,"z":1,"props":{"source":"quota_gemini_tuan","label":"Tuần","thickness":14,"color":"#3fb950","track":"#1a1830","radius":6,"warn":50,"hot":20,"invert_threshold":true,"label_size":13,"value_size":22,"label_color":"#8491a6"}},{"id":"quota_opencode_5h","type":"bar","x":896,"y":616,"w":168,"h":64,"z":1,"props":{"source":"quota_opencode_5h","label":"OpenCode 5h","thickness":14,"color":"#3fb950","track":"#1a1830","radius":6,"warn":50,"hot":20,"invert_threshold":true,"label_size":12,"value_size":22,"label_color":"#8491a6"}},{"id":"quota_opencode_tuan","type":"bar","x":1080,"y":616,"w":168,"h":64,"z":1,"props":{"source":"quota_opencode_tuan","label":"Tuần","thickness":14,"color":"#3fb950","track":"#1a1830","radius":6,"warn":50,"hot":20,"invert_threshold":true,"label_size":13,"value_size":22,"label_color":"#8491a6"}}],"toigian":[{"id":"c4_bg","type":"rect","x":960,"y":496,"w":272,"h":168,"z":0,"props":{"fill":"#11151f","alpha":225,"outline":"#222a3a"}},{"id":"m_claude","type":"value","x":976,"y":512,"w":240,"h":136,"z":1,"props":{"source":"quota_claude_tuan","label":"CLAUDE TUẦN","decimals":0,"size":56,"color":"#3fb950","align":"center","warn":50,"hot":20,"invert_threshold":true}}],"ai_quota":[{"id":"c_bg","type":"rect","x":16,"y":96,"w":400,"h":608,"z":0,"props":{"fill":"#101726","alpha":235,"outline":"#2a3b58"}},{"id":"c_hdr","type":"text","x":40,"y":112,"w":352,"h":40,"z":1,"props":{"text":"CLAUDE","size":28,"font":"ChakraPetch-Bold","align":"center"}},{"id":"c_g5","type":"gauge","x":80,"y":160,"w":272,"h":272,"z":1,"props":{"source":"quota_claude_5h","label":"CỬA SỔ 5H","thickness":24,"color":"#3fb950","track":"#1b2638","warn":50,"hot":20,"invert_threshold":true}},{"id":"c_b5","type":"bar","x":40,"y":448,"w":352,"h":64,"z":1,"props":{"source":"quota_claude_5h","label":"Claude 5h","thickness":18,"color":"#3fb950","track":"#1b2638","radius":6,"warn":50,"hot":20,"invert_threshold":true,"label_size":16,"value_size":26,"label_color":"#8491a6"}},{"id":"c_bt","type":"bar","x":40,"y":528,"w":352,"h":64,"z":1,"props":{"source":"quota_claude_tuan","label":"Claude tuần","thickness":18,"color":"#3fb950","track":"#1b2638","radius":6,"warn":50,"hot":20,"invert_threshold":true,"label_size":16,"value_size":26,"label_color":"#8491a6"}},{"id":"c_vt","type":"value","x":40,"y":608,"w":352,"h":80,"z":1,"props":{"source":"quota_claude_tuan","label":"TUẦN CÒN LẠI","decimals":0,"size":46,"label_size":13,"color":"#3fb950","align":"center","warn":50,"hot":20,"invert_threshold":true}},{"id":"g_bg","type":"rect","x":440,"y":96,"w":400,"h":608,"z":0,"props":{"fill":"#101726","alpha":235,"outline":"#2a3b58"}},{"id":"g_hdr","type":"text","x":464,"y":112,"w":352,"h":40,"z":1,"props":{"text":"GEMINI","size":28,"font":"ChakraPetch-Bold","align":"center"}},{"id":"g_g5","type":"gauge","x":504,"y":160,"w":272,"h":272,"z":1,"props":{"source":"quota_gemini_5h","label":"CỬA SỔ 5H","thickness":24,"color":"#3fb950","track":"#1b2638","warn":50,"hot":20,"invert_threshold":true}},{"id":"g_b5","type":"bar","x":464,"y":448,"w":352,"h":64,"z":1,"props":{"source":"quota_gemini_5h","label":"Gemini 5h","thickness":18,"color":"#3fb950","track":"#1b2638","radius":6,"warn":50,"hot":20,"invert_threshold":true,"label_size":16,"value_size":26,"label_color":"#8491a6"}},{"id":"g_bt","type":"bar","x":464,"y":528,"w":352,"h":64,"z":1,"props":{"source":"quota_gemini_tuan","label":"Gemini tuần","thickness":18,"color":"#3fb950","track":"#1b2638","radius":6,"warn":50,"hot":20,"invert_threshold":true,"label_size":16,"value_size":26,"label_color":"#8491a6"}},{"id":"g_vt","type":"value","x":464,"y":608,"w":352,"h":80,"z":1,"props":{"source":"quota_gemini_tuan","label":"TUẦN CÒN LẠI","decimals":0,"size":46,"label_size":13,"color":"#3fb950","align":"center","warn":50,"hot":20,"invert_threshold":true}},{"id":"o_bg","type":"rect","x":864,"y":96,"w":400,"h":608,"z":0,"props":{"fill":"#101726","alpha":235,"outline":"#2a3b58"}},{"id":"o_hdr","type":"text","x":888,"y":112,"w":352,"h":40,"z":1,"props":{"text":"OPENCODE","size":28,"font":"ChakraPetch-Bold","align":"center"}},{"id":"o_g5","type":"gauge","x":928,"y":160,"w":272,"h":272,"z":1,"props":{"source":"quota_opencode_5h","label":"CỬA SỔ 5H","thickness":24,"color":"#3fb950","track":"#1b2638","warn":50,"hot":20,"invert_threshold":true}},{"id":"o_b5","type":"bar","x":888,"y":448,"w":352,"h":64,"z":1,"props":{"source":"quota_opencode_5h","label":"OpenCode 5h","thickness":16,"color":"#3fb950","track":"#1b2638","radius":6,"warn":50,"hot":20,"invert_threshold":true,"label_size":16,"value_size":24,"label_color":"#8491a6"}},{"id":"o_bt","type":"bar","x":888,"y":528,"w":352,"h":64,"z":1,"props":{"source":"quota_opencode_tuan","label":"OpenCode tuần","thickness":16,"color":"#3fb950","track":"#1b2638","radius":6,"warn":50,"hot":20,"invert_threshold":true,"label_size":16,"value_size":24,"label_color":"#8491a6"}},{"id":"o_bm","type":"bar","x":888,"y":608,"w":352,"h":64,"z":1,"props":{"source":"quota_opencode_thang","label":"OpenCode tháng","thickness":16,"color":"#3fb950","track":"#1b2638","radius":6,"warn":50,"hot":20,"invert_threshold":true,"label_size":16,"value_size":24,"label_color":"#8491a6"}}],"doc_tongquan2":[{"id":"q_bg","type":"rect","x":24,"y":984,"w":672,"h":272,"z":0,"props":{"fill":"#0d1322","alpha":235,"outline":"#253452"}},{"id":"d2_q_hdr","type":"text","x":48,"y":1000,"w":320,"h":28,"z":1,"props":{"text":"AI QUOTA · 5H & TUẦN","size":18,"font":"ChakraPetch-Bold","color":"#94a3b8"}},{"id":"quota_claude_5h","type":"bar","x":48,"y":1040,"w":304,"h":64,"z":1,"props":{"source":"quota_claude_5h","label":"Claude 5h","thickness":14,"color":"#3fb950","track":"#172238","radius":6,"warn":50,"hot":20,"invert_threshold":true,"label_size":15,"value_size":22,"label_color":"#8491a6"}},{"id":"quota_claude_tuan","type":"bar","x":368,"y":1040,"w":304,"h":64,"z":1,"props":{"source":"quota_claude_tuan","label":"Claude tuần","thickness":14,"color":"#3fb950","track":"#172238","radius":6,"warn":50,"hot":20,"invert_threshold":true,"label_size":15,"value_size":22,"label_color":"#8491a6"}},{"id":"quota_gemini_5h","type":"bar","x":48,"y":1112,"w":304,"h":64,"z":1,"props":{"source":"quota_gemini_5h","label":"Gemini 5h","thickness":14,"color":"#3fb950","track":"#172238","radius":6,"warn":50,"hot":20,"invert_threshold":true,"label_size":15,"value_size":22,"label_color":"#8491a6"}},{"id":"quota_gemini_tuan","type":"bar","x":368,"y":1112,"w":304,"h":64,"z":1,"props":{"source":"quota_gemini_tuan","label":"Gemini tuần","thickness":14,"color":"#3fb950","track":"#172238","radius":6,"warn":50,"hot":20,"invert_threshold":true,"label_size":15,"value_size":22,"label_color":"#8491a6"}},{"id":"quota_opencode_5h","type":"bar","x":48,"y":1184,"w":304,"h":64,"z":1,"props":{"source":"quota_opencode_5h","label":"OpenCode 5h","thickness":14,"color":"#3fb950","track":"#172238","radius":6,"warn":50,"hot":20,"invert_threshold":true,"value_size":22,"label_color":"#8491a6"}},{"id":"quota_opencode_tuan","type":"bar","x":368,"y":1184,"w":304,"h":64,"z":1,"props":{"source":"quota_opencode_tuan","label":"OpenCode tuần","thickness":14,"color":"#3fb950","track":"#172238","radius":6,"warn":50,"hot":20,"invert_threshold":true,"value_size":22,"label_color":"#8491a6"}}],"doc_toigian":[{"id":"dt_cl","type":"value","x":464,"y":1016,"w":176,"h":112,"z":1,"props":{"source":"quota_claude_tuan","label":"CLAUDE TUẦN","decimals":0,"size":44,"label_size":14,"color":"#3fb950","align":"right","warn":50,"hot":20,"invert_threshold":true}}]}'
+
+_REV3_QUOTA_UPGRADES_CACHE: dict[str, dict[str, list[dict[str, Any]]]] | None = None
+
+
+def _rev3_quota_upgrades() -> dict[str, dict[str, list[dict[str, Any]]]]:
+    """Tra {tpl_id: {'old': [...], 'new': [...]}} da chuan hoa cho 16 template co quota."""
+    global _REV3_QUOTA_UPGRADES_CACHE
+    if _REV3_QUOTA_UPGRADES_CACHE is not None:
+        return _REV3_QUOTA_UPGRADES_CACHE
+    raw = json.loads(_REV3_QUOTA_GROUPS_JSON)
+    out: dict[str, dict[str, list[dict[str, Any]]]] = {}
+    for tid, raw_old in raw.items():
+        old_norm = []
+        for i, w in enumerate(raw_old):
+            nw = _normalize_widget(w, f"q{i + 1}")
+            if nw is not None:
+                old_norm.append(nw)
+        if not old_norm:
+            continue
+        xs = [w["x"] for w in old_norm]
+        ys = [w["y"] for w in old_norm]
+        x2s = [w["x"] + w["w"] for w in old_norm]
+        y2s = [w["y"] + w["h"] for w in old_norm]
+        rx, ry, rw, rh = min(xs), min(ys), max(x2s) - min(xs), max(y2s) - min(ys)
+        if tid in _QUOTA_STYLES:
+            raw_new = _quota_block(rx, ry, rw, rh, **_QUOTA_STYLES[tid])
+        elif tid == "ai_quota":
+            raw_new = _ai_quota_cards(rx, ry, rw, rh)
+        elif tid == "toigian":
+            raw_new = _quota_weekly_block(
+                rx,
+                ry,
+                rw,
+                rh,
+                bg_id="c4_bg",
+                rect_props={"fill": "#11151f", "alpha": 225, "radius": 16, "outline": "#222a3a", "border_width": 1},
+                track="#1c222f",
+            )
+        elif tid == "doc_toigian":
+            raw_new = _quota_weekly_block(rx, ry, rw, rh, bg_id=None, show_bar=False)
+        else:
+            continue
+        new_norm = []
+        for i, w in enumerate(raw_new):
+            nw = _normalize_widget(w, f"qn{i + 1}")
+            if nw is not None:
+                new_norm.append(nw)
+        out[tid] = {"old": old_norm, "new": new_norm}
+    _REV3_QUOTA_UPGRADES_CACHE = out
+    return out
+
+
+def _upgrade_edited_quota_widgets(tpl_id: str, widgets: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Neu nhom quota cua layout da sua con y nhu rev 3 thi thay bang khoi 5 nguon trong dung khung cu."""
+    spec = _rev3_quota_upgrades().get(tpl_id)
+    if not spec:
+        return widgets
+    old_ws = spec["old"]
+    old_by_id = {w["id"]: w for w in old_ws}
+    found: list[tuple[int, dict[str, Any]]] = []
+    for idx, w in enumerate(widgets):
+        wid = w.get("id")
+        if wid in old_by_id:
+            found.append((idx, w))
+        else:
+            src = str((w.get("props") or {}).get("source") or "")
+            if src.startswith("quota_"):
+                return widgets
+    if len(found) != len(old_ws):
+        return widgets
+    seen_ids = set()
+    for _, w in found:
+        wid = w["id"]
+        if wid in seen_ids or w != old_by_id[wid]:
+            return widgets
+        seen_ids.add(wid)
+    if len(seen_ids) != len(old_by_id):
+        return widgets
+    first_idx = found[0][0]
+    replaced = copy.deepcopy(spec["new"])
+    out: list[dict[str, Any]] = []
+    inserted = False
+    for idx, w in enumerate(widgets):
+        if idx == first_idx:
+            out.extend(replaced)
+            inserted = True
+        if w.get("id") in old_by_id:
+            continue
+        out.append(w)
+    if not inserted:
+        out.extend(replaced)
+    return out
+
+
 def fill_cfg(cfg: dict[str, Any]) -> dict[str, Any]:
     """Dam bao cfg['turzx'] du truong hop le; tra ve chinh dict do."""
     t = cfg.setdefault("turzx", {})
@@ -1849,15 +2616,29 @@ def fill_cfg(cfg: dict[str, Any]) -> dict[str, Any]:
         for k, v in layouts.items():
             lid = str(k)
             norm = normalize_layout(lid, v)
+            saved_name = str(v["name"]) if isinstance(v, dict) and v.get("name") else ""
+            tpl_id = str(norm.get("template") or "")
             if not norm.get("edited"):
-                tpl_id = str(norm.get("template") or "")
                 if tpl_id and tpl_id in tpls:
                     tpl_rev = int(tpls[tpl_id].get("rev", 1))
                     cur_rev = norm.get("rev")
                     if cur_rev is None or int(cur_rev) < tpl_rev:
                         norm = copy.deepcopy(tpls[tpl_id])
+                        if saved_name:
+                            norm["name"] = saved_name
                 elif not tpl_id and "rev" not in norm and lid in LEGACY_TEMPLATE_IDS and lid in tpls:
                     norm = copy.deepcopy(tpls[lid])
+                    if saved_name:
+                        norm["name"] = saved_name
+            else:
+                eff_tpl_id = tpl_id or (lid if lid in tpls else "")
+                if eff_tpl_id and eff_tpl_id in tpls:
+                    tpl_rev = int(tpls[eff_tpl_id].get("rev", 1))
+                    cur_rev = norm.get("rev")
+                    if cur_rev is None or int(cur_rev) < tpl_rev:
+                        norm["widgets"] = _upgrade_edited_quota_widgets(eff_tpl_id, norm.get("widgets") or [])
+                        norm["rev"] = tpl_rev
+                        norm["edited"] = True
             upgraded[lid] = norm
         layouts = upgraded
     t["layouts"] = layouts
@@ -2892,6 +3673,47 @@ def _sector_poly(cx: float, cy: float, r_out: float, r_in: float, a0: float, a1:
     return pts
 
 
+_GAUGE_CACHE: OrderedDict[tuple, Image.Image] = OrderedDict()
+_GAUGE_CACHE_LOCK = threading.Lock()
+_GAUGE_CACHE_MAX = 24
+_GAUGE_CACHE_MAX_BYTES = 8 * 1024 * 1024
+_GAUGE_CACHE_BYTES = 0
+
+
+def clear_gauge_cache() -> None:
+    """Xoa cache vong/cung ve sieu mau (huu ich cho test)."""
+    global _GAUGE_CACHE_BYTES
+    with _GAUGE_CACHE_LOCK:
+        _GAUGE_CACHE.clear()
+        _GAUGE_CACHE_BYTES = 0
+
+
+def _gauge_cache_get(key: tuple) -> Image.Image | None:
+    with _GAUGE_CACHE_LOCK:
+        hit = _GAUGE_CACHE.get(key)
+        if hit is not None:
+            _GAUGE_CACHE.move_to_end(key)
+        return hit
+
+
+def _gauge_cache_put(key: tuple, img: Image.Image) -> None:
+    global _GAUGE_CACHE_BYTES
+    nb = int(img.width) * int(img.height) * 4
+    if nb > _GAUGE_CACHE_MAX_BYTES:
+        return
+    with _GAUGE_CACHE_LOCK:
+        old = _GAUGE_CACHE.pop(key, None)
+        if old is not None:
+            _GAUGE_CACHE_BYTES -= int(old.width) * int(old.height) * 4
+        _GAUGE_CACHE[key] = img
+        _GAUGE_CACHE_BYTES += nb
+        while _GAUGE_CACHE and (len(_GAUGE_CACHE) > _GAUGE_CACHE_MAX or _GAUGE_CACHE_BYTES > _GAUGE_CACHE_MAX_BYTES):
+            _, old = _GAUGE_CACHE.popitem(last=False)
+            _GAUGE_CACHE_BYTES -= int(old.width) * int(old.height) * 4
+        if _GAUGE_CACHE_BYTES < 0:
+            _GAUGE_CACHE_BYTES = 0
+
+
 def _draw_gauge(wd: dict[str, Any], data: dict[str, Any], labels: dict[str, str] | None = None) -> Image.Image:
     W = max(1, int(wd.get("w") or 240))
     H = max(1, int(wd.get("h") or 240))
@@ -2935,29 +3757,42 @@ def _draw_gauge(wd: dict[str, Any], data: dict[str, Any], labels: dict[str, str]
     use_prism = _is_prism(props, "color") and not triggered
     track = _color_rgba(props.get("track"), "#1c222f")
     color = _threshold_color(val, props, props.get("color") or "#00e5ff")
+    seg_n = 0
+    if style == "segments":
+        try:
+            seg_n = max(4, min(72, int(props.get("segments") or 24)))
+        except (TypeError, ValueError):
+            seg_n = 24
 
     if style == "arc" and glow <= 0.0 and not use_prism:
         # Nhanh tuong thich nguoc 100%: ve y het ban cu.
-        scale = max(1, min(4, 1600 // max(W, H)))
-        sw, sh = W * scale, H * scale
-        ring = Image.new("RGBA", (sw, sh), (0, 0, 0, 0))
-        rd = ImageDraw.Draw(ring, "RGBA")
-        pad = 2 * scale
-        outer = min(sw, sh) / 2.0 - pad
-        outer = max(4 * scale, outer)
-        bbox = (sw / 2.0 - outer, sh / 2.0 - outer, sw / 2.0 + outer, sh / 2.0 + outer)
-        thick = max(1, int(round(min(thickness, outer * 1.4) * scale)))
-        rd.arc(bbox, start, end, fill=track, width=thick)
-        if val is not None and frac > 0:
-            rd.arc(bbox, start, start + sweep * frac, fill=color, width=thick)
-            r_mid = outer - thick / 2.0
-            for ang in (start, start + sweep * frac):
-                a = math.radians(ang)
-                cx_a = sw / 2.0 + r_mid * math.cos(a)
-                cy_a = sh / 2.0 + r_mid * math.sin(a)
-                rr = thick / 2.0
-                rd.ellipse((cx_a - rr, cy_a - rr, cx_a + rr, cy_a + rr), fill=color)
-        ring = ring.resize((W, H), Image.Resampling.LANCZOS)
+        ckey = ("gauge_ring", W, H, style, start, end, sweep, frac, val is not None,
+                thickness, track, color, use_prism, glow, seg_n)
+        hit = _gauge_cache_get(ckey)
+        if hit is not None:
+            ring = hit.copy()
+        else:
+            scale = max(1, min(4, 1600 // max(W, H)))
+            sw, sh = W * scale, H * scale
+            ring = Image.new("RGBA", (sw, sh), (0, 0, 0, 0))
+            rd = ImageDraw.Draw(ring, "RGBA")
+            pad = 2 * scale
+            outer = min(sw, sh) / 2.0 - pad
+            outer = max(4 * scale, outer)
+            bbox = (sw / 2.0 - outer, sh / 2.0 - outer, sw / 2.0 + outer, sh / 2.0 + outer)
+            thick = max(1, int(round(min(thickness, outer * 1.4) * scale)))
+            rd.arc(bbox, start, end, fill=track, width=thick)
+            if val is not None and frac > 0:
+                rd.arc(bbox, start, start + sweep * frac, fill=color, width=thick)
+                r_mid = outer - thick / 2.0
+                for ang in (start, start + sweep * frac):
+                    a = math.radians(ang)
+                    cx_a = sw / 2.0 + r_mid * math.cos(a)
+                    cy_a = sh / 2.0 + r_mid * math.sin(a)
+                    rr = thick / 2.0
+                    rd.ellipse((cx_a - rr, cy_a - rr, cx_a + rr, cy_a + rr), fill=color)
+            ring = ring.resize((W, H), Image.Resampling.LANCZOS)
+            _gauge_cache_put(ckey, ring.copy())
     else:
         scale = 2
         sw, sh = W * scale, H * scale
@@ -2966,59 +3801,83 @@ def _draw_gauge(wd: dict[str, Any], data: dict[str, Any], labels: dict[str, str]
         outer = max(4.0 * scale, min(sw, sh) / 2.0 - pad_s)
         thick = max(1, int(round(min(thickness, outer / scale * 1.4) * scale)))
         inner = max(2.0, outer - thick)
-        track_layer = Image.new("RGBA", (sw, sh), (0, 0, 0, 0))
-        active_layer = Image.new("RGBA", (sw, sh), (0, 0, 0, 0))
-        td = ImageDraw.Draw(track_layer, "RGBA")
-        ad = ImageDraw.Draw(active_layer, "RGBA")
+        step = gap = 0.0
+        active_n = -1
         if style == "segments":
-            try:
-                seg_n = max(4, min(72, int(props.get("segments") or 24)))
-            except (TypeError, ValueError):
-                seg_n = 24
             step = sweep / float(seg_n)
             gap = min(step * 0.34, max(1.6, step * 0.24))
             active_n = 0 if (val is None or frac <= 0.0) else max(1, int(round(frac * seg_n)))
-            scx, scy = sw / 2.0, sh / 2.0
-            for i in range(seg_n):
-                a0 = start + i * step + gap * 0.5
-                a1 = start + (i + 1) * step - gap * 0.5
-                if a1 <= a0:
-                    a1 = a0 + 0.5
-                poly = _sector_poly(scx, scy, outer, inner, a0, a1, steps=3)
-                if i < active_n:
-                    scol = _prism_color_at(i / max(1, seg_n - 1)) if use_prism else color
-                    ad.polygon(poly, fill=scol)
-                else:
-                    td.polygon(poly, fill=track)
+        # Lop nen (track) khong phu thuoc so lieu voi kieu arc: nho ban da co gian.
+        tkey = ("gauge_track", W, H, style, start, end, thickness, track, glow, seg_n, active_n)
+        hit = _gauge_cache_get(tkey)
+        if hit is not None:
+            ring = hit.copy()
         else:
-            bbox = (sw / 2.0 - outer, sh / 2.0 - outer, sw / 2.0 + outer, sh / 2.0 + outer)
-            td.arc(bbox, start, end, fill=track, width=thick)
-            if val is not None and frac > 0.0:
-                if use_prism:
-                    amask = Image.new("L", (sw, sh), 0)
-                    amd = ImageDraw.Draw(amask)
-                    amd.arc(bbox, start, start + sweep * frac, fill=255, width=thick)
-                    r_mid = outer - thick / 2.0
-                    for ang in (start, start + sweep * frac):
-                        a = math.radians(ang)
-                        cx_a = sw / 2.0 + r_mid * math.cos(a)
-                        cy_a = sh / 2.0 + r_mid * math.sin(a)
-                        rr = thick / 2.0
-                        amd.ellipse((cx_a - rr, cy_a - rr, cx_a + rr, cy_a + rr), fill=255)
-                    pimg = _make_prism_image(sw, sh, "horizontal", 255)
-                    pimg.putalpha(amask)
-                    active_layer = pimg
-                else:
-                    ad.arc(bbox, start, start + sweep * frac, fill=color, width=thick)
-                    r_mid = outer - thick / 2.0
-                    for ang in (start, start + sweep * frac):
-                        a = math.radians(ang)
-                        cx_a = sw / 2.0 + r_mid * math.cos(a)
-                        cy_a = sh / 2.0 + r_mid * math.sin(a)
-                        rr = thick / 2.0
-                        ad.ellipse((cx_a - rr, cy_a - rr, cx_a + rr, cy_a + rr), fill=color)
-        ring = track_layer.resize((W, H), Image.Resampling.LANCZOS)
-        act = active_layer.resize((W, H), Image.Resampling.LANCZOS)
+            track_layer = Image.new("RGBA", (sw, sh), (0, 0, 0, 0))
+            td = ImageDraw.Draw(track_layer, "RGBA")
+            if style == "segments":
+                scx, scy = sw / 2.0, sh / 2.0
+                for i in range(seg_n):
+                    a0 = start + i * step + gap * 0.5
+                    a1 = start + (i + 1) * step - gap * 0.5
+                    if a1 <= a0:
+                        a1 = a0 + 0.5
+                    if i >= active_n:
+                        poly = _sector_poly(scx, scy, outer, inner, a0, a1, steps=3)
+                        td.polygon(poly, fill=track)
+            else:
+                bbox = (sw / 2.0 - outer, sh / 2.0 - outer, sw / 2.0 + outer, sh / 2.0 + outer)
+                td.arc(bbox, start, end, fill=track, width=thick)
+            ring = track_layer.resize((W, H), Image.Resampling.LANCZOS)
+            _gauge_cache_put(tkey, ring.copy())
+        # Lop dang chay (active) nho theo dung tham so ve; cache chi doc, khong bi sua.
+        akey = ("gauge_act", W, H, style, start, end, sweep, frac, val is not None,
+                thickness, glow, color, use_prism, seg_n)
+        hit_act = _gauge_cache_get(akey)
+        if hit_act is not None:
+            act = hit_act
+        else:
+            active_layer = Image.new("RGBA", (sw, sh), (0, 0, 0, 0))
+            ad = ImageDraw.Draw(active_layer, "RGBA")
+            if style == "segments":
+                scx, scy = sw / 2.0, sh / 2.0
+                for i in range(seg_n):
+                    a0 = start + i * step + gap * 0.5
+                    a1 = start + (i + 1) * step - gap * 0.5
+                    if a1 <= a0:
+                        a1 = a0 + 0.5
+                    if i < active_n:
+                        poly = _sector_poly(scx, scy, outer, inner, a0, a1, steps=3)
+                        scol = _prism_color_at(i / max(1, seg_n - 1)) if use_prism else color
+                        ad.polygon(poly, fill=scol)
+            else:
+                bbox = (sw / 2.0 - outer, sh / 2.0 - outer, sw / 2.0 + outer, sh / 2.0 + outer)
+                if val is not None and frac > 0.0:
+                    if use_prism:
+                        amask = Image.new("L", (sw, sh), 0)
+                        amd = ImageDraw.Draw(amask)
+                        amd.arc(bbox, start, start + sweep * frac, fill=255, width=thick)
+                        r_mid = outer - thick / 2.0
+                        for ang in (start, start + sweep * frac):
+                            a = math.radians(ang)
+                            cx_a = sw / 2.0 + r_mid * math.cos(a)
+                            cy_a = sh / 2.0 + r_mid * math.sin(a)
+                            rr = thick / 2.0
+                            amd.ellipse((cx_a - rr, cy_a - rr, cx_a + rr, cy_a + rr), fill=255)
+                        pimg = _make_prism_image(sw, sh, "horizontal", 255)
+                        pimg.putalpha(amask)
+                        active_layer = pimg
+                    else:
+                        ad.arc(bbox, start, start + sweep * frac, fill=color, width=thick)
+                        r_mid = outer - thick / 2.0
+                        for ang in (start, start + sweep * frac):
+                            a = math.radians(ang)
+                            cx_a = sw / 2.0 + r_mid * math.cos(a)
+                            cy_a = sh / 2.0 + r_mid * math.sin(a)
+                            rr = thick / 2.0
+                            ad.ellipse((cx_a - rr, cy_a - rr, cx_a + rr, cy_a + rr), fill=color)
+            act = active_layer.resize((W, H), Image.Resampling.LANCZOS)
+            _gauge_cache_put(akey, act)
         if glow > 0.0 and val is not None and frac > 0.0:
             gl = act.filter(ImageFilter.GaussianBlur(radius=max(1.0, glow * 0.85)))
             ring.alpha_composite(gl)
@@ -4026,10 +4885,31 @@ def _make_background(layout: dict[str, Any], size: tuple[int, int], t: float) ->
     canvas = Image.new("RGBA", (w, h), parse_color("#05070c"))
     if btype == "video":
         path = resolve_path(bg.get("value") or DEFAULT_VIDEO_NAME)
+        fit = str(bg.get("fit") or "cover")
+        st = None
+        if path:
+            try:
+                st = os.stat(path)
+            except OSError:
+                st = None
+        ckey = ("video", path, st.st_mtime if st is not None else None,
+                st.st_size if st is not None else None, w, h, fit)
+        if st is not None:
+            with _BG_FIT_LOCK:
+                hit = _BG_FIT_CACHE.get(ckey)
+                if hit is not None:
+                    _BG_FIT_CACHE.move_to_end(ckey)
+                    return hit.copy()
         frame = video_first_frame(path) if path else None
         if frame is not None:
-            fitted = _fit_rgba(frame, (w, h), str(bg.get("fit") or "cover"))
+            fitted = _fit_rgba(frame, (w, h), fit)
             canvas.alpha_composite(fitted)
+            if st is not None:
+                with _BG_FIT_LOCK:
+                    _BG_FIT_CACHE[ckey] = canvas
+                    while len(_BG_FIT_CACHE) > _BG_FIT_MAX:
+                        _BG_FIT_CACHE.popitem(last=False)
+            return canvas.copy()
         # Khong co ffmpeg/khong doc duoc video: nen toi. Che do stream that se gui lop phu RGBA.
     return canvas
 
@@ -4488,6 +5368,8 @@ class TurzxRunner:
         self._last_tx = None
         self._log_state = "start"
         self._log_token = ""
+        self._snap_src = None
+        self._snap_cfg = None
 
     # -- vong doi ---------------------------------------------------------
     @property
@@ -4555,8 +5437,18 @@ class TurzxRunner:
     def _snapshot_cfg(self) -> dict[str, Any]:
         applied = getattr(self.ctrl, "applied", None) or {}
         t = applied.get("turzx")
-        if not isinstance(t, dict):
-            t = (getattr(self.ctrl, "cfg", None) or {}).get("turzx") or {}
+        if isinstance(t, dict):
+            # applied["turzx"] duoc thay bang deepcopy moi moi lan ap dung; giu tham chieu
+            # de so bang `is`, khong dung id() (id co the bi tai su dung).
+            if t is self._snap_src and self._snap_cfg is not None:
+                return self._snap_cfg
+            wrapper = {"turzx": copy.deepcopy(t)}
+            out = fill_cfg(wrapper)
+            self._snap_src = t
+            self._snap_cfg = out
+            return out
+        # Nhanh lui ve cfg la ban nhap bi sua tai cho: khong nho, giu cach cu.
+        t = (getattr(self.ctrl, "cfg", None) or {}).get("turzx") or {}
         wrapper = {"turzx": copy.deepcopy(t) if isinstance(t, dict) else {}}
         return fill_cfg(wrapper)
 
@@ -4983,6 +5875,12 @@ def save_render_samples(out_dir: str, data: dict[str, Any] | None = None) -> lis
             "quota_claude": 54.0,
             "quota_claude_5h": 54.0,
             "quota_claude_tuan": 64.0,
+            "quota_chatgpt": 84.0,
+            "quota_chatgpt_5h": 84.0,
+            "quota_chatgpt_tuan": 46.0,
+            "quota_chatgptbiz": 16.0,
+            "quota_chatgptbiz_5h": 16.0,
+            "quota_chatgptbiz_tuan": 76.0,
             "quota_gemini": 93.7,
             "quota_gemini_5h": 93.7,
             "quota_gemini_tuan": 98.2,

@@ -67,9 +67,9 @@
   const state = {
     ready: false,
     hidden: false,
-    view: "home",          // 'home' | 'mb' | 'gpu' | 'aqua'
+    view: "home",          // 'home' | 'mb' | 'gpu' | 'turzx' | 'aqua'
     mbSub: "lcd",          // 'lcd' | 'led' | 'fan' | 'ram' | 'ssd'
-    gpuSub: "turzx",       // 'turzx'
+    gpuSub: "info",        // 'info' | 'led' | 'fan'
     cfg: null,
     meta: null,
     tel: null,
@@ -85,6 +85,7 @@
     update: null,          // UpdateState tu update_info()
     updateSupported: false,
     updateNotesOpen: false,
+    gpuHist: { temp: [], usage: [], pwr: [], maxTemp: null, maxUsage: null, maxPwr: null },
   };
 
   const $ = (id) => document.getElementById(id);
@@ -253,7 +254,13 @@
   // -------------------------------------------------------------- UI scale --
   function applyUiScale(pct) {
     const v = [100, 125, 150].includes(Number(pct)) ? Number(pct) : 100;
-    document.documentElement.style.zoom = v === 100 ? "" : String(v / 100);
+    // Ban Rust phong goc bang zoom cua WebView2 (script khoi tao dat co):
+    // khong phong CSS chong len, chi doi nut dang chon.
+    if (window.__astryxNativeZoom) {
+      if (document.documentElement.style.zoom) document.documentElement.style.zoom = "";
+    } else {
+      document.documentElement.style.zoom = v === 100 ? "" : String(v / 100);
+    }
     document.querySelectorAll("#scale-seg button").forEach((btn) => {
       btn.classList.toggle("active", Number(btn.dataset.scaleVal) === v);
     });
@@ -263,15 +270,19 @@
   function navigate(view, sub) {
     state.view = view;
     if (view === "mb" && sub) state.mbSub = sub;
-    if (view === "gpu") state.gpuSub = "turzx";
+    if (view === "gpu") {
+      if (sub === "info" || sub === "led" || sub === "fan") state.gpuSub = sub;
+      else if (!["info", "led", "fan"].includes(state.gpuSub)) state.gpuSub = "info";
+    }
 
-    if (view !== "gpu") turzxLeave();
+    if (view !== "turzx") turzxLeave();
     if (!(view === "mb" && state.mbSub === "fan")) waterLeave();
     ssdWatch(view === "mb" && state.mbSub === "ssd");
     try { api().ui_state(view, view === "mb" ? state.mbSub : view === "gpu" ? state.gpuSub : ""); } catch (_) {}
     $("view-home").classList.toggle("hidden", view !== "home");
     $("view-mb").classList.toggle("hidden", view !== "mb");
     $("view-gpu").classList.toggle("hidden", view !== "gpu");
+    if ($("view-turzx")) $("view-turzx").classList.toggle("hidden", view !== "turzx");
     if ($("view-aqua")) $("view-aqua").classList.toggle("hidden", view !== "aqua");
 
     // Morph Top Command Dock (stays pure status + device breadcrumb only)
@@ -311,13 +322,26 @@
       $("crumb-dot").className = "dot dot-champagne";
       $("crumb-title").textContent = "ROG Astral RTX 5080";
       $("swap-dot").className = "dot dot-ice";
-      $("swap-label").textContent = "Aqua Computer";
+      $("swap-label").textContent = 'Màn 5.2" TURZX';
       renderSubnav("gpu-subnav", [
-        { id: "turzx", label: 'Màn 5.2"', dot: "dot-champagne" },
+        { id: "info", label: "Thông số", dot: "dot-champagne" },
+        { id: "led", label: "LED", dot: "dot-champagne" },
+        { id: "fan", label: "Fan", dot: "dot-champagne" },
       ], state.gpuSub, (id) => navigate("gpu", id));
 
-      $("gpu-sub-turzx").classList.remove("hidden");
+      $("gpu-sub-info").classList.toggle("hidden", state.gpuSub !== "info");
+      $("gpu-sub-led").classList.toggle("hidden", state.gpuSub !== "led");
+      $("gpu-sub-fan").classList.toggle("hidden", state.gpuSub !== "fan");
       refreshGpuHero(true);
+      vgaEnter();
+    } else if (view === "turzx") {
+      $("crumb-dot").className = "dot dot-ice";
+      $("crumb-title").textContent = 'Màn 5.2" TURZX';
+      $("swap-dot").className = "dot dot-ice";
+      $("swap-label").textContent = "Aqua Computer";
+      renderSubnav("turzx-subnav", [
+        { id: "main", label: 'Màn 5.2" TURZX', dot: "dot-ice" },
+      ], "main", () => {});
       turzxEnter();
     } else if (view === "aqua") {
       $("crumb-dot").className = "dot dot-ice";
@@ -328,6 +352,8 @@
     } else {
       refreshMbLcdPreview(true);
       refreshGpuHero(true);
+      turzxSyncHomeThumb();
+      vgaSyncHomeStatus();
     }
   }
 
@@ -390,6 +416,7 @@
     mapRow("mb_fan", "st-dot-mb-fan", "st-sub-mb-fan", "st-txt-mb-fan");
     mapRow("vga_sensor", "st-dot-vga-sensor", "st-sub-vga-sensor", "st-txt-vga-sensor", "Trực tiếp");
     turzxSyncHomeStatus(st.turzx);
+    vgaSyncHomeStatus();
 
     // Main Vitrine Telemetry
     $("mb-t-cpu").textContent = fmtDeg(tel.cpu_temp);
@@ -430,6 +457,11 @@
     setTxt("gpu-t-vram", tel.gpu_vram != null ? `${tel.gpu_vram}%` : "--%");
     setTxt("gpu-t-pwr", tel.gpu_power != null ? `${tel.gpu_power} W` : "-- W");
     setTxt("gpu-t-fan", tel.gpu_fan != null ? `${tel.gpu_fan}` : "--");
+    vgaRecordTelemetry(tel);
+    if (state.view === "gpu") {
+      if (state.gpuSub === "info") renderGpuInfoCharts();
+      else if (state.gpuSub === "fan" && !state.activeDrag) vgaUpdateFanLive();
+    }
 
     // Upload progress bar (Main 5" LCD)
     const up = tel.upload || {};
@@ -718,7 +750,7 @@
     "mb-sub-led": "btn-mb-led-apply",
     "mb-sub-fan": "btn-fan-apply",
     "mb-sub-ssd": "btn-ssd-apply",
-    "gpu-sub-turzx": "btn-turzx-apply",
+    "turzx-sub-main": "btn-turzx-apply",
   };
   const dockDirty = {};
   function dockSetDirty(subId, dirty) {
@@ -730,7 +762,7 @@
       const ws = dock.parentElement;
       const sub = [...ws.querySelectorAll(".subpanel")].find((p) => !p.classList.contains("hidden"));
       const sid = sub ? sub.id : "";
-      const turzxUnsupported = sid === "gpu-sub-turzx" && !(state.cfg && state.cfg.turzx);
+      const turzxUnsupported = sid === "turzx-sub-main" && !(state.cfg && state.cfg.turzx);
       Object.entries(DOCK_APPLY).forEach(([k, bid]) => {
         const b = $(bid);
         if (b && b.parentElement === dock.querySelector(".ad-btns")) {
@@ -753,7 +785,7 @@
     });
   }
   function setupApplyDocks() {
-    ["mb-workspace", "gpu-workspace"].forEach((wsId) => {
+    ["mb-workspace", "turzx-workspace"].forEach((wsId) => {
       const ws = $(wsId);
       if (!ws || ws.querySelector(".apply-dock")) return;
       const dock = document.createElement("div");
@@ -765,8 +797,8 @@
         if (!b) return;
         dock.querySelector(".ad-btns").appendChild(b);
         new MutationObserver(refreshDocks).observe(sub, { attributes: true, attributeFilter: ["class"] });
-        b.addEventListener("click", () => { if (sub.id !== "mb-sub-lcd" && sub.id !== "gpu-sub-turzx") dockSetDirty(sub.id, false); });
-        if (sub.id === "mb-sub-lcd" || sub.id === "gpu-sub-turzx") return; // LCD main và TURZX tự quản lý trạng thái nháp
+        b.addEventListener("click", () => { if (sub.id !== "mb-sub-lcd" && sub.id !== "turzx-sub-main") dockSetDirty(sub.id, false); });
+        if (sub.id === "mb-sub-lcd" || sub.id === "turzx-sub-main") return; // LCD main và TURZX tự quản lý trạng thái nháp
         const mark = (e) => { if (!(e && e.target && e.target.closest && e.target.closest("[data-nodirty]"))) dockSetDirty(sub.id, true); };
         sub.addEventListener("input", mark);
         sub.addEventListener("change", mark);
@@ -2550,7 +2582,7 @@
           <span class="fan-mode-tag">${modeLabel[c.mode] || "BIOS"}</span>
         </div>
         <div class="fan-card-rpm" id="fan-rpm-${cid}">${rpm} <span style="font-size:11px;color:var(--text-muted)">RPM</span></div>
-        <div class="fan-card-sub" id="fan-sub-${cid}">${pct}% · ${esc(spot ? spot.where : "")}</div>
+        <div class="fan-card-sub" id="fan-sub-${cid}"><span id="fan-pct-${cid}">${pct}%</span> · ${esc(spot ? spot.where : "")}</div>
       `;
       btn.addEventListener("click", () => {
         fc.sel = cid;
@@ -2760,6 +2792,8 @@
     snaps.forEach((s) => {
       const rEl = document.getElementById(`fan-rpm-${s.id}`);
       if (rEl) rEl.innerHTML = `${Math.round(s.rpm)} <span style="font-size:11px;color:var(--text-muted)">RPM</span>`;
+      const pEl = document.getElementById(`fan-pct-${s.id}`);
+      if (pEl) pEl.textContent = `${Math.round(s.pwm)}%`;
     });
     const fc = state.cfg.mb_fan;
     const c = fc.channels[String(fc.sel || "0")];
@@ -3213,17 +3247,85 @@
     return turzx.types.find((t) => t.type === typeName) || null;
   }
 
+  const turzxHomeThumb = { activeId: null, loading: false };
+
+  function turzxSetHomeThumbImg(png) {
+    const img = $("home-turzx-thumb-img");
+    const ph = $("home-turzx-thumb-ph");
+    if (!img || !ph) return;
+    if (png) {
+      img.src = png;
+      img.classList.remove("hidden");
+      ph.classList.add("hidden");
+    } else {
+      img.removeAttribute("src");
+      img.classList.add("hidden");
+      ph.classList.remove("hidden");
+    }
+  }
+
+  async function turzxSyncHomeThumb(force = false) {
+    const ph = $("home-turzx-thumb-ph");
+    if (!turzxHasCfg()) {
+      turzxHomeThumb.activeId = null;
+      if (ph) ph.textContent = "Chưa hỗ trợ";
+      turzxSetHomeThumbImg(null);
+      return;
+    }
+    const tz = state.cfg.turzx;
+    const activeId = tz.active && tz.layouts && tz.layouts[tz.active]
+      ? tz.active
+      : Object.keys(tz.layouts || {})[0] || null;
+    if (!activeId) {
+      turzxHomeThumb.activeId = null;
+      if (ph) ph.textContent = "Chưa có bố cục";
+      turzxSetHomeThumbImg(null);
+      return;
+    }
+    if (!force && turzxHomeThumb.activeId === activeId) return;
+    if (!force && turzx.thumbs[activeId]) {
+      turzxHomeThumb.activeId = activeId;
+      turzxSetHomeThumbImg(turzx.thumbs[activeId]);
+      return;
+    }
+    const fn = turzxApiFn("turzx_preview");
+    if (!fn) {
+      if (ph) ph.textContent = "Chưa có ảnh xem trước";
+      turzxSetHomeThumbImg(null);
+      return;
+    }
+    if (turzxHomeThumb.loading && !force) return;
+    turzxHomeThumb.loading = true;
+    turzxHomeThumb.activeId = activeId;
+    try {
+      const res = await fn(activeId);
+      if (res && res.ok && res.png) {
+        turzx.thumbs[activeId] = res.png;
+        if (turzxHomeThumb.activeId === activeId) {
+          turzxSetHomeThumbImg(res.png);
+        }
+      } else if (turzxHomeThumb.activeId === activeId) {
+        if (ph) ph.textContent = "Chưa có ảnh xem trước";
+        turzxSetHomeThumbImg(null);
+      }
+    } catch (_) {
+      if (turzxHomeThumb.activeId === activeId) {
+        if (ph) ph.textContent = "Chưa có ảnh xem trước";
+        turzxSetHomeThumbImg(null);
+      }
+    } finally {
+      turzxHomeThumb.loading = false;
+    }
+  }
+
   function turzxSyncHomeStatus(telTurzx) {
     const dot = $("st-dot-turzx"), sub = $("st-sub-turzx"), txt = $("st-txt-turzx");
-    const vfDot = $("gpu-vf-turzx-dot"), vfTitle = $("gpu-vf-turzx-title"), vfSub = $("gpu-vf-turzx-sub");
 
     if (!turzxHasCfg()) {
       if (dot) dot.className = "dot dot-muted";
       if (sub) sub.textContent = "Backend cũ chưa hỗ trợ";
       if (txt) { txt.textContent = "Chưa hỗ trợ"; txt.classList.add("offline"); }
-      if (vfDot) vfDot.className = "dot dot-muted";
-      if (vfTitle) vfTitle.textContent = 'Màn phụ 5.2" TURZX';
-      if (vfSub) vfSub.textContent = "Chưa hỗ trợ";
+      turzxSyncHomeThumb();
       return;
     }
 
@@ -3242,15 +3344,7 @@
       txt.textContent = ok ? "Hoạt động" : (info ? "Chưa kết nối" : "Chờ kết nối");
       txt.classList.toggle("offline", !ok);
     }
-
-    if (vfDot) vfDot.className = "dot " + (ok ? "dot-emerald" : "dot-muted");
-    if (vfTitle) vfTitle.textContent = ok ? 'Màn 5.2" đã kết nối' : 'Màn phụ 5.2" TURZX';
-    if (vfSub) {
-      const nat = (info && Array.isArray(info.native) && info.native.length === 2)
-        ? `${info.native[0]} × ${info.native[1]}`
-        : "720 × 1280";
-      vfSub.textContent = `${nat} · ${activeName}`;
-    }
+    turzxSyncHomeThumb();
   }
 
   function turzxUpdateHistButtons() {
@@ -3330,7 +3424,7 @@
 
   function turzxQueueSave(patch, opts = {}) {
     if (!turzxHasCfg()) return;
-    dockSetDirty("gpu-sub-turzx", true);
+    dockSetDirty("turzx-sub-main", true);
     turzx.pendingPatch = turzxMergePatch(turzx.pendingPatch, patch);
     if (opts.previewAfter !== false) turzx.pendingPreview = true;
     if (turzx.saveTimer) {
@@ -3367,7 +3461,7 @@
         state.cfg.turzx = res.turzx;
         turzxEnsureEditId();
       }
-      if (needPreview && state.view === "gpu" && state.gpuSub === "turzx") {
+      if (needPreview && state.view === "turzx") {
         turzxFetchPreview(true);
       }
       return res || { ok: true };
@@ -3414,7 +3508,7 @@
     turzxStopAutoPreview();
     if (!turzxHasCfg()) return;
     turzx.previewTimer = setInterval(() => {
-      if (state.view !== "gpu" || state.gpuSub !== "turzx") {
+      if (state.view !== "turzx") {
         turzxStopAutoPreview();
         return;
       }
@@ -3434,7 +3528,7 @@
     if (!turzxHasCfg()) return;
     const ids = Object.keys(state.cfg.turzx.layouts || {});
     for (const id of ids) {
-      if (state.view !== "gpu" || state.gpuSub !== "turzx") return;
+      if (state.view !== "turzx") return;
       if (turzx.thumbs[id]) continue;
       await turzxFetchPreview(true, id);
     }
@@ -3454,7 +3548,7 @@
     }
     turzxRenderTopbar();
     turzxSyncHomeStatus(state.tel && state.tel.status && state.tel.status.turzx);
-    if (turzx.inspTab === "layout" && state.view === "gpu") turzxRenderInspector();
+    if (turzx.inspTab === "layout" && state.view === "turzx") turzxRenderInspector();
   }
 
   async function turzxLoadTypes() {
@@ -3472,7 +3566,7 @@
       } catch (_) {}
     }
     turzxRenderAddToolbar();
-    if (state.view === "gpu" && state.gpuSub === "turzx") turzxRenderInspector();
+    if (state.view === "turzx") turzxRenderInspector();
   }
 
   async function turzxLoadSources() {
@@ -3504,7 +3598,7 @@
     refreshDocks();
 
     await Promise.all([turzxLoadInfo(), turzxLoadTypes(), turzxLoadSources()]);
-    if (state.view !== "gpu" || state.gpuSub !== "turzx") return;
+    if (state.view !== "turzx") return;
     turzxRenderAll();
     turzxFetchPreview(true);
     turzxPrefetchThumbs();
@@ -3523,7 +3617,7 @@
     const wrap = $("turzx-stage-wrap");
     if (wrap && typeof ResizeObserver !== "undefined") {
       new ResizeObserver(() => {
-        if (state.view === "gpu" && state.gpuSub === "turzx") turzxFitCanvas();
+        if (state.view === "turzx") turzxFitCanvas();
       }).observe(wrap);
     }
   }
@@ -3659,9 +3753,15 @@
           </div>
         </div>
         <div class="turzx-lib-btns">
-          <button class="turzx-card-btn btn-tz-ren" type="button" title="Đổi tên">&#9998;</button>
-          <button class="turzx-card-btn btn-tz-dup" type="button" title="Nhân bản">&#10697;</button>
-          <button class="turzx-card-btn danger btn-tz-del" type="button" title="Xoá bố cục" ${ids.length <= 1 ? "disabled" : ""}>&#10005;</button>
+          <button class="turzx-card-btn btn-tz-ren" type="button" title="Đổi tên" aria-label="Đổi tên">
+            <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M11.5 2.5l2 2L5 13H3v-2l8.5-8.5z"/></svg>
+          </button>
+          <button class="turzx-card-btn btn-tz-dup" type="button" title="Nhân bản" aria-label="Nhân bản">
+            <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 5.5V3.5A1.5 1.5 0 0 0 9 2H3.5A1.5 1.5 0 0 0 2 3.5V9a1.5 1.5 0 0 0 1.5 1.5h2"/></svg>
+          </button>
+          <button class="turzx-card-btn danger btn-tz-del" type="button" title="Xoá bố cục" aria-label="Xoá bố cục" ${ids.length <= 1 ? "disabled" : ""}>
+            <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+          </button>
         </div>
       `;
 
@@ -3717,7 +3817,7 @@
           const newId = res.id || Object.keys(res.turzx.layouts || {}).find((k) => !oldKeys.has(k));
           if (newId) turzx.editId = newId;
           turzx.selectedId = null;
-          dockSetDirty("gpu-sub-turzx", true);
+          dockSetDirty("turzx-sub-main", true);
           turzxRenderAll();
           turzxFetchPreview(true);
           toast("Đã nhân bản bố cục.");
@@ -3739,7 +3839,7 @@
           if (turzx.editId === id) turzx.editId = null;
           turzx.selectedId = null;
           turzxEnsureEditId();
-          dockSetDirty("gpu-sub-turzx", true);
+          dockSetDirty("turzx-sub-main", true);
           turzxRenderAll();
           turzxFetchPreview(true);
           toast("Đã xoá bố cục.");
@@ -4833,7 +4933,7 @@
       if (res.id) turzx.editId = res.id;
       turzx.selectedId = null;
       turzx.inspTab = "layout";
-      dockSetDirty("gpu-sub-turzx", true);
+      dockSetDirty("turzx-sub-main", true);
       turzxRenderAll();
       turzxFetchPreview(true);
       toast(templateId ? `Đã thêm từ mẫu "${name || templateId}".` : "Đã tạo bố cục trống.");
@@ -4957,21 +5057,22 @@
       try {
         const res = await fn();
         if (res && res.ok) {
-          dockSetDirty("gpu-sub-turzx", false);
+          dockSetDirty("turzx-sub-main", false);
+          turzxHomeThumb.activeId = null;
           toast('Đã áp dụng cấu hình màn 5.2" TURZX.');
         } else {
-          dockSetDirty("gpu-sub-turzx", true);
+          dockSetDirty("turzx-sub-main", true);
           toast((res && res.error) || 'Lỗi áp dụng màn 5.2" TURZX.', true);
         }
       } catch (e) {
-        dockSetDirty("gpu-sub-turzx", true);
+        dockSetDirty("turzx-sub-main", true);
         toast((e && e.message) || 'Lỗi áp dụng màn 5.2" TURZX.', true);
       }
     });
 
     // Keyboard shortcuts for WYSIWYG canvas
     document.addEventListener("keydown", (ev) => {
-      if (state.view !== "gpu" || state.gpuSub !== "turzx" || !turzxHasCfg()) return;
+      if (state.view !== "turzx" || !turzxHasCfg()) return;
       const tplM = $("turzx-tpl-modal");
       if (tplM && !tplM.classList.contains("hidden")) {
         if (ev.key === "Escape") tplM.classList.add("hidden");
@@ -5398,6 +5499,7 @@
   const aqua = {
     loaded: false,
     loading: false,
+    stopBusy: false,
     apiMissing: false,
     info: null,
     live: null,
@@ -5899,6 +6001,15 @@
     const asBanner = $("aqua-aquasuite-banner");
     if (asBanner) {
       asBanner.classList.toggle("hidden", !(live && live.aquasuite));
+    }
+    const stopBtn = $("btn-aqua-stop-suite");
+    if (stopBtn) {
+      const hasStopApi = !!aquaApi("aqua_stop_suite");
+      stopBtn.classList.toggle("hidden", !hasStopApi);
+      if (hasStopApi) {
+        stopBtn.disabled = !!aqua.stopBusy;
+        stopBtn.textContent = aqua.stopBusy ? "Đang tắt…" : "Tắt aquasuite";
+      }
     }
 
     // Empty / API missing banner
@@ -7161,6 +7272,66 @@
     }
   }
 
+  // -------------------- Stop aquasuite --------------------
+  async function aquaStopSuite() {
+    if (aqua.stopBusy) return;
+    const fn = aquaApi("aqua_stop_suite");
+    if (!fn) {
+      toast("Chưa có dữ liệu (API chưa sẵn sàng).", true);
+      return;
+    }
+    const ok = await askConfirm({
+      eyebrow: "AQUASUITE",
+      title: "Tắt aquasuite",
+      message: "Tắt aquasuite chạy ngầm? Cảnh báo và tự động hoá của aquasuite sẽ ngừng cho tới khi bạn mở lại hoặc khởi động lại Windows. Cài đặt lưu trong D5 NEXT và LEAKSHIELD giữ nguyên.",
+      okText: "Tắt aquasuite",
+      cancelText: "Huỷ",
+    });
+    if (!ok) return;
+
+    // Khoa nut trong luc goi API de chan double click
+    aqua.stopBusy = true;
+    const stopBtn = $("btn-aqua-stop-suite");
+    if (stopBtn) {
+      stopBtn.disabled = true;
+      stopBtn.textContent = "Đang tắt…";
+    }
+    aquaUpdateHeroLive();
+
+    try {
+      const res = await fn();
+      if (res && res.ok) {
+        const running = typeof res.running === "boolean" ? res.running : false;
+        // Cap nhat live dang nho dem de banner tat ngay
+        if (aqua.live && typeof aqua.live === "object") aqua.live.aquasuite = running;
+        if (aqua.info && aqua.info.live && typeof aqua.info.live === "object") aqua.info.live.aquasuite = running;
+        if (state.tel && state.tel.aqua && typeof state.tel.aqua === "object") state.tel.aqua.aquasuite = running;
+        aquaRenderAll();
+        aquaUpdateHeroLive();
+        toast("Đã tắt aquasuite");
+        if (!aqua.loading) await aquaLoadInfo(true, false);
+        else setTimeout(() => { if (!aqua.loading) aquaLoadInfo(true, false); }, 350);
+      } else {
+        if (res && typeof res.running === "boolean") {
+          if (aqua.live && typeof aqua.live === "object") aqua.live.aquasuite = res.running;
+          if (aqua.info && aqua.info.live && typeof aqua.info.live === "object") aqua.info.live.aquasuite = res.running;
+          if (state.tel && state.tel.aqua && typeof state.tel.aqua === "object") state.tel.aqua.aquasuite = res.running;
+        }
+        toast((res && res.error) ? String(res.error) : "Không tắt được aquasuite.", true);
+        aquaUpdateHeroLive();
+      }
+    } catch (e) {
+      toast((e && e.message) || "Không tắt được aquasuite.", true);
+    } finally {
+      aqua.stopBusy = false;
+      if (stopBtn) {
+        stopBtn.disabled = false;
+        stopBtn.textContent = "Tắt aquasuite";
+      }
+      aquaUpdateHeroLive();
+    }
+  }
+
   // -------------------- Restore Device Backup --------------------
   async function aquaRestoreDevice(device) {
     if (!aquaDeviceConfigurable(device)) return;
@@ -7219,6 +7390,719 @@
   }
 
   // =========================================================================
+  //  VGA CONTROL (THONG SO, LED, FAN — ROG ASTRAL RTX 5080)
+  // =========================================================================
+  const VGA_HIST_MAX = 180; // ~3 phut (1 mau/giay)
+  const VGA_LED_MODES = [
+    { key: "static", label: "Tĩnh" },
+    { key: "breathing", label: "Thở" },
+    { key: "rainbow", label: "Cầu vồng" },
+    { key: "off", label: "Tắt đèn" },
+  ];
+  const VGA_UNSUP_REASON = "Bản này chưa hỗ trợ";
+  const VGA_CTL_DEFAULT = {
+    led: { enabled: false, mode: "static", color: "#FF0000", brightness: 100, speed: 50 },
+    fan: { enabled: false, mode: "fixed", fixed_pct: 40, curve: [[30, 30], [50, 40], [65, 60], [80, 100]] },
+  };
+  const vgaCtl = {
+    info: null,       // { ok, led: { supported, verified, reason, firmware, count }, fan: { supported, reason, count, min_pct, max_pct, pct, rpm } }
+    loading: false,
+    saveTimer: null,
+    pendingPatch: null,
+    lastSaved: null,  // Ban sao cau hinh da luu gan nhat de hoan lai khi luu loi
+    lastSavedSeq: 0,
+    seq: 0,           // Dem thu tu thao tac nguoi dung, chan phan hoi cu de thao tac moi
+  };
+
+  function vgaCloneCfg(v) {
+    const src = (v && typeof v === "object") ? v : {};
+    const l = (src.led && typeof src.led === "object") ? src.led : {};
+    const f = (src.fan && typeof src.fan === "object") ? src.fan : {};
+    const curve = Array.isArray(f.curve) && f.curve.length >= 2
+      ? f.curve.map((p) => [Number(p[0]), Number(p[1])])
+      : VGA_CTL_DEFAULT.fan.curve.map((p) => [...p]);
+    return {
+      led: {
+        enabled: !!l.enabled,
+        mode: VGA_LED_MODES.some((m) => m.key === l.mode) ? l.mode : VGA_CTL_DEFAULT.led.mode,
+        color: (typeof l.color === "string" && /^#[0-9a-fA-F]{6}$/.test(l.color)) ? l.color : VGA_CTL_DEFAULT.led.color,
+        brightness: Number.isFinite(Number(l.brightness))
+          ? Math.max(0, Math.min(100, Math.round(Number(l.brightness))))
+          : VGA_CTL_DEFAULT.led.brightness,
+        speed: Number.isFinite(Number(l.speed))
+          ? Math.max(0, Math.min(100, Math.round(Number(l.speed))))
+          : VGA_CTL_DEFAULT.led.speed,
+      },
+      fan: {
+        enabled: !!f.enabled,
+        mode: (f.mode === "fixed" || f.mode === "curve") ? f.mode : VGA_CTL_DEFAULT.fan.mode,
+        fixed_pct: Number.isFinite(Number(f.fixed_pct))
+          ? Math.max(0, Math.min(100, Math.round(Number(f.fixed_pct))))
+          : VGA_CTL_DEFAULT.fan.fixed_pct,
+        curve,
+      },
+    };
+  }
+
+  function vgaEnsureCfg() {
+    if (!state.cfg) return vgaCloneCfg(null);
+    if (!state.cfg.vga || typeof state.cfg.vga !== "object") state.cfg.vga = {};
+    const v = state.cfg.vga;
+    if (!v.led || typeof v.led !== "object") v.led = {};
+    const led = v.led;
+    led.enabled = !!led.enabled;
+    if (!VGA_LED_MODES.some((m) => m.key === led.mode)) led.mode = VGA_CTL_DEFAULT.led.mode;
+    if (typeof led.color !== "string" || !/^#[0-9a-fA-F]{6}$/.test(led.color)) led.color = VGA_CTL_DEFAULT.led.color;
+    led.brightness = Number.isFinite(Number(led.brightness))
+      ? Math.max(0, Math.min(100, Math.round(Number(led.brightness))))
+      : VGA_CTL_DEFAULT.led.brightness;
+    led.speed = Number.isFinite(Number(led.speed))
+      ? Math.max(0, Math.min(100, Math.round(Number(led.speed))))
+      : VGA_CTL_DEFAULT.led.speed;
+
+    if (!v.fan || typeof v.fan !== "object") v.fan = {};
+    const fan = v.fan;
+    fan.enabled = !!fan.enabled;
+    if (fan.mode !== "fixed" && fan.mode !== "curve") fan.mode = VGA_CTL_DEFAULT.fan.mode;
+    fan.fixed_pct = Number.isFinite(Number(fan.fixed_pct))
+      ? Math.max(0, Math.min(100, Math.round(Number(fan.fixed_pct))))
+      : VGA_CTL_DEFAULT.fan.fixed_pct;
+    if (!Array.isArray(fan.curve) || fan.curve.length < 2) {
+      fan.curve = VGA_CTL_DEFAULT.fan.curve.map((p) => [...p]);
+    }
+    if (!vgaCtl.lastSaved) vgaCtl.lastSaved = vgaCloneCfg(v);
+    return v;
+  }
+
+  function vgaNormInfo(res) {
+    if (!res || typeof res !== "object" || res.ok === false) {
+      const r = (res && res.error) ? String(res.error) : VGA_UNSUP_REASON;
+      return {
+        ok: false,
+        led: { supported: false, verified: false, reason: r, firmware: "", count: 0 },
+        fan: { supported: false, reason: r, count: 0, min_pct: 30, max_pct: 100, pct: [], rpm: [] },
+      };
+    }
+    const li = (res.led && typeof res.led === "object") ? res.led : {};
+    const fi = (res.fan && typeof res.fan === "object") ? res.fan : {};
+    return {
+      ok: true,
+      led: {
+        supported: !!li.supported,
+        verified: li.verified !== undefined ? !!li.verified : !!li.firmware,
+        reason: li.reason ? String(li.reason) : (li.supported ? "" : VGA_UNSUP_REASON),
+        firmware: li.firmware ? String(li.firmware) : "",
+        count: Number(li.count) || 0,
+      },
+      fan: {
+        supported: !!fi.supported,
+        reason: fi.reason ? String(fi.reason) : (fi.supported ? "" : VGA_UNSUP_REASON),
+        count: Number(fi.count) || 0,
+        min_pct: fi.min_pct != null && Number.isFinite(Number(fi.min_pct)) ? Math.max(0, Math.min(100, Math.round(Number(fi.min_pct)))) : 30,
+        max_pct: fi.max_pct != null && Number.isFinite(Number(fi.max_pct)) ? Math.max(10, Math.min(100, Math.round(Number(fi.max_pct)))) : 100,
+        pct: Array.isArray(fi.pct) ? fi.pct : [],
+        rpm: Array.isArray(fi.rpm) ? fi.rpm : [],
+      },
+    };
+  }
+
+  async function vgaLoadInfo() {
+    if (vgaCtl.loading) return;
+    vgaCtl.loading = true;
+    try {
+      const fn = api() && typeof api().vga_ctl_info === "function" ? api().vga_ctl_info : null;
+      if (!fn) {
+        vgaCtl.info = vgaNormInfo(null);
+      } else {
+        const res = await fn();
+        vgaCtl.info = vgaNormInfo(res);
+      }
+    } catch (_) {
+      vgaCtl.info = vgaNormInfo(null);
+    } finally {
+      vgaCtl.loading = false;
+    }
+    vgaSyncHomeStatus();
+    if (state.view === "gpu") {
+      if (state.gpuSub === "led") renderGpuLedPanel();
+      else if (state.gpuSub === "fan") renderGpuFanPanel();
+    }
+  }
+
+  function vgaMergePatch(base, add) {
+    const out = Object.assign({}, base || {});
+    if (add && add.led) out.led = Object.assign({}, out.led || {}, add.led);
+    if (add && add.fan) out.fan = Object.assign({}, out.fan || {}, add.fan);
+    return out;
+  }
+
+  function vgaRollbackToSaved() {
+    const snap = vgaCloneCfg(vgaCtl.lastSaved);
+    if (state.cfg) state.cfg.vga = snap;
+    vgaEnsureCfg();
+    vgaSyncHomeStatus();
+    if (state.view === "gpu") {
+      if (state.gpuSub === "led") renderGpuLedPanel();
+      else if (state.gpuSub === "fan") renderGpuFanPanel();
+    }
+  }
+
+  // Moi lan luu cho lan truoc xong, de hoan ve lastSaved luon dung voi may chu.
+  function vgaFlushSave() {
+    vgaCtl.saveChain = (vgaCtl.saveChain || Promise.resolve()).then(vgaFlushSaveNow);
+    return vgaCtl.saveChain;
+  }
+
+  async function vgaFlushSaveNow() {
+    if (vgaCtl.saveTimer) {
+      clearTimeout(vgaCtl.saveTimer);
+      vgaCtl.saveTimer = null;
+    }
+    const patch = vgaCtl.pendingPatch;
+    vgaCtl.pendingPatch = null;
+    if (!patch) return { ok: true };
+    const reqSeq = vgaCtl.seq;
+    const fn = api() && typeof api().vga_ctl_save === "function" ? api().vga_ctl_save : null;
+    if (!fn) {
+      if (reqSeq === vgaCtl.seq && !vgaCtl.pendingPatch) vgaRollbackToSaved();
+      toast(VGA_UNSUP_REASON, true);
+      return { ok: false, error: VGA_UNSUP_REASON };
+    }
+    try {
+      const res = await fn(patch);
+      if (res && res.ok) {
+        if (reqSeq >= vgaCtl.lastSavedSeq) {
+          vgaCtl.lastSavedSeq = reqSeq;
+          vgaCtl.lastSaved = vgaCloneCfg(res.vga || vgaEnsureCfg());
+        }
+        // Chi ap phan hoi ve state neu khong co thao tac moi hon cua nguoi dung
+        if (reqSeq === vgaCtl.seq && !vgaCtl.pendingPatch) {
+          if (res.vga && state.cfg) {
+            state.cfg.vga = vgaCloneCfg(res.vga);
+            vgaEnsureCfg();
+          }
+          vgaSyncHomeStatus();
+        }
+        return res;
+      }
+      if (reqSeq === vgaCtl.seq && !vgaCtl.pendingPatch) {
+        vgaRollbackToSaved();
+      }
+      toast((res && res.error) || "Không lưu được cấu hình card.", true);
+      return res || { ok: false };
+    } catch (e) {
+      if (reqSeq === vgaCtl.seq && !vgaCtl.pendingPatch) {
+        vgaRollbackToSaved();
+      }
+      toast((e && e.message) || VGA_UNSUP_REASON, true);
+      return { ok: false };
+    }
+  }
+
+  function vgaSave(patch) {
+    vgaCtl.seq += 1;
+    vgaCtl.pendingPatch = vgaMergePatch(vgaCtl.pendingPatch, patch);
+    vgaSyncHomeStatus();
+    return vgaFlushSave();
+  }
+
+  function vgaQueueSave(patch, delayMs = 250) {
+    vgaCtl.seq += 1;
+    vgaCtl.pendingPatch = vgaMergePatch(vgaCtl.pendingPatch, patch);
+    vgaSyncHomeStatus();
+    if (vgaCtl.saveTimer) clearTimeout(vgaCtl.saveTimer);
+    vgaCtl.saveTimer = setTimeout(() => {
+      vgaCtl.saveTimer = null;
+      vgaFlushSave();
+    }, delayMs);
+  }
+
+  function vgaLedModeLabel(mode) {
+    const m = VGA_LED_MODES.find((x) => x.key === mode);
+    return m ? m.label : "Tĩnh";
+  }
+
+  function vgaSyncHomeStatus() {
+    const cfg = vgaEnsureCfg();
+    const info = vgaCtl.info;
+
+    // LED trang chu
+    const lDot = $("st-dot-vga-led"), lSub = $("st-sub-vga-led"), lTxt = $("st-txt-vga-led");
+    if (lDot && lSub && lTxt) {
+      if (info && !info.led.supported) {
+        lDot.className = "dot dot-muted";
+        lSub.textContent = info.led.reason || VGA_UNSUP_REASON;
+        lTxt.textContent = "Không hỗ trợ";
+        lTxt.classList.add("offline");
+      } else if (!cfg.led.enabled) {
+        lDot.className = "dot dot-muted";
+        lSub.textContent = "Mặc định tắt";
+        lTxt.textContent = "Đang tắt";
+        lTxt.classList.add("offline");
+      } else {
+        lDot.className = "dot dot-emerald";
+        lSub.textContent = cfg.led.mode === "off"
+          ? "Tắt đèn"
+          : `${vgaLedModeLabel(cfg.led.mode)} · ${cfg.led.brightness}%`;
+        lTxt.textContent = "Hoạt động";
+        lTxt.classList.remove("offline");
+      }
+    }
+
+    // Fan trang chu
+    const fDot = $("st-dot-vga-fan"), fSub = $("st-sub-vga-fan"), fTxt = $("st-txt-vga-fan");
+    if (fDot && fSub && fTxt) {
+      if (info && !info.fan.supported) {
+        fDot.className = "dot dot-muted";
+        fSub.textContent = info.fan.reason || VGA_UNSUP_REASON;
+        fTxt.textContent = "Không hỗ trợ";
+        fTxt.classList.add("offline");
+      } else if (!cfg.fan.enabled) {
+        fDot.className = "dot dot-muted";
+        fSub.textContent = "Card tự quản";
+        fTxt.textContent = "Đang tắt";
+        fTxt.classList.add("offline");
+      } else {
+        fDot.className = "dot dot-emerald";
+        fSub.textContent = cfg.fan.mode === "fixed"
+          ? `Cố định ${cfg.fan.fixed_pct}%`
+          : "Đường cong GPU";
+        fTxt.textContent = "Hoạt động";
+        fTxt.classList.remove("offline");
+      }
+    }
+  }
+
+  function vgaRecordTelemetry(tel) {
+    if (!tel) return;
+    const h = state.gpuHist;
+    const pushVal = (arr, maxKey, raw) => {
+      if (raw == null || !isFinite(Number(raw))) return;
+      const v = Number(raw);
+      arr.push(v);
+      if (arr.length > VGA_HIST_MAX) arr.shift();
+      if (h[maxKey] == null || v > h[maxKey]) h[maxKey] = v;
+    };
+    pushVal(h.temp, "maxTemp", tel.gpu_temp);
+    pushVal(h.usage, "maxUsage", tel.gpu_usage);
+    pushVal(h.pwr, "maxPwr", tel.gpu_power);
+  }
+
+  function renderGpuSparkChart(boxId, pts, opts) {
+    const box = $(boxId);
+    if (!box) return;
+    const W = Math.max(220, Math.round(box.clientWidth || 440));
+    const H = 96;
+    if (!pts || pts.length < 2) {
+      const cur = pts && pts.length === 1 ? `${Math.round(pts[0])}${opts.unit}` : "--";
+      box.innerHTML = `<div class="gpu-chart-wait">Đang gom dữ liệu (${cur})...</div>`;
+      return;
+    }
+    const padL = 34, padR = 8, padT = 8, padB = 18;
+    const cw = W - padL - padR;
+    const ch = H - padT - padB;
+    const lo = opts.lo != null ? opts.lo : Math.max(0, Math.floor(Math.min(...pts) - 5));
+    const hi = opts.hi != null ? Math.max(opts.hi, Math.ceil(Math.max(...pts) + 5)) : Math.max(lo + 10, Math.ceil(Math.max(...pts) * 1.15));
+    const n = Math.max(pts.length, 60);
+    const x = (i) => padL + cw - (pts.length - 1 - i) * (cw / (n - 1));
+    const y = (v) => padT + ch - ((Math.max(lo, Math.min(hi, v)) - lo) / (hi - lo)) * ch;
+    const d = pts.map((v, i) => (i ? "L" : "M") + x(i).toFixed(1) + " " + y(v).toFixed(1)).join(" ");
+    const x0 = x(0).toFixed(1);
+    const xLast = x(pts.length - 1).toFixed(1);
+    const yLast = y(pts[pts.length - 1]).toFixed(1);
+    const gid = `gpug-${boxId}`;
+    const spanSec = n - 1;
+    const leftLbl = spanSec >= 120 ? `${Math.round(spanSec / 60)} phút trước` : `${spanSec} giây trước`;
+    box.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" style="display:block;width:100%">
+      <defs>
+        <linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="${opts.color}" stop-opacity="0.26"/>
+          <stop offset="100%" stop-color="${opts.color}" stop-opacity="0"/>
+        </linearGradient>
+      </defs>
+      <line x1="${padL}" y1="${padT}" x2="${W - padR}" y2="${padT}" stroke="var(--curve-grid)" stroke-width="1"/>
+      <line x1="${padL}" y1="${padT + ch / 2}" x2="${W - padR}" y2="${padT + ch / 2}" stroke="var(--curve-grid)" stroke-width="1"/>
+      <line x1="${padL}" y1="${padT + ch}" x2="${W - padR}" y2="${padT + ch}" stroke="var(--curve-grid)" stroke-width="1"/>
+      <text x="${padL - 5}" y="${padT + 8}" text-anchor="end" font-size="9.5" fill="var(--text-muted)">${hi}${opts.unit}</text>
+      <text x="${padL - 5}" y="${padT + ch}" text-anchor="end" font-size="9.5" fill="var(--text-muted)">${lo}${opts.unit}</text>
+      <path d="${d} L ${xLast} ${padT + ch} L ${x0} ${padT + ch} Z" fill="url(#${gid})"/>
+      <path d="${d}" fill="none" stroke="${opts.color}" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+      <circle cx="${xLast}" cy="${yLast}" r="3.2" fill="${opts.color}"/>
+      <text x="${padL}" y="${H - 3}" font-size="9.5" fill="var(--text-muted)">${leftLbl}</text>
+      <text x="${W - padR}" y="${H - 3}" text-anchor="end" font-size="9.5" fill="var(--text-muted)">bây giờ</text>
+    </svg>`;
+  }
+
+  function renderGpuInfoCharts() {
+    const h = state.gpuHist;
+    const tel = state.tel || {};
+    const setT = (id, v) => { const el = $(id); if (el) el.textContent = v; };
+    setT("gpu-ch-temp-now", tel.gpu_temp != null ? `${Math.round(tel.gpu_temp)}°C` : "--°C");
+    setT("gpu-ch-temp-max", h.maxTemp != null ? `Cao nhất ${Math.round(h.maxTemp)}°` : "Cao nhất --°");
+    setT("gpu-ch-usage-now", tel.gpu_usage != null ? `${Math.round(tel.gpu_usage)}%` : "--%");
+    setT("gpu-ch-usage-max", h.maxUsage != null ? `Cao nhất ${Math.round(h.maxUsage)}%` : "Cao nhất --%");
+    setT("gpu-ch-pwr-now", tel.gpu_power != null ? `${Math.round(tel.gpu_power)} W` : "-- W");
+    setT("gpu-ch-pwr-max", h.maxPwr != null ? `Cao nhất ${Math.round(h.maxPwr)} W` : "Cao nhất -- W");
+
+    renderGpuSparkChart("gpu-chart-temp", h.temp, { lo: 20, hi: 85, unit: "°", color: "var(--accent-2)" });
+    renderGpuSparkChart("gpu-chart-usage", h.usage, { lo: 0, hi: 100, unit: "%", color: "var(--accent-hi)" });
+    renderGpuSparkChart("gpu-chart-pwr", h.pwr, { lo: 0, hi: null, unit: "W", color: "var(--emerald)" });
+  }
+
+  function renderGpuLedPanel() {
+    const card = $("gpu-led-card");
+    if (!card) return;
+    const cfg = vgaEnsureCfg().led;
+    const info = vgaCtl.info ? vgaCtl.info.led : null;
+    const supported = info ? !!info.supported : false;
+    const reason = info ? (info.reason || VGA_UNSUP_REASON) : "Đang kiểm tra phần cứng...";
+    const active = supported && !!cfg.enabled;
+    const showColor = cfg.mode === "static" || cfg.mode === "breathing";
+    const showSpeed = cfg.mode === "breathing" || cfg.mode === "rainbow";
+    const metaParts = [];
+    if (info && info.supported) {
+      if (info.firmware) metaParts.push(`FW ${info.firmware}`);
+      else if (!info.verified) metaParts.push("Sẽ kiểm tra card khi bật");
+      if (info.count > 0) metaParts.push(`${info.count} vùng LED`);
+    }
+
+    card.innerHTML = `
+      <div class="panel-head-row">
+        <div>
+          <div class="micro-label">VGA ILLUMINATION</div>
+          <div class="panel-title-row">
+            <h2>LED ROG Astral RTX 5080</h2>
+            <span class="title-hint">${esc(metaParts.length ? metaParts.join(" · ") : "mặc định tắt để tránh gửi lệnh khi gắn block nước")}</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="vga-master-row">
+        <div class="vga-master-copy">
+          <strong>Điều khiển LED card</strong>
+          <span>${supported ? (active ? "Đang bật điều khiển LED từ Astryx" : "Mặc định tắt") : esc(reason)}</span>
+        </div>
+        <div class="vga-master-right">
+          <span class="vga-state-tag${active ? " on" : ""}">${supported ? (active ? "Đang bật" : "Đang tắt") : "Không hỗ trợ"}</span>
+          <button class="watch-switch" id="sw-vga-led-en" type="button" role="switch" aria-checked="${active ? "true" : "false"}" ${supported ? "" : "disabled"}><span class="knob"></span></button>
+        </div>
+      </div>
+
+      ${!supported ? `
+        <div class="vga-notice vga-notice-unsup">
+          <span class="dot dot-muted"></span>
+          <span>${esc(reason)}</span>
+        </div>
+      ` : (!active ? `
+        <div class="vga-notice">
+          <span class="dot dot-muted"></span>
+          <span>Đang tắt: Astryx không gửi lệnh nào tới card.</span>
+        </div>
+      ` : "")}
+
+      <div class="hairline hairline-tight"></div>
+
+      <div class="vga-ctl-body${active ? "" : " is-disabled"}" id="vga-led-body">
+        <div class="field-block">
+          <span class="field-label">Hiệu ứng</span>
+          <div class="seg-trough seg-compact vga-mode-seg" id="vga-led-mode-seg">
+            ${VGA_LED_MODES.map((m) => `<button type="button" data-mode="${m.key}" class="${cfg.mode === m.key ? "active" : ""}" ${active ? "" : "disabled"}>${esc(m.label)}</button>`).join("")}
+          </div>
+        </div>
+
+        <div class="vga-ctl-grid">
+          <div class="field-block${showColor ? "" : " vga-field-dim"}">
+            <span class="field-label">Màu sắc</span>
+            <div class="color-row">
+              <input class="color-input" id="col-vgaled" type="color" value="${esc(cfg.color)}" ${active && showColor ? "" : "disabled"} />
+              ${SWATCHES.map((sw) => `<button type="button" class="swatch-btn${cfg.color.toLowerCase() === sw.toLowerCase() ? " active" : ""}" data-sw="${sw}" style="background:${sw}" title="${sw}" ${active && showColor ? "" : "disabled"}></button>`).join("")}
+            </div>
+          </div>
+
+          <div class="field-block${cfg.mode === "off" ? " vga-field-dim" : ""}">
+            <span class="field-label">Độ sáng (<span id="val-vgaled-br">${cfg.brightness}</span>%)</span>
+            <div class="leica-track">
+              <input type="range" id="rng-vgaled-br" min="0" max="100" value="${cfg.brightness}" ${active && cfg.mode !== "off" ? "" : "disabled"} />
+            </div>
+          </div>
+
+          <div class="field-block${showSpeed ? "" : " vga-field-dim"}">
+            <span class="field-label">Tốc độ (<span id="val-vgaled-spd">${cfg.speed}</span>%)</span>
+            <div class="leica-track">
+              <input type="range" id="rng-vgaled-spd" min="0" max="100" value="${cfg.speed}" ${active && showSpeed ? "" : "disabled"} />
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+
+    const sw = card.querySelector("#sw-vga-led-en");
+    if (sw && supported) {
+      sw.addEventListener("click", async () => {
+        const cur = vgaEnsureCfg().led;
+        if (!cur.enabled) {
+          const ok = await askConfirm({
+            eyebrow: "ĐIỀU KHIỂN LED CARD",
+            title: "Bật điều khiển LED card đồ họa?",
+            message: "Tính năng này mặc định tắt vì card gắn block nước. Khi bật, Astryx sẽ bắt đầu gửi lệnh điều khiển LED xuống card.",
+            okText: "Bật điều khiển",
+            cancelText: "Giữ tắt",
+          });
+          if (!ok) return;
+          vgaEnsureCfg().led.enabled = true;
+          renderGpuLedPanel();
+          vgaSave({ led: { enabled: true } });
+        } else {
+          cur.enabled = false;
+          renderGpuLedPanel();
+          vgaSave({ led: { enabled: false } });
+        }
+      });
+    }
+
+    if (!active) return;
+
+    card.querySelectorAll("#vga-led-mode-seg button").forEach((b) => {
+      b.addEventListener("click", () => {
+        const cur = vgaEnsureCfg().led;
+        const mode = b.dataset.mode;
+        if (!mode || mode === cur.mode) return;
+        cur.mode = mode;
+        renderGpuLedPanel();
+        vgaSave({ led: { mode } });
+      });
+    });
+
+    const colInp = card.querySelector("#col-vgaled");
+    if (colInp) {
+      colInp.addEventListener("input", () => {
+        const cur = vgaEnsureCfg().led;
+        cur.color = colInp.value;
+        vgaQueueSave({ led: { color: cur.color } }, 250);
+      });
+      colInp.addEventListener("change", () => {
+        const cur = vgaEnsureCfg().led;
+        cur.color = colInp.value;
+        vgaSave({ led: { color: cur.color } });
+      });
+      card.querySelectorAll(".swatch-btn").forEach((b) => {
+        b.addEventListener("click", () => {
+          const cur = vgaEnsureCfg().led;
+          cur.color = b.dataset.sw;
+          colInp.value = cur.color;
+          renderGpuLedPanel();
+          vgaSave({ led: { color: cur.color } });
+        });
+      });
+    }
+
+    const brRng = card.querySelector("#rng-vgaled-br");
+    if (brRng) {
+      brRng.addEventListener("input", () => {
+        const cur = vgaEnsureCfg().led;
+        cur.brightness = Number(brRng.value);
+        const lbl = $("val-vgaled-br");
+        if (lbl) lbl.textContent = String(cur.brightness);
+        vgaQueueSave({ led: { brightness: cur.brightness } }, 250);
+      });
+      brRng.addEventListener("change", () => {
+        const cur = vgaEnsureCfg().led;
+        cur.brightness = Number(brRng.value);
+        vgaSave({ led: { brightness: cur.brightness } });
+      });
+    }
+
+    const spdRng = card.querySelector("#rng-vgaled-spd");
+    if (spdRng) {
+      spdRng.addEventListener("input", () => {
+        const cur = vgaEnsureCfg().led;
+        cur.speed = Number(spdRng.value);
+        const lbl = $("val-vgaled-spd");
+        if (lbl) lbl.textContent = String(cur.speed);
+        vgaQueueSave({ led: { speed: cur.speed } }, 250);
+      });
+      spdRng.addEventListener("change", () => {
+        const cur = vgaEnsureCfg().led;
+        cur.speed = Number(spdRng.value);
+        vgaSave({ led: { speed: cur.speed } });
+      });
+    }
+  }
+
+  function vgaFanLiveSummary(info) {
+    if (!info || !info.supported) return "";
+    const parts = [];
+    if (info.count > 0) parts.push(`${info.count} quạt`);
+    if (info.rpm && info.rpm.length) parts.push(info.rpm.map((r) => `${Math.round(r)} RPM`).join(" / "));
+    else if (info.pct && info.pct.length) parts.push(info.pct.map((p) => `${Math.round(p)}%`).join(" / "));
+    return parts.join(" · ");
+  }
+
+  function renderGpuFanPanel() {
+    const card = $("gpu-fan-card");
+    if (!card) return;
+    const cfg = vgaEnsureCfg().fan;
+    const info = vgaCtl.info ? vgaCtl.info.fan : null;
+    const supported = info ? !!info.supported : false;
+    const reason = info ? (info.reason || VGA_UNSUP_REASON) : "Đang kiểm tra phần cứng...";
+    const active = supported && !!cfg.enabled;
+    const minPct = info ? info.min_pct : 30;
+    const maxPct = info ? info.max_pct : 100;
+    const fixedPct = Math.max(minPct, Math.min(maxPct, cfg.fixed_pct));
+    const fanHint = vgaFanLiveSummary(info) || "mặc định tắt để card tự quản quạt";
+
+    card.innerHTML = `
+      <div class="panel-head-row">
+        <div>
+          <div class="micro-label">VGA THERMAL CONTROL</div>
+          <div class="panel-title-row">
+            <h2>Quạt ROG Astral RTX 5080</h2>
+            <span class="title-hint">${esc(fanHint)}</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="vga-master-row">
+        <div class="vga-master-copy">
+          <strong>Điều khiển quạt card</strong>
+          <span>${supported ? (active ? "Đang điều khiển quạt card từ Astryx" : "Card tự quản") : esc(reason)}</span>
+        </div>
+        <div class="vga-master-right">
+          <span class="vga-state-tag${active ? " on" : ""}">${supported ? (active ? "Đang bật" : "Card tự quản") : "Không hỗ trợ"}</span>
+          <button class="watch-switch" id="sw-vga-fan-en" type="button" role="switch" aria-checked="${active ? "true" : "false"}" ${supported ? "" : "disabled"}><span class="knob"></span></button>
+        </div>
+      </div>
+
+      ${!supported ? `
+        <div class="vga-notice vga-notice-unsup">
+          <span class="dot dot-muted"></span>
+          <span>${esc(reason)}</span>
+        </div>
+      ` : (!active ? `
+        <div class="vga-notice">
+          <span class="dot dot-muted"></span>
+          <span>Đang tắt: Astryx không gửi lệnh nào tới card.</span>
+        </div>
+      ` : "")}
+
+      <div class="hairline hairline-tight"></div>
+
+      <div class="vga-ctl-body${active ? "" : " is-disabled"}" id="vga-fan-body">
+        <div class="field-block">
+          <span class="field-label">Chế độ điều khiển</span>
+          <div class="seg-trough seg-compact vga-mode-seg" id="vga-fan-mode-seg">
+            <button type="button" data-mode="fixed" class="${cfg.mode === "fixed" ? "active" : ""}" ${active ? "" : "disabled"}>Cố định %</button>
+            <button type="button" data-mode="curve" class="${cfg.mode === "curve" ? "active" : ""}" ${active ? "" : "disabled"}>Đường cong theo nhiệt GPU</button>
+          </div>
+        </div>
+
+        ${cfg.mode === "fixed" ? `
+          <div class="field-block" style="margin-top:12px">
+            <span class="field-label">Tốc độ quạt cố định (<span id="val-vgafan-pct">${fixedPct}</span>%) &middot; dải ${minPct}%&ndash;${maxPct}%</span>
+            <div class="leica-track">
+              <input type="range" id="rng-vgafan-pct" min="${minPct}" max="${maxPct}" value="${fixedPct}" ${active ? "" : "disabled"} />
+            </div>
+          </div>
+        ` : `
+          <div class="vga-curve-wrap" style="margin-top:12px">
+            <div class="field-label" style="margin-bottom:6px">Đường cong tốc độ theo nhiệt độ GPU (kéo điểm để chỉnh)</div>
+            <div class="curve-box" id="vga-fan-curve-box"></div>
+          </div>
+        `}
+      </div>
+    `;
+
+    const sw = card.querySelector("#sw-vga-fan-en");
+    if (sw && supported) {
+      sw.addEventListener("click", async () => {
+        const cur = vgaEnsureCfg().fan;
+        if (!cur.enabled) {
+          const ok = await askConfirm({
+            eyebrow: "ĐIỀU KHIỂN QUẠT CARD",
+            title: "Bật điều khiển quạt card đồ họa?",
+            message: "Mặc định tắt để card tự quản quạt. Khi bật, Astryx sẽ gửi lệnh đặt tốc độ quạt xuống card.",
+            okText: "Bật điều khiển",
+            cancelText: "Giữ tắt",
+          });
+          if (!ok) return;
+          vgaEnsureCfg().fan.enabled = true;
+          renderGpuFanPanel();
+          vgaSave({ fan: { enabled: true } });
+        } else {
+          cur.enabled = false;
+          renderGpuFanPanel();
+          vgaSave({ fan: { enabled: false } });
+        }
+      });
+    }
+
+    if (cfg.mode === "curve") {
+      const box = card.querySelector("#vga-fan-curve-box");
+      const liveT = state.tel && state.tel.gpu_temp != null ? Number(state.tel.gpu_temp) : null;
+      const chProxy = { source: "gpu", pump: minPct > 0, min_pct: minPct, points: cfg.curve };
+      renderFanCurveSvg(box, chProxy, liveT, active, (pts) => {
+        const cur = vgaEnsureCfg().fan;
+        cur.curve = pts;
+        vgaSave({ fan: { curve: pts } });
+      });
+    }
+
+    if (!active) return;
+
+    card.querySelectorAll("#vga-fan-mode-seg button").forEach((b) => {
+      b.addEventListener("click", () => {
+        const cur = vgaEnsureCfg().fan;
+        const mode = b.dataset.mode;
+        if (!mode || mode === cur.mode) return;
+        cur.mode = mode;
+        renderGpuFanPanel();
+        vgaSave({ fan: { mode } });
+      });
+    });
+
+    const pctRng = card.querySelector("#rng-vgafan-pct");
+    if (pctRng) {
+      pctRng.addEventListener("input", () => {
+        const cur = vgaEnsureCfg().fan;
+        cur.fixed_pct = Number(pctRng.value);
+        const lbl = $("val-vgafan-pct");
+        if (lbl) lbl.textContent = String(cur.fixed_pct);
+        vgaQueueSave({ fan: { fixed_pct: cur.fixed_pct } }, 250);
+      });
+      pctRng.addEventListener("change", () => {
+        const cur = vgaEnsureCfg().fan;
+        cur.fixed_pct = Number(pctRng.value);
+        vgaSave({ fan: { fixed_pct: cur.fixed_pct } });
+      });
+    }
+  }
+
+  function vgaUpdateFanLive() {
+    const cfg = vgaEnsureCfg().fan;
+    if (cfg.mode !== "curve") return;
+    const box = $("vga-fan-curve-box");
+    if (!box) return;
+    const info = vgaCtl.info ? vgaCtl.info.fan : null;
+    const supported = info ? !!info.supported : false;
+    const active = supported && !!cfg.enabled;
+    const minPct = info ? info.min_pct : 30;
+    const liveT = state.tel && state.tel.gpu_temp != null ? Number(state.tel.gpu_temp) : null;
+    const chProxy = { source: "gpu", pump: minPct > 0, min_pct: minPct, points: cfg.curve };
+    renderFanCurveSvg(box, chProxy, liveT, active, (pts) => {
+      const cur = vgaEnsureCfg().fan;
+      cur.curve = pts;
+      vgaSave({ fan: { curve: pts } });
+    });
+  }
+
+  function vgaEnter() {
+    if (state.gpuSub === "info") renderGpuInfoCharts();
+    else if (state.gpuSub === "led") renderGpuLedPanel();
+    else if (state.gpuSub === "fan") renderGpuFanPanel();
+    vgaLoadInfo();
+  }
+
+  // =========================================================================
   //  GLOBAL EVENT WIRING & BOOTSTRAP
   // =========================================================================
   function bindStaticEvents() {
@@ -7242,11 +8126,12 @@
     $("btn-back-home").addEventListener("click", () => navigate("home"));
     $("btn-quick-swap").addEventListener("click", () => {
       if (state.view === "mb") navigate("gpu", state.gpuSub);
-      else if (state.view === "gpu") navigate("aqua");
+      else if (state.view === "gpu") navigate("turzx");
+      else if (state.view === "turzx") navigate("aqua");
       else navigate("mb", state.mbSub);
     });
     $("home-mb-trigger").addEventListener("click", () => navigate("mb", "lcd"));
-    $("home-gpu-trigger").addEventListener("click", () => navigate("gpu", "turzx"));
+    $("home-gpu-trigger").addEventListener("click", () => navigate("gpu", "info"));
     const homeAqua = $("home-aqua-trigger");
     if (homeAqua) {
       homeAqua.addEventListener("click", () => navigate("aqua"));
@@ -7259,6 +8144,8 @@
     }
     const aquaReload = $("btn-aqua-reload");
     if (aquaReload) aquaReload.addEventListener("click", () => aquaLoadInfo(true, true));
+    const aquaStopBtn = $("btn-aqua-stop-suite");
+    if (aquaStopBtn) aquaStopBtn.addEventListener("click", () => aquaStopSuite());
     const aquaRestD5 = $("btn-aqua-restore-d5");
     if (aquaRestD5) aquaRestD5.addEventListener("click", () => aquaRestoreDevice("d5"));
     const aquaRestLeak = $("btn-aqua-restore-leak");
@@ -7294,7 +8181,7 @@
         }
       });
     }
-    document.querySelectorAll(".chan-row[data-nav]").forEach((row) => {
+    document.querySelectorAll("[data-nav]").forEach((row) => {
       row.addEventListener("click", () => {
         const [v, s] = row.dataset.nav.split(":");
         navigate(v, s);
@@ -7592,7 +8479,7 @@
       if (state.view === "mb" && state.mbSub === "fan" && waterHasCfg()) {
         waterEnter();
       }
-      if (state.view === "gpu" && state.gpuSub === "turzx" && turzxHasCfg()) {
+      if (state.view === "turzx" && turzxHasCfg()) {
         turzxFetchPreview(true);
         turzxStartAutoPreview();
       }
@@ -7627,6 +8514,7 @@
       const data = await api().bootstrap();
       state.meta = data;
       state.cfg = data.cfg;
+      vgaCtl.lastSaved = vgaCloneCfg(vgaEnsureCfg());
       state.mbDraft = Object.assign({}, data.mb_draft);
 
       renderRigLine(data.rig);
@@ -7644,6 +8532,7 @@
       state.ready = true;
       applyTelemetry(data.telemetry);
       otaRefreshInfo();
+      vgaLoadInfo();
       navigate("home");
       startPolling();
     } catch (e) {

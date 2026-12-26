@@ -22,6 +22,7 @@ import turzx_screen as TS
 from turzx import quota
 
 FIXTURE = os.path.join(ROOT, "tests", "fixtures", "quota_state.json")
+LAYOUTS_REV3_FIXTURE = os.path.join(ROOT, "tests", "fixtures", "turzx_layouts_rev3.json")
 SAMPLE_DATA = {
     "cpu_temp": 55.4,
     "cpu_load": 7.4,
@@ -74,6 +75,12 @@ SAMPLE_DATA = {
     "quota_claude": 54.0,
     "quota_claude_5h": 54.0,
     "quota_claude_tuan": 64.0,
+    "quota_chatgpt": 84.0,
+    "quota_chatgpt_5h": 84.0,
+    "quota_chatgpt_tuan": 46.0,
+    "quota_chatgptbiz": 16.0,
+    "quota_chatgptbiz_5h": 16.0,
+    "quota_chatgptbiz_tuan": 76.0,
     "quota_gemini": 93.7,
     "quota_gemini_5h": 93.7,
     "quota_gemini_tuan": 98.2,
@@ -288,24 +295,104 @@ class TestTemplates(unittest.TestCase):
         required_quota = {
             "quota_claude_5h",
             "quota_claude_tuan",
+            "quota_chatgpt_5h",
+            "quota_chatgpt_tuan",
+            "quota_chatgptbiz_5h",
+            "quota_chatgptbiz_tuan",
             "quota_gemini_5h",
             "quota_gemini_tuan",
             "quota_opencode_5h",
             "quota_opencode_tuan",
         }
+        weekly_5 = {
+            "quota_claude_tuan",
+            "quota_chatgpt_tuan",
+            "quota_chatgptbiz_tuan",
+            "quota_gemini_tuan",
+            "quota_opencode_tuan",
+        }
         by_id = {t["id"]: t["layout"] for t in TS.templates()}
-        for tid in ("goc", "tongquan", "game", "doc", "rog", "cyberpunk", "ai_quota", "doc_tongquan2"):
+        full_ids = (
+            "goc", "tongquan", "game", "doc",
+            "rog", "rog_strix", "rog_strix_doc",
+            "rog_glacial", "rog_glacial_doc",
+            "rog_astral", "rog_astral_doc",
+            "cyberpunk", "ai_quota", "doc_tongquan2",
+        )
+        for tid in full_ids:
             with self.subTest(template=tid):
                 srcs = set(TS.layout_sources(by_id[tid]))
                 self.assertTrue(required_quota <= srcs, f"{tid} thiếu quota: {required_quota - srcs}")
+        for tid in ("toigian", "doc_toigian"):
+            with self.subTest(template=tid):
+                srcs = set(TS.layout_sources(by_id[tid]))
+                self.assertTrue(weekly_5 <= srcs, f"{tid} thiếu quota tuần: {weekly_5 - srcs}")
         self.assertIn("quota_opencode_thang", TS.layout_sources(by_id["ai_quota"]))
-        # các mẫu vẫn render an toàn khi thiếu file quota (giá trị None -> "--")
+        # khong con nhan OpenCode o bat ky mau nao
+        for tid, lay in by_id.items():
+            for w in lay["widgets"]:
+                p = w.get("props") or {}
+                for k in ("text", "label"):
+                    val = str(p.get(k) or "")
+                    self.assertNotIn("opencode", val.lower(), f"{tid}.{w['id']} còn chữ OpenCode: {val}")
+        # các mẫu vẫn render an toàn khi thiếu toàn bộ hoặc một phần quota, hoặc 100%
         empty_quota_data = {k: (None if k.startswith("quota_") else v) for k, v in SAMPLE_DATA.items()}
-        for tid in ("goc", "ai_quota", "toigian", "doc"):
+        partial_quota_data = {k: (None if k.startswith("quota_chatgpt") else v) for k, v in SAMPLE_DATA.items()}
+        full100_quota_data = {k: (100.0 if k.startswith("quota_") else v) for k, v in SAMPLE_DATA.items()}
+        for tid in ("goc", "ai_quota", "toigian", "doc_toigian", "doc", "rog_astral", "rog_astral_doc"):
             lay = by_id[tid]
             size = TS.CANVAS_SIZES[lay["orient"]]
-            img = TS.render(lay, empty_quota_data, SAMPLE_HISTORY, size, t=1766000000.0)
-            self.assertEqual(img.size, size)
+            for d in (empty_quota_data, partial_quota_data, full100_quota_data):
+                img = TS.render(lay, d, SAMPLE_HISTORY, size, t=1766000000.0)
+                self.assertEqual(img.size, size)
+
+    def test_templates_quota_typography_no_clip_longest_values(self):
+        # Moi widget quota co co chu >= 16px va khong bi cat/thu nho voi "100%" hay "--"
+        def _measure_w(txt, font, ls=0):
+            if ls > 0 and len(txt) > 1:
+                total = 0
+                for ch in txt:
+                    bb = TS._text_bbox(font, ch)
+                    total += (bb[2] - bb[0]) + ls
+                return max(0, total - ls)
+            bb = TS._text_bbox(font, txt)
+            return bb[2] - bb[0]
+
+        for t in TS.templates():
+            tid = t["id"]
+            lay = t["layout"]
+            for w in lay["widgets"]:
+                p = w.get("props") or {}
+                src = str(p.get("source") or "")
+                wid = str(w.get("id") or "")
+                is_quota_w = src.startswith("quota_") or wid.startswith("q_") or tid == "ai_quota"
+                if not is_quota_w:
+                    continue
+                if w["type"] == "text":
+                    sz = int(p.get("size", 24))
+                    self.assertGreaterEqual(sz, 16, f"{tid}.{wid} text size < 16 ({sz})")
+                    txt = str(p.get("text") or "")
+                    if txt:
+                        font = TS.get_font(p.get("font", "BeVietnamPro-Regular"), sz)
+                        tw = _measure_w(txt, font, int(p.get("letter_spacing", 0)))
+                        self.assertLessEqual(tw, w["w"] + 2, f"{tid}.{wid} text '{txt}' tràn rộng ({tw} > {w['w']})")
+                elif w["type"] == "value":
+                    sz = int(p.get("size", 24))
+                    self.assertGreaterEqual(sz, 16, f"{tid}.{wid} value size < 16 ({sz})")
+                    font_name = p.get("font", "JetBrainsMono-Bold")
+                    for sample_txt in ("100%", "--"):
+                        font = TS.get_font(font_name, sz)
+                        tw = _measure_w(sample_txt, font, 0)
+                        self.assertLessEqual(tw, w["w"] + 2, f"{tid}.{wid} value '{sample_txt}' tràn rộng ({tw} > {w['w']})")
+                    if p.get("show_label") and p.get("label"):
+                        lsz = int(p.get("label_size", 16))
+                        self.assertGreaterEqual(lsz, 16, f"{tid}.{wid} label_size < 16 ({lsz})")
+                elif w["type"] == "bar":
+                    if p.get("show_label") or p.get("show_value"):
+                        lsz = int(p.get("label_size", 16))
+                        self.assertGreaterEqual(lsz, 16, f"{tid}.{wid} bar label_size < 16 ({lsz})")
+                        vsz = int(p.get("value_size", lsz))
+                        self.assertGreaterEqual(vsz, 16, f"{tid}.{wid} bar value_size < 16 ({vsz})")
 
     def test_templates_render_right_sizes_and_use_real_sources(self):
         tpls = TS.templates()
@@ -465,18 +552,271 @@ class TestConfig(unittest.TestCase):
         self.assertEqual(t["layouts"]["custom_1"]["name"], "Tự tạo")
         self.assertNotIn("template", t["layouts"]["custom_1"])
 
+    def test_fill_cfg_rev4_upgrade_scenarios(self):
+        rev3_groups = TS._rev3_quota_upgrades()
+        self.assertEqual(len(rev3_groups), 16)
+        other_w = {
+            "id": "custom_title",
+            "type": "text",
+            "x": 16,
+            "y": 16,
+            "w": 220,
+            "h": 40,
+            "z": 3,
+            "props": {"text": "MY TITLE", "size": 24, "color": "#abcdef"},
+        }
+
+        # 1) Unedited rev 3 -> thay bang mau moi nhung giu ten chu may dat va khoa layout
+        unedited = {
+            "name": "Màn ROG của tôi",
+            "orient": "landscape",
+            "template": "rog_strix",
+            "rev": 3,
+            "background": {"type": "color", "value": "#000000"},
+            "widgets": [],
+        }
+
+        # 2) Edited rev 3, nhom quota con nguyen ban -> thay dung nhom quota trong khung cu
+        astral_rev3_q = copy.deepcopy(rev3_groups["rog_astral"]["old"])
+        rx0 = min(w["x"] for w in astral_rev3_q)
+        ry0 = min(w["y"] for w in astral_rev3_q)
+        rx1 = max(w["x"] + w["w"] for w in astral_rev3_q)
+        ry1 = max(w["y"] + w["h"] for w in astral_rev3_q)
+        astral_rect = (rx0, ry0, rx1 - rx0, ry1 - ry0)
+        edited_intact = {
+            "name": "ROG Astral riêng",
+            "orient": "landscape",
+            "template": "rog_astral",
+            "rev": 3,
+            "edited": True,
+            "background": {"type": "image", "value": "custom_bg.png", "fit": "cover"},
+            "widgets": [copy.deepcopy(other_w)] + astral_rev3_q,
+        }
+
+        # 3) Edited rev 3, nhom quota da bi sua 1 truong -> giu nguyen ca nhom
+        goc_rev3_mod = copy.deepcopy(rev3_groups["goc"]["old"])
+        goc_rev3_mod[0]["x"] += 10
+        edited_mod_quota = {
+            "name": "Gốc đã sửa quota",
+            "orient": "landscape",
+            "template": "goc",
+            "rev": 3,
+            "edited": True,
+            "background": {"type": "color", "value": "#111111"},
+            "widgets": [copy.deepcopy(other_w)] + goc_rev3_mod,
+        }
+
+        # 4) Edited rev 3, xoa bot 1 widget quota -> giu nguyen ca nhom
+        goc_rev3_del = copy.deepcopy(rev3_groups["goc"]["old"][:-1])
+        edited_del_quota = {
+            "name": "Gốc đã xoá quota",
+            "orient": "landscape",
+            "template": "goc",
+            "rev": 3,
+            "edited": True,
+            "background": {"type": "color", "value": "#222222"},
+            "widgets": [copy.deepcopy(other_w)] + goc_rev3_del,
+        }
+
+        cfg = {
+            "turzx": {
+                "active": "my_key_strix",
+                "layouts": {
+                    "my_key_strix": unedited,
+                    "my_astral": edited_intact,
+                    "my_goc_mod": edited_mod_quota,
+                    "my_goc_del": edited_del_quota,
+                },
+            }
+        }
+        t = TS.fill_cfg(cfg)
+
+        # Kiem tra 1: unedited
+        l1 = t["layouts"]["my_key_strix"]
+        self.assertEqual(l1["name"], "Màn ROG của tôi")
+        self.assertEqual(l1["template"], "rog_strix")
+        self.assertEqual(l1["rev"], TS.TEMPLATE_REV)
+        self.assertFalse(l1.get("edited"))
+        self.assertIn("quota_chatgpt_5h", TS.layout_sources(l1))
+        self.assertIn("quota_chatgptbiz_tuan", TS.layout_sources(l1))
+
+        # Kiem tra 2: edited intact -> giu widget ngoai + nen + ten + edited=True, thay nhom quota trong dung khung cu
+        l2 = t["layouts"]["my_astral"]
+        self.assertEqual(l2["name"], "ROG Astral riêng")
+        self.assertEqual(l2["rev"], TS.TEMPLATE_REV)
+        self.assertTrue(l2.get("edited"))
+        self.assertEqual(l2["background"]["value"], "custom_bg.png")
+        kept = [w for w in l2["widgets"] if w["id"] == "custom_title"]
+        self.assertEqual(len(kept), 1)
+        self.assertEqual(kept[0]["props"]["text"], "MY TITLE")
+        self.assertEqual(kept[0]["props"]["color"], "#abcdef")
+        q_widgets = [w for w in l2["widgets"] if w["id"] != "custom_title"]
+        rx, ry, rw, rh = astral_rect
+        for qw in q_widgets:
+            self.assertGreaterEqual(qw["x"], rx)
+            self.assertGreaterEqual(qw["y"], ry)
+            self.assertLessEqual(qw["x"] + qw["w"], rx + rw)
+            self.assertLessEqual(qw["y"] + qw["h"], ry + rh)
+        srcs2 = set(TS.layout_sources(l2))
+        for need in (
+            "quota_claude_5h", "quota_claude_tuan",
+            "quota_chatgpt_5h", "quota_chatgpt_tuan",
+            "quota_chatgptbiz_5h", "quota_chatgptbiz_tuan",
+            "quota_gemini_5h", "quota_gemini_tuan",
+            "quota_opencode_5h", "quota_opencode_tuan",
+        ):
+            self.assertIn(need, srcs2)
+
+        # Kiem tra 3 & 4: edited mod / del -> de nguyen nhom quota, dat rev=4, edited=True
+        l3 = t["layouts"]["my_goc_mod"]
+        self.assertEqual(l3["rev"], TS.TEMPLATE_REV)
+        self.assertTrue(l3.get("edited"))
+        self.assertNotIn("quota_chatgpt_5h", TS.layout_sources(l3))
+        self.assertEqual(len(l3["widgets"]), 1 + len(goc_rev3_mod))
+
+        l4 = t["layouts"]["my_goc_del"]
+        self.assertEqual(l4["rev"], TS.TEMPLATE_REV)
+        self.assertTrue(l4.get("edited"))
+        self.assertNotIn("quota_chatgpt_5h", TS.layout_sources(l4))
+        self.assertEqual(len(l4["widgets"]), 1 + len(goc_rev3_del))
+
+        # Chay lan hai khong duoc doi gi them (idempotent)
+        snap = copy.deepcopy(cfg)
+        TS.fill_cfg(cfg)
+        self.assertEqual(cfg, snap)
+
+        # 5) Layout cu co edited:true nhung KHONG co truong template, khoa trung ten mau (goc, doc)
+        goc_intact_ws = [copy.deepcopy(other_w)] + copy.deepcopy(rev3_groups["goc"]["old"])
+        doc_mod_q = copy.deepcopy(rev3_groups["doc"]["old"])
+        doc_mod_q[1]["x"] += 6
+        doc_mod_ws = [copy.deepcopy(other_w)] + doc_mod_q
+        cfg_legacy = {
+            "turzx": {
+                "active": "goc",
+                "layouts": {
+                    "goc": {
+                        "name": "Gốc cũ không template",
+                        "orient": "landscape",
+                        "edited": True,
+                        "background": {"type": "video", "value": "bg_rog.h264", "fit": "cover"},
+                        "widgets": goc_intact_ws,
+                    },
+                    "doc": {
+                        "name": "Dọc cũ sửa quota",
+                        "orient": "portrait",
+                        "edited": True,
+                        "background": {"type": "color", "value": "#05070c", "fit": "cover"},
+                        "widgets": doc_mod_ws,
+                    },
+                },
+            }
+        }
+        tl = TS.fill_cfg(cfg_legacy)
+        # Nhom quota con y nguyen rev 3 -> thay bang 5 nguon va dat rev=4
+        lg_ok = tl["layouts"]["goc"]
+        self.assertEqual(lg_ok["rev"], TS.TEMPLATE_REV)
+        self.assertTrue(lg_ok.get("edited"))
+        self.assertEqual(lg_ok["widgets"][0]["id"], "custom_title")
+        g_srcs = set(TS.layout_sources(lg_ok))
+        for need in (
+            "quota_claude_5h", "quota_claude_tuan",
+            "quota_chatgpt_5h", "quota_chatgpt_tuan",
+            "quota_chatgptbiz_5h", "quota_chatgptbiz_tuan",
+            "quota_gemini_5h", "quota_gemini_tuan",
+            "quota_opencode_5h", "quota_opencode_tuan",
+        ):
+            self.assertIn(need, g_srcs)
+        # Nhom quota da bi sua -> de yen nhom quota va dat rev=4
+        ld_keep = tl["layouts"]["doc"]
+        self.assertEqual(ld_keep["rev"], TS.TEMPLATE_REV)
+        self.assertTrue(ld_keep.get("edited"))
+        self.assertNotIn("quota_chatgpt_5h", TS.layout_sources(ld_keep))
+        self.assertEqual(len(ld_keep["widgets"]), len(doc_mod_ws))
+        self.assertEqual(ld_keep["widgets"][2]["x"], doc_mod_q[1]["x"])
+        # Chay lan 2 khong doi gi them
+        snap_legacy = copy.deepcopy(cfg_legacy)
+        TS.fill_cfg(cfg_legacy)
+        self.assertEqual(cfg_legacy, snap_legacy)
+
+    def test_fill_cfg_real_rev3_layouts_fixture(self):
+        with open(LAYOUTS_REV3_FIXTURE, encoding="utf-8") as fh:
+            cfg = json.load(fh)
+        layouts = cfg["turzx"]["layouts"]
+        self.assertEqual(len(layouts), 5)
+        self.assertEqual(
+            {lid for lid, lay in layouts.items() if lay.get("edited")},
+            {"layout_f8e11dca", "layout_b65a9cb4"},
+        )
+        self.assertEqual(
+            {lay.get("template") for lid, lay in layouts.items() if not lay.get("edited")},
+            {"tongquan", "game", "rog_strix"},
+        )
+        before = {lid: TS.normalize_layout(lid, lay) for lid, lay in layouts.items()}
+        t = TS.fill_cfg(cfg)
+        up = TS._rev3_quota_upgrades()
+        pools_order = ["quota_claude", "quota_chatgpt", "quota_chatgptbiz", "quota_gemini", "quota_opencode"]
+        for lid, orig in before.items():
+            with self.subTest(layout=lid):
+                lay = t["layouts"][lid]
+                self.assertEqual(lay["name"], orig["name"])
+                self.assertEqual(lay["rev"], TS.TEMPLATE_REV)
+                self.assertEqual(bool(lay.get("edited")), bool(orig.get("edited")))
+                spec = up[orig["template"]]
+                old_ids = {w["id"] for w in spec["old"]}
+                new_ids = {w["id"] for w in spec["new"]}
+                if orig.get("edited"):
+                    kept = [w for w in orig["widgets"] if w["id"] not in old_ids]
+                    out = [w for w in lay["widgets"] if w["id"] not in new_ids]
+                    self.assertGreater(len(kept), 0)
+                    self.assertEqual(out, kept)
+                qsrcs = [
+                    w.get("props", {}).get("source", "")
+                    for w in lay["widgets"]
+                    if str(w.get("props", {}).get("source", "")).startswith("quota_")
+                ]
+                pools = []
+                for src in qsrcs:
+                    pool = src.rsplit("_", 1)[0]
+                    if not pools or pools[-1] != pool:
+                        pools.append(pool)
+                seen = []
+                for pool in pools:
+                    if pool not in seen:
+                        seen.append(pool)
+                self.assertEqual(seen, pools_order)
+                for pool in pools_order:
+                    self.assertIn(f"{pool}_5h", qsrcs)
+                    self.assertIn(f"{pool}_tuan", qsrcs)
+        # Chay lan hai khong doi gi them
+        snap = copy.deepcopy(cfg)
+        TS.fill_cfg(cfg)
+        self.assertEqual(cfg, snap)
+
     def test_fixed_quota_sources_registered_and_water_delta(self):
         for key in (
+            "quota_claude",
             "quota_claude_5h",
             "quota_claude_tuan",
+            "quota_chatgpt",
+            "quota_chatgpt_5h",
+            "quota_chatgpt_tuan",
+            "quota_chatgptbiz",
+            "quota_chatgptbiz_5h",
+            "quota_chatgptbiz_tuan",
+            "quota_gemini",
             "quota_gemini_5h",
             "quota_gemini_tuan",
+            "quota_opencode",
             "quota_opencode_5h",
             "quota_opencode_tuan",
             "quota_opencode_thang",
         ):
             self.assertIn(key, TS._SOURCE_BASE)
             self.assertEqual(TS._SOURCE_BASE[key][2], "AI")
+            self.assertNotIn("opencode", TS._SOURCE_BASE[key][0].lower())
+        self.assertIn("DeepSeek", TS._SOURCE_BASE["quota_opencode_thang"][0])
+        self.assertIn("GPT Plus", TS._SOURCE_BASE["quota_chatgpt_5h"][0])
+        self.assertIn("GPT Biz", TS._SOURCE_BASE["quota_chatgptbiz_tuan"][0])
         self.assertIn("water_delta", TS._SOURCE_BASE)
 
     def test_quota_default_paths_and_fallback(self):
@@ -503,10 +843,13 @@ class TestConfig(unittest.TestCase):
         block = quota.load(FIXTURE, now=datetime(2026, 12, 13, 12, 25, tzinfo=timezone.utc))
         self.assertIsNotNone(block)
         self.assertFalse(block["stale"])
-        self.assertEqual([p["id"] for p in block["pools"]], ["claude", "gemini", "opencode"])
+        self.assertEqual([p["id"] for p in block["pools"]], ["claude", "chatgpt", "chatgptbiz", "gemini", "opencode"])
+        self.assertEqual([p["name"] for p in block["pools"]], ["Claude", "GPT Plus", "GPT Biz", "Gemini", "DeepSeek"])
         self.assertEqual([b["left"] for b in block["pools"][0]["buckets"]], [54.0, 64.0])
-        self.assertEqual([b["left"] for b in block["pools"][1]["buckets"]], [93.7, 98.2])
-        self.assertEqual([b["left"] for b in block["pools"][2]["buckets"]], [99.0, 99.0, 100.0])
+        self.assertEqual([b["left"] for b in block["pools"][1]["buckets"]], [84.0, 46.0])
+        self.assertEqual([b["left"] for b in block["pools"][2]["buckets"]], [16.0, 76.0])
+        self.assertEqual([b["left"] for b in block["pools"][3]["buckets"]], [93.7, 98.2])
+        self.assertEqual([b["left"] for b in block["pools"][4]["buckets"]], [99.0, 99.0, 100.0])
         self.assertIsNone(quota.load(os.path.join(ROOT, "tests", "fixtures", "khong-co.json")))
         # stale
         old = quota.load(FIXTURE, now=datetime(2026, 12, 13, 12, 40, tzinfo=timezone.utc))
@@ -586,6 +929,10 @@ class TestConfig(unittest.TestCase):
         feed = TS.DataFeed(FakeCtrl(hub_data))
         data, reg = feed.build(now=100.0)
         self.assertEqual(data["quota_claude"], 54.0)
+        self.assertEqual(data["quota_chatgpt"], 84.0)
+        self.assertEqual(data["quota_chatgpt_tuan"], 46.0)
+        self.assertEqual(data["quota_chatgptbiz"], 16.0)
+        self.assertEqual(data["quota_chatgptbiz_tuan"], 76.0)
         self.assertEqual(data["quota_gemini"], 93.7)
         self.assertEqual(data["quota_opencode"], 99.0)
         self.assertEqual(data["quota_opencode_thang"], 100.0)
@@ -594,9 +941,9 @@ class TestConfig(unittest.TestCase):
         self.assertEqual(data["pump_rpm"], 3629.0)
         self.assertNotIn("hwinfo_leak_1", data)  # flow/temp đã gộp vào water_*
         keys = [s["key"] for s in feed.sources(now=100.0)]
-        for k in ("quota_claude", "quota_gemini", "quota_opencode", "water_temp", "water_flow",
-                  "pump_rpm", "cpu_temp", "gpu_temp", "ram_temp", "disk_temp", "fps",
-                  "net_rx", "disk_read"):
+        for k in ("quota_claude", "quota_chatgpt", "quota_chatgptbiz", "quota_gemini", "quota_opencode",
+                  "water_temp", "water_flow", "pump_rpm", "cpu_temp", "gpu_temp", "ram_temp", "disk_temp",
+                  "fps", "net_rx", "disk_read"):
             self.assertIn(k, keys)
         # thiếu file -> nguồn quota None (nhưng mọi khoá cố định vẫn có mặt)
         ctrl2 = FakeCtrl({})
@@ -606,6 +953,12 @@ class TestConfig(unittest.TestCase):
             "quota_claude",
             "quota_claude_5h",
             "quota_claude_tuan",
+            "quota_chatgpt",
+            "quota_chatgpt_5h",
+            "quota_chatgpt_tuan",
+            "quota_chatgptbiz",
+            "quota_chatgptbiz_5h",
+            "quota_chatgptbiz_tuan",
             "quota_gemini",
             "quota_gemini_5h",
             "quota_gemini_tuan",
@@ -1194,6 +1547,10 @@ class TestRogSuite(unittest.TestCase):
             "fps",
             "quota_claude_5h",
             "quota_claude_tuan",
+            "quota_chatgpt_5h",
+            "quota_chatgpt_tuan",
+            "quota_chatgptbiz_5h",
+            "quota_chatgptbiz_tuan",
             "quota_gemini_5h",
             "quota_gemini_tuan",
             "quota_opencode_5h",
@@ -1232,6 +1589,18 @@ class TestRogSuite(unittest.TestCase):
                         any("%d" in str(w["props"].get("format") or "") for w in clocks),
                         f"{tid} ban doc thieu ngay",
                     )
+
+                # Nhan va so quota cua theme ROG phai dung font ChakraPetch (khong dung BeVietnamPro)
+                for w in lay["widgets"]:
+                    wid = str(w.get("id") or "")
+                    src = str((w.get("props") or {}).get("source") or "")
+                    if wid.startswith("q_") or src.startswith("quota_"):
+                        if w["type"] in ("text", "value"):
+                            font = str((w.get("props") or {}).get("font") or "")
+                            self.assertTrue(
+                                font.startswith("ChakraPetch"),
+                                f"{tid}.{wid} phai dung font ChakraPetch, dang dung {font!r}",
+                            )
 
                 # Le >= 16 px va KHONG chong cheo giua moi widget khong phai rect
                 for w in lay["widgets"]:

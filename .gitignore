@@ -32,3 +32,9 @@ Thumbs.db
 desktop.ini
 .vscode/
 .idea/
+
+# Rust: thu vien tai san cho worker (cargo vendor) + ket qua build
+!rust/installer/
+rust/vendor/
+rust/target*/
+parity/private/

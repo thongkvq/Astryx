@@ -44,8 +44,18 @@ LABELS = {
 }
 
 #: id pool trong quota-tray -> id pool trong Metrics (thứ tự hiển thị cố định).
-META_POOLS = (("gemini", "Gemini"), ("opencode", "DeepSeek"))  # chủ máy dùng DeepSeek qua OpenCode Go
-META_POOL_IDS = {"gemini": "gemini", "opencode-go": "opencode"}
+META_POOLS = (
+    ("chatgpt", "GPT Plus"),
+    ("chatgptbiz", "GPT Biz"),
+    ("gemini", "Gemini"),
+    ("opencode", "DeepSeek"),  # chủ máy dùng DeepSeek qua OpenCode Go
+)
+META_POOL_IDS = {
+    "chatgpt": "chatgpt",
+    "chatgpt-business": "chatgptbiz",
+    "gemini": "gemini",
+    "opencode-go": "opencode",
+}
 
 # key = đường dẫn tuyệt đối -> {"checked": monotonic, "mtime": float | None, "doc": Any}
 _CACHE: dict[str, dict[str, Any]] = {}

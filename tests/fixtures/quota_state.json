@@ -45,6 +45,40 @@
           ]
         },
         {
+          "id": "chatgpt",
+          "buckets": [
+            {
+              "window": "5h",
+              "remaining": 0.84,
+              "reset": "2026-12-13T15:10:00+00:00",
+              "verdict": "ổn"
+            },
+            {
+              "window": "weekly",
+              "remaining": 0.46,
+              "reset": "2026-12-19T00:00:00+00:00",
+              "verdict": "ổn"
+            }
+          ]
+        },
+        {
+          "id": "chatgpt-business",
+          "buckets": [
+            {
+              "window": "5h",
+              "remaining": 0.16,
+              "reset": "2026-12-13T16:00:00+00:00",
+              "verdict": "THẤP"
+            },
+            {
+              "window": "weekly",
+              "remaining": 0.76,
+              "reset": "2026-12-19T12:00:00+00:00",
+              "verdict": "ổn"
+            }
+          ]
+        },
+        {
           "id": "ag-claude-gpt",
           "buckets": [
             {

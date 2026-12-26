@@ -49,6 +49,58 @@ APP_NAME = "Astryx"
 UI_SKINS = ("rog", "glacial", "astral", "classic")
 
 
+
+def _vga_cfg(value, patch=None):
+    """Chuan hoa cau hinh VGA va gop cac truong hop le tu patch."""
+    out = {
+        "led": {"enabled": False, "mode": "static", "color": "#FF0000",
+                "brightness": 100, "speed": 50},
+        "fan": {"enabled": False, "mode": "fixed", "fixed_pct": 40,
+                "curve": [[30, 30], [50, 40], [65, 60], [80, 100]]},
+    }
+
+    def clamp(number, low):
+        if type(number) is int or (type(number) is float and math.isfinite(number)):
+            return int(max(low, min(number, 100)))
+        return None
+
+    for changes in (value, patch):
+        if not isinstance(changes, dict):
+            continue
+        for group, modes, limits in (
+            ("led", ("static", "off", "breathing", "rainbow"), {"brightness": 0, "speed": 0}),
+            ("fan", ("fixed", "curve"), {"fixed_pct": 30}),
+        ):
+            fields = changes.get(group)
+            if not isinstance(fields, dict):
+                continue
+            dst = out[group]
+            if isinstance(fields.get("enabled"), bool):
+                dst["enabled"] = fields["enabled"]
+            if fields.get("mode") in modes:
+                dst["mode"] = fields["mode"]
+            for key, low in limits.items():
+                parsed = clamp(fields.get(key), low)
+                if parsed is not None:
+                    dst[key] = parsed
+            if group == "led":
+                color = fields.get("color")
+                if (isinstance(color, str) and len(color) == 7 and color.startswith("#")
+                        and all(c in "0123456789abcdefABCDEF" for c in color[1:])):
+                    dst["color"] = color.upper()
+            elif isinstance(fields.get("curve"), list):
+                points = {}
+                for point in fields["curve"]:
+                    if not isinstance(point, list) or len(point) != 2:
+                        continue
+                    temp, pct = clamp(point[0], 0), clamp(point[1], 30)
+                    if temp is not None and pct is not None:
+                        points[temp] = pct
+                if len(points) >= 2:
+                    dst["curve"] = [[temp, points[temp]] for temp in sorted(points)]
+    return out
+
+
 def _read_version():
     """So phien ban lay tu file VERSION (1 cho duy nhat; doi so o do la xong)."""
     for base in (getattr(sys, "_MEIPASS", None), os.path.dirname(os.path.abspath(__file__))):
@@ -421,11 +473,304 @@ class RamLedFollower:
             self._last_t = self._clock()
 
 
+# ------------------------------------------------------------ Aqua stop suite --
+_AQUA_PROC_NAMES = ("aquasuite.exe", "aquacomputerservice.exe",
+                    "aquacomputerservicehelper.exe")
+AQUA_PROC_NAMES = _AQUA_PROC_NAMES
+AQUA_SUITE_PROC = "aquasuite.exe"
+AQUA_SERVICE_PROC = "aquacomputerservice.exe"
+AQUA_SERVICE_HELPER_PROC = "aquacomputerservicehelper.exe"
+AQUA_SERVICE_NAME = "Aqua Computer Service"
+AQUA_CLOSE_TIMEOUT = 5.0
+AQUA_SERVICE_TIMEOUT = 15.0
+AQUA_POLL_INTERVAL = 0.1
+
+SC_MANAGER_CONNECT = 0x0001
+SERVICE_QUERY_STATUS = 0x0004
+SERVICE_STOP = 0x0020
+SERVICE_CONTROL_STOP = 0x00000001
+SERVICE_STOPPED = 0x00000001
+ERROR_SERVICE_DOES_NOT_EXIST = 1060
+ERROR_SERVICE_CANNOT_ACCEPT_CTRL = 1061
+ERROR_SERVICE_NOT_ACTIVE = 1062
+WM_CLOSE = 0x0010
+
+
+class _SERVICE_STATUS(ctypes.Structure):
+    _fields_ = [
+        ("dwServiceType", ctypes.c_uint32),
+        ("dwCurrentState", ctypes.c_uint32),
+        ("dwControlsAccepted", ctypes.c_uint32),
+        ("dwWin32ExitCode", ctypes.c_uint32),
+        ("dwServiceSpecificExitCode", ctypes.c_uint32),
+        ("dwCheckPoint", ctypes.c_uint32),
+        ("dwWaitHint", ctypes.c_uint32),
+    ]
+
+
+def _aqua_proc_name_matches(name, names=AQUA_PROC_NAMES):
+    """So khop ten tien trinh chinh xac, khong phan biet hoa thuong (khong so chuoi con)."""
+    try:
+        return str(name or "").lower() in tuple(names)
+    except Exception:
+        return False
+
+
+def _aqua_proc_pids(name):
+    """Tap PID cua tien trinh co ten trung khop chinh xac."""
+    import psutil
+
+    want = str(name or "").lower()
+    pids = set()
+    for p in psutil.process_iter(["name"]):
+        try:
+            pname = str((p.info or {}).get("name") or "").lower()
+        except Exception:
+            continue
+        if pname == want:
+            pids.add(p.pid)
+    return pids
+
+
+class _WinAquaOps:
+    """Primitive dieu khien aquasuite tren Windows (ctypes Win32 + psutil)."""
+
+    def _require_windows(self):
+        if sys.platform != "win32":
+            raise RuntimeError("Chức năng tắt aquasuite chỉ hỗ trợ trên Windows.")
+
+    def process_running(self, name):
+        self._require_windows()
+        return bool(_aqua_proc_pids(name))
+
+    def request_close(self, name=AQUA_SUITE_PROC):
+        """Gui WM_CLOSE toi cac cua so cap cao nhat cua tien trinh."""
+        self._require_windows()
+        from ctypes import wintypes
+
+        pids = _aqua_proc_pids(name)
+        if not pids:
+            return 0
+        user32 = ctypes.WinDLL("user32", use_last_error=True)
+        enum_proc = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+        user32.EnumWindows.argtypes = [enum_proc, wintypes.LPARAM]
+        user32.EnumWindows.restype = wintypes.BOOL
+        user32.GetWindowThreadProcessId.argtypes = [
+            wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
+        user32.GetWindowThreadProcessId.restype = wintypes.DWORD
+        user32.PostMessageW.argtypes = [
+            wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+        user32.PostMessageW.restype = wintypes.BOOL
+        sent = [0]
+
+        def _cb(hwnd, _lparam):
+            try:
+                pid = wintypes.DWORD(0)
+                user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+                if pid.value in pids:
+                    user32.PostMessageW(hwnd, WM_CLOSE, 0, 0)
+                    sent[0] += 1
+            except Exception:
+                pass
+            return True
+
+        user32.EnumWindows(enum_proc(_cb), 0)
+        return sent[0]
+
+    def kill_processes(self, name):
+        """Ket thuc (terminate) moi tien trinh trung khop chinh xac; cho toi da 2s/process."""
+        self._require_windows()
+        import psutil
+
+        want = str(name or "").lower()
+        procs = []
+        for p in psutil.process_iter(["name"]):
+            try:
+                pname = str((p.info or {}).get("name") or "").lower()
+            except Exception:
+                continue
+            if pname != want:
+                continue
+            try:
+                p.terminate()
+                procs.append(p)
+            except psutil.NoSuchProcess:
+                continue
+            except psutil.AccessDenied as e:
+                raise RuntimeError(f"Không có quyền kết thúc {name}: {e}")
+        for p in procs:
+            try:
+                p.wait(timeout=2.0)
+            except Exception:
+                pass
+        return len(procs)
+
+    def query_service(self, name=AQUA_SERVICE_NAME):
+        """Tra 'missing' / 'stopped' / 'running'."""
+        self._require_windows()
+        advapi32 = ctypes.WinDLL("advapi32", use_last_error=True)
+        advapi32.OpenSCManagerW.argtypes = [
+            ctypes.c_wchar_p, ctypes.c_wchar_p, ctypes.c_uint32]
+        advapi32.OpenSCManagerW.restype = ctypes.c_void_p
+        advapi32.OpenServiceW.argtypes = [
+            ctypes.c_void_p, ctypes.c_wchar_p, ctypes.c_uint32]
+        advapi32.OpenServiceW.restype = ctypes.c_void_p
+        advapi32.QueryServiceStatus.argtypes = [
+            ctypes.c_void_p, ctypes.POINTER(_SERVICE_STATUS)]
+        advapi32.QueryServiceStatus.restype = ctypes.c_int
+        advapi32.CloseServiceHandle.argtypes = [ctypes.c_void_p]
+        advapi32.CloseServiceHandle.restype = ctypes.c_int
+
+        hscm = advapi32.OpenSCManagerW(None, None, SC_MANAGER_CONNECT)
+        if not hscm:
+            err = ctypes.get_last_error()
+            raise RuntimeError(f"Không mở được SCM (mã {err}).")
+        try:
+            hsvc = advapi32.OpenServiceW(
+                hscm, name, SERVICE_STOP | SERVICE_QUERY_STATUS)
+            if not hsvc:
+                err = ctypes.get_last_error()
+                if err == ERROR_SERVICE_DOES_NOT_EXIST:
+                    return "missing"
+                raise RuntimeError(f"Không mở được dịch vụ (mã {err}).")
+            try:
+                status = _SERVICE_STATUS()
+                if not advapi32.QueryServiceStatus(hsvc, ctypes.byref(status)):
+                    err = ctypes.get_last_error()
+                    raise RuntimeError(f"Không đọc được trạng thái dịch vụ (mã {err}).")
+                if status.dwCurrentState == SERVICE_STOPPED:
+                    return "stopped"
+                return "running"
+            finally:
+                advapi32.CloseServiceHandle(hsvc)
+        finally:
+            advapi32.CloseServiceHandle(hscm)
+
+    def stop_service(self, name=AQUA_SERVICE_NAME):
+        """Gui SERVICE_CONTROL_STOP; khong bao gio kill tien trinh dich vu."""
+        self._require_windows()
+        advapi32 = ctypes.WinDLL("advapi32", use_last_error=True)
+        advapi32.OpenSCManagerW.argtypes = [
+            ctypes.c_wchar_p, ctypes.c_wchar_p, ctypes.c_uint32]
+        advapi32.OpenSCManagerW.restype = ctypes.c_void_p
+        advapi32.OpenServiceW.argtypes = [
+            ctypes.c_void_p, ctypes.c_wchar_p, ctypes.c_uint32]
+        advapi32.OpenServiceW.restype = ctypes.c_void_p
+        advapi32.ControlService.argtypes = [
+            ctypes.c_void_p, ctypes.c_uint32, ctypes.POINTER(_SERVICE_STATUS)]
+        advapi32.ControlService.restype = ctypes.c_int
+        advapi32.CloseServiceHandle.argtypes = [ctypes.c_void_p]
+        advapi32.CloseServiceHandle.restype = ctypes.c_int
+
+        hscm = advapi32.OpenSCManagerW(None, None, SC_MANAGER_CONNECT)
+        if not hscm:
+            err = ctypes.get_last_error()
+            raise RuntimeError(f"Không mở được SCM (mã {err}).")
+        try:
+            hsvc = advapi32.OpenServiceW(
+                hscm, name, SERVICE_STOP | SERVICE_QUERY_STATUS)
+            if not hsvc:
+                err = ctypes.get_last_error()
+                if err == ERROR_SERVICE_DOES_NOT_EXIST:
+                    return "missing"
+                raise RuntimeError(f"Không mở được dịch vụ (mã {err}).")
+            try:
+                status = _SERVICE_STATUS()
+                if not advapi32.ControlService(
+                        hsvc, SERVICE_CONTROL_STOP, ctypes.byref(status)):
+                    err = ctypes.get_last_error()
+                    if err in (ERROR_SERVICE_NOT_ACTIVE,
+                               ERROR_SERVICE_CANNOT_ACCEPT_CTRL):
+                        return "stopped"
+                    raise RuntimeError(f"Không gửi được lệnh dừng dịch vụ (mã {err}).")
+                return "stop_requested"
+            finally:
+                advapi32.CloseServiceHandle(hsvc)
+        finally:
+            advapi32.CloseServiceHandle(hscm)
+
+    def sleep(self, seconds):
+        time.sleep(seconds)
+
+
+def _aqua_stop_fail(error):
+    return {"ok": False, "running": True, "error": error}
+
+
+def aqua_stop_suite_run(ops):
+    """Trinh tu (a) dong aquasuite.exe -> (b) dung dich vu -> (c) ket thuc helper.
+
+    Nhan ops voi cac primitive: process_running, request_close, kill_processes,
+    query_service, stop_service, sleep. Luon tra dict JSON-safe, khong raise.
+    """
+    try:
+        # (a) aquasuite.exe: WM_CLOSE truoc, cho 5s, sau do moi terminate.
+        if ops.process_running(AQUA_SUITE_PROC):
+            try:
+                ops.request_close(AQUA_SUITE_PROC)
+            except Exception as e:
+                return _aqua_stop_fail(f"Không gửi được lệnh đóng aquasuite.exe: {e}")
+            steps = int(round(AQUA_CLOSE_TIMEOUT / AQUA_POLL_INTERVAL))
+            while ops.process_running(AQUA_SUITE_PROC) and steps > 0:
+                ops.sleep(AQUA_POLL_INTERVAL)
+                steps -= 1
+            if ops.process_running(AQUA_SUITE_PROC):
+                try:
+                    ops.kill_processes(AQUA_SUITE_PROC)
+                except Exception as e:
+                    return _aqua_stop_fail(f"Không kết thúc được aquasuite.exe: {e}")
+                if ops.process_running(AQUA_SUITE_PROC):
+                    return _aqua_stop_fail(
+                        "aquasuite.exe vẫn còn chạy sau khi kết thúc.")
+
+        # (b) Dung dich vu qua SCM, chi ControlService, khong kill tien trinh.
+        try:
+            state = ops.query_service(AQUA_SERVICE_NAME)
+        except Exception as e:
+            return _aqua_stop_fail(
+                f"Không kiểm tra được dịch vụ Aqua Computer Service: {e}")
+        if state not in ("missing", "stopped"):
+            try:
+                ops.stop_service(AQUA_SERVICE_NAME)
+            except Exception as e:
+                return _aqua_stop_fail(
+                    f"Không dừng được dịch vụ Aqua Computer Service: {e}")
+            try:
+                state = ops.query_service(AQUA_SERVICE_NAME)
+                steps = int(round(AQUA_SERVICE_TIMEOUT / AQUA_POLL_INTERVAL))
+                while state not in ("missing", "stopped") and steps > 0:
+                    ops.sleep(AQUA_POLL_INTERVAL)
+                    steps -= 1
+                    state = ops.query_service(AQUA_SERVICE_NAME)
+            except Exception as e:
+                return _aqua_stop_fail(
+                    f"Không kiểm tra được trạng thái dịch vụ Aqua Computer Service: {e}")
+            if state not in ("missing", "stopped"):
+                return _aqua_stop_fail(
+                    "Không dừng được dịch vụ Aqua Computer Service sau 15 giây.")
+
+        # (c) Helper phien user: ket thuc neu con chay.
+        if ops.process_running(AQUA_SERVICE_HELPER_PROC):
+            try:
+                ops.kill_processes(AQUA_SERVICE_HELPER_PROC)
+            except Exception as e:
+                return _aqua_stop_fail(
+                    f"Không kết thúc được AquaComputerServiceHelper.exe: {e}")
+            if ops.process_running(AQUA_SERVICE_HELPER_PROC):
+                return _aqua_stop_fail(
+                    "AquaComputerServiceHelper.exe vẫn còn chạy sau khi kết thúc.")
+
+        return {"ok": True, "running": False}
+    except Exception as e:
+        return _aqua_stop_fail(f"Không tắt được aquasuite: {e}")
+
+
 class AstryxController:
     """Central hardware orchestrator + preview renderer for Astryx."""
 
     def __init__(self):
         self.cfg = RL.load_config()
+        self.cfg["vga"] = _vga_cfg(self.cfg.get("vga"))
         self.cfg.setdefault("ui_theme", "system")
         if self.cfg.get("ui_skin") not in UI_SKINS:
             self.cfg["ui_skin"] = "rog"
@@ -1058,7 +1403,7 @@ class AstryxController:
         return water_cfg.default_curve()
 
     # ------------------------------------------------------------ Aqua Computer --
-    AQUA_PROC_NAMES = ("aquasuite.exe", "aquacomputerservice.exe")
+    AQUA_PROC_NAMES = _AQUA_PROC_NAMES
 
     def _get_aqua_mgr(self):
         mgr = self._aqua_mgr_inst
@@ -1071,7 +1416,7 @@ class AstryxController:
         return mgr
 
     def _aqua_proc_refresh(self):
-        """Do tien trinh aquasuite.exe / AquaComputerService.exe (toi da 1 lan / 30 s, luong nen)."""
+        """Do tien trinh aquasuite.exe / AquaComputerService.exe / AquaComputerServiceHelper.exe (toi da 1 lan / 30 s, luong nen)."""
         now = time.monotonic()
         with self._aqua_proc_lock:
             if self._aqua_proc_busy or (now - self._aqua_proc_ts) < 30.0:
@@ -1152,6 +1497,41 @@ class AstryxController:
             return self._get_aqua_mgr().restore(device)
         except Exception as e:
             return {"ok": False, "error": str(e)}
+
+    def aqua_stop_suite(self, ops=None):
+        """Tat aquasuite dang chay ngam; luon tra dict JSON-safe, khong raise."""
+        try:
+            runner = _WinAquaOps() if ops is None else ops
+            res = aqua_stop_suite_run(runner)
+            if not isinstance(res, dict) or not isinstance(res.get("ok"), bool):
+                res = {"ok": False, "running": True,
+                       "error": "Kết quả tắt aquasuite không hợp lệ."}
+            elif res["ok"]:
+                res = {"ok": True, "running": False}
+            else:
+                err = res.get("error")
+                if not isinstance(err, str) or not err:
+                    err = "Lỗi không xác định khi tắt aquasuite."
+                res = {"ok": False, "running": bool(res.get("running", True)),
+                       "error": err}
+        except Exception as e:
+            res = {"ok": False, "running": True,
+                   "error": f"Không tắt được aquasuite: {e}"}
+        try:
+            with self._aqua_proc_lock:
+                self._aqua_proc_val = False if res["ok"] else bool(res["running"])
+                self._aqua_proc_ts = time.monotonic()
+                self._aqua_proc_busy = False
+        except Exception:
+            pass
+        try:
+            if res["ok"]:
+                self._log("Đã tắt aquasuite chạy ngầm.")
+            else:
+                self._log(f"Tắt aquasuite thất bại: {res.get('error')}")
+        except Exception:
+            pass
+        return res
 
     def _on_mb_live_update(self, shown):
         # Chi luu de hien thi. KHONG suy nhiet do tu nhan dong (vd "CPU PWR 53W" -> nham thanh 53 C).
@@ -2872,6 +3252,31 @@ class AstryxController:
         threading.Thread(target=job, daemon=True, name="VgaRecover").start()
         return {"ok": True}
 
+    def vga_ctl_info(self):
+        reason = "Chỉ có ở bản Rust"
+        return {
+            "ok": True,
+            "led": {"supported": False, "reason": reason, "firmware": None,
+                    "count": 0, "verified": False},
+            "fan": {"supported": False, "reason": reason, "count": 0,
+                    "min_pct": None, "max_pct": None, "pct": [], "rpm": []},
+        }
+
+    def vga_ctl_save(self, patch=None):
+        with self._lock:
+            old = _vga_cfg(self.cfg.get("vga"))
+            vga = _vga_cfg(old, patch)
+            try:
+                persisted = self._persisted_cfg()
+                persisted["vga"] = vga
+                RL.save_config(persisted)
+            except Exception as e:
+                error = f"Lưu cấu hình VGA lỗi: {e}"
+                self._log(error)
+                return {"ok": False, "vga": old, "error": error}
+            self.cfg["vga"] = vga
+            return {"ok": True, "vga": copy.deepcopy(vga)}
+
     # ------------------------------------------------------------ actions: VGA LED --
     def vga_led_save(self, patch):
         with self._lock:
@@ -3735,6 +4140,9 @@ class AstryxJsApi:
     def aqua_restore(self, device):
         return self._c.aqua_restore(device)
 
+    def aqua_stop_suite(self):
+        return self._c.aqua_stop_suite()
+
     # Main Fan
     def mb_fan_save(self, patch, apply_now=False):
         return self._c.mb_fan_save(patch, apply_now=apply_now)
@@ -3811,6 +4219,12 @@ class AstryxJsApi:
     def vga_led_identify(self, zi):
         return self._c.vga_led_identify(zi)
 
+
+    def vga_ctl_info(self):
+        return self._c.vga_ctl_info()
+
+    def vga_ctl_save(self, patch=None):
+        return self._c.vga_ctl_save(patch)
 
     # TURZX 5.2"
     def turzx_info(self):

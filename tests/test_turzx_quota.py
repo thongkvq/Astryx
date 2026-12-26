@@ -128,8 +128,14 @@ class TestFixture(QuotaTestBase):
     def test_fixture_pools_in_fixed_order(self):
         block = self._fixture_block()
         self.assertIsNotNone(block)
-        self.assertEqual([p["id"] for p in block["pools"]], ["claude", "gemini", "opencode"])
-        self.assertEqual([p["name"] for p in block["pools"]], ["Claude", "Gemini", "DeepSeek"])
+        self.assertEqual(
+            [p["id"] for p in block["pools"]],
+            ["claude", "chatgpt", "chatgptbiz", "gemini", "opencode"],
+        )
+        self.assertEqual(
+            [p["name"] for p in block["pools"]],
+            ["Claude", "GPT Plus", "GPT Biz", "Gemini", "DeepSeek"],
+        )
         self.assertFalse(block["stale"])
 
     def test_fixture_claude_buckets_pass_through(self):
@@ -140,12 +146,25 @@ class TestFixture(QuotaTestBase):
         )
         self.assertEqual(claude["buckets"][0]["reset"], "2026-12-13T14:20:00+00:00")
 
+    def test_fixture_chatgpt_pools_scale_fraction_to_percent(self):
+        pools = {p["id"]: p for p in self._fixture_block()["pools"]}
+        self.assertEqual(
+            [(b["label"], b["left"]) for b in pools["chatgpt"]["buckets"]],
+            [("5h", 84.0), ("tuần", 46.0)],
+        )
+        self.assertEqual(
+            [(b["label"], b["left"]) for b in pools["chatgptbiz"]["buckets"]],
+            [("5h", 16.0), ("tuần", 76.0)],
+        )
+
     def test_fixture_meta_pools_scale_fraction_to_percent(self):
-        gemini = self._fixture_block()["pools"][1]
+        pools = {p["id"]: p for p in self._fixture_block()["pools"]}
+        gemini = pools["gemini"]
         self.assertEqual([(b["label"], b["left"]) for b in gemini["buckets"]], [("5h", 93.7), ("tuần", 98.2)])
 
     def test_fixture_maps_window_labels(self):
-        opencode = self._fixture_block()["pools"][2]
+        pools = {p["id"]: p for p in self._fixture_block()["pools"]}
+        opencode = pools["opencode"]
         self.assertEqual([b["label"] for b in opencode["buckets"]], ["5h", "tuần", "tháng"])
         self.assertEqual([b["left"] for b in opencode["buckets"]], [99.0, 99.0, 100.0])
         self.assertEqual(opencode["buckets"][1]["verdict"], "DƯ")
@@ -153,10 +172,21 @@ class TestFixture(QuotaTestBase):
     def test_fixture_skips_ag_claude_gpt_and_deepseek(self):
         block = self._fixture_block()
         ids = {p["id"] for p in block["pools"]}
-        self.assertEqual(ids, {"claude", "gemini", "opencode"})
+        self.assertEqual(ids, {"claude", "chatgpt", "chatgptbiz", "gemini", "opencode"})
         text = json.dumps(block, ensure_ascii=False)
         self.assertNotIn("ag-claude-gpt", text)
-        self.assertNotIn("deepseek", text)
+        self.assertNotIn('"deepseek"', text)
+
+    def test_missing_pools_does_not_fail(self):
+        path = write_state(
+            self.dir / "partial.json",
+            state(
+                claude=claude_section([bucket(left=50.0)]),
+                pools=[meta_pool("gemini", [meta_bucket(remaining=0.8)])],
+            ),
+        )
+        block = quota.load(path)
+        self.assertEqual([p["id"] for p in block["pools"]], ["claude", "gemini"])
 
 
 class TestTransforms(QuotaTestBase):

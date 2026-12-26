@@ -1,0 +1,3763 @@
+{
+  "turzx": {
+    "active": "tongquan",
+    "layouts": {
+      "tongquan": {
+        "name": "Tổng quan hệ thống",
+        "orient": "landscape",
+        "background": {
+          "type": "color",
+          "value": "#05070c",
+          "fit": "cover"
+        },
+        "widgets": [
+          {
+            "id": "hdr_bg",
+            "type": "rect",
+            "x": 16,
+            "y": 16,
+            "w": 1248,
+            "h": 64,
+            "z": 0,
+            "props": {
+              "alpha": 200,
+              "radius": 12
+            }
+          },
+          {
+            "id": "title",
+            "type": "text",
+            "x": 40,
+            "y": 24,
+            "w": 480,
+            "h": 48,
+            "z": 1,
+            "props": {
+              "text": "TỔNG QUAN HỆ THỐNG",
+              "size": 28,
+              "font": "ChakraPetch-Bold"
+            }
+          },
+          {
+            "id": "fps",
+            "type": "value",
+            "x": 544,
+            "y": 24,
+            "w": 192,
+            "h": 48,
+            "z": 1,
+            "props": {
+              "source": "fps",
+              "label": "FPS",
+              "decimals": 0,
+              "size": 34,
+              "label_size": 12,
+              "color": "#3fb950",
+              "align": "center"
+            }
+          },
+          {
+            "id": "clock",
+            "type": "clock",
+            "x": 920,
+            "y": 24,
+            "w": 320,
+            "h": 48,
+            "z": 1,
+            "props": {
+              "format": "%H:%M:%S",
+              "size": 38,
+              "align": "right"
+            }
+          },
+          {
+            "id": "cpu_gauge",
+            "type": "gauge",
+            "x": 24,
+            "y": 96,
+            "w": 280,
+            "h": 280,
+            "z": 1,
+            "props": {
+              "label": "CPU",
+              "thickness": 22,
+              "warn": 80,
+              "hot": 90,
+              "decimals": 1
+            }
+          },
+          {
+            "id": "gpu_gauge",
+            "type": "gauge",
+            "x": 328,
+            "y": 96,
+            "w": 280,
+            "h": 280,
+            "z": 1,
+            "props": {
+              "source": "gpu_temp",
+              "label": "GPU",
+              "thickness": 22,
+              "warn": 75,
+              "hot": 83,
+              "decimals": 1
+            }
+          },
+          {
+            "id": "ram_gauge",
+            "type": "gauge",
+            "x": 632,
+            "y": 96,
+            "w": 280,
+            "h": 280,
+            "z": 1,
+            "props": {
+              "source": "ram_load",
+              "label": "RAM",
+              "thickness": 22,
+              "color": "#8b5cf6"
+            }
+          },
+          {
+            "id": "side_bg",
+            "type": "rect",
+            "x": 936,
+            "y": 96,
+            "w": 328,
+            "h": 280,
+            "z": 0,
+            "props": {
+              "alpha": 190,
+              "radius": 12
+            }
+          },
+          {
+            "id": "cpu_load",
+            "type": "value",
+            "x": 952,
+            "y": 104,
+            "w": 144,
+            "h": 56,
+            "z": 1,
+            "props": {
+              "source": "cpu_load",
+              "label": "TẢI CPU",
+              "size": 23,
+              "label_size": 12
+            }
+          },
+          {
+            "id": "gpu_load",
+            "type": "value",
+            "x": 1104,
+            "y": 104,
+            "w": 144,
+            "h": 56,
+            "z": 1,
+            "props": {
+              "source": "gpu_load",
+              "label": "TẢI GPU",
+              "size": 23,
+              "label_size": 12,
+              "align": "right"
+            }
+          },
+          {
+            "id": "cpu_power",
+            "type": "value",
+            "x": 952,
+            "y": 168,
+            "w": 144,
+            "h": 56,
+            "z": 1,
+            "props": {
+              "source": "cpu_power",
+              "label": "CPU W",
+              "size": 23,
+              "label_size": 12
+            }
+          },
+          {
+            "id": "gpu_power",
+            "type": "value",
+            "x": 1104,
+            "y": 168,
+            "w": 144,
+            "h": 56,
+            "z": 1,
+            "props": {
+              "source": "gpu_power",
+              "label": "GPU W",
+              "size": 23,
+              "label_size": 12,
+              "align": "right"
+            }
+          },
+          {
+            "id": "cpu_clock",
+            "type": "value",
+            "x": 952,
+            "y": 232,
+            "w": 144,
+            "h": 56,
+            "z": 1,
+            "props": {
+              "source": "cpu_clock",
+              "label": "CPU MHz",
+              "decimals": 0,
+              "size": 22,
+              "label_size": 12
+            }
+          },
+          {
+            "id": "gpu_clock",
+            "type": "value",
+            "x": 1104,
+            "y": 232,
+            "w": 144,
+            "h": 56,
+            "z": 1,
+            "props": {
+              "source": "gpu_clock",
+              "label": "GPU MHz",
+              "decimals": 0,
+              "size": 22,
+              "label_size": 12,
+              "align": "right"
+            }
+          },
+          {
+            "id": "ram_temp",
+            "type": "value",
+            "x": 952,
+            "y": 296,
+            "w": 144,
+            "h": 56,
+            "z": 1,
+            "props": {
+              "source": "ram_temp",
+              "label": "NHIỆT RAM",
+              "size": 22,
+              "label_size": 12,
+              "warn": 55,
+              "hot": 70
+            }
+          },
+          {
+            "id": "ram_used",
+            "type": "value",
+            "x": 1104,
+            "y": 296,
+            "w": 144,
+            "h": 56,
+            "z": 1,
+            "props": {
+              "source": "ram_used_gb",
+              "label": "RAM DÙNG",
+              "size": 22,
+              "label_size": 12,
+              "align": "right"
+            }
+          },
+          {
+            "id": "water_bg",
+            "type": "rect",
+            "x": 16,
+            "y": 392,
+            "w": 312,
+            "h": 136,
+            "z": 0,
+            "props": {
+              "alpha": 190,
+              "radius": 12
+            }
+          },
+          {
+            "id": "water_temp",
+            "type": "value",
+            "x": 32,
+            "y": 408,
+            "w": 136,
+            "h": 104,
+            "z": 1,
+            "props": {
+              "source": "water_temp",
+              "label": "NƯỚC",
+              "size": 40,
+              "label_size": 12,
+              "warn": 38,
+              "hot": 42
+            }
+          },
+          {
+            "id": "pump",
+            "type": "value",
+            "x": 176,
+            "y": 408,
+            "w": 136,
+            "h": 48,
+            "z": 1,
+            "props": {
+              "source": "pump_rpm",
+              "label": "BƠM",
+              "decimals": 0,
+              "size": 22,
+              "label_size": 12,
+              "align": "right"
+            }
+          },
+          {
+            "id": "flow",
+            "type": "value",
+            "x": 176,
+            "y": 464,
+            "w": 136,
+            "h": 48,
+            "z": 1,
+            "props": {
+              "source": "water_flow",
+              "label": "LƯU LƯỢNG",
+              "size": 20,
+              "label_size": 12,
+              "align": "right"
+            }
+          },
+          {
+            "id": "fans_bg",
+            "type": "rect",
+            "x": 344,
+            "y": 392,
+            "w": 400,
+            "h": 136,
+            "z": 0,
+            "props": {
+              "alpha": 190,
+              "radius": 12
+            }
+          },
+          {
+            "id": "fan0",
+            "type": "value",
+            "x": 360,
+            "y": 408,
+            "w": 88,
+            "h": 48,
+            "z": 1,
+            "props": {
+              "source": "fan_0",
+              "label": "Fan 1",
+              "decimals": 0,
+              "size": 20,
+              "label_size": 11
+            }
+          },
+          {
+            "id": "fan1",
+            "type": "value",
+            "x": 456,
+            "y": 408,
+            "w": 88,
+            "h": 48,
+            "z": 1,
+            "props": {
+              "source": "fan_1",
+              "label": "Fan 2",
+              "decimals": 0,
+              "size": 20,
+              "label_size": 11
+            }
+          },
+          {
+            "id": "fan2",
+            "type": "value",
+            "x": 552,
+            "y": 408,
+            "w": 88,
+            "h": 48,
+            "z": 1,
+            "props": {
+              "source": "fan_2",
+              "label": "Fan 3",
+              "decimals": 0,
+              "size": 20,
+              "label_size": 11
+            }
+          },
+          {
+            "id": "fan3",
+            "type": "value",
+            "x": 648,
+            "y": 408,
+            "w": 88,
+            "h": 48,
+            "z": 1,
+            "props": {
+              "source": "fan_3",
+              "label": "Fan 4",
+              "decimals": 0,
+              "size": 20,
+              "label_size": 11
+            }
+          },
+          {
+            "id": "fan4",
+            "type": "value",
+            "x": 360,
+            "y": 464,
+            "w": 88,
+            "h": 48,
+            "z": 1,
+            "props": {
+              "source": "fan_4",
+              "label": "Fan 5",
+              "decimals": 0,
+              "size": 20,
+              "label_size": 11
+            }
+          },
+          {
+            "id": "fan5",
+            "type": "value",
+            "x": 456,
+            "y": 464,
+            "w": 88,
+            "h": 48,
+            "z": 1,
+            "props": {
+              "source": "fan_5",
+              "label": "Fan 6",
+              "decimals": 0,
+              "size": 20,
+              "label_size": 11
+            }
+          },
+          {
+            "id": "fan6",
+            "type": "value",
+            "x": 552,
+            "y": 464,
+            "w": 88,
+            "h": 48,
+            "z": 1,
+            "props": {
+              "source": "fan_6",
+              "label": "Fan 7",
+              "decimals": 0,
+              "size": 20,
+              "label_size": 11
+            }
+          },
+          {
+            "id": "pump_pwm",
+            "type": "value",
+            "x": 648,
+            "y": 464,
+            "w": 88,
+            "h": 48,
+            "z": 1,
+            "props": {
+              "source": "pump_pwm",
+              "label": "Bơm PWM",
+              "decimals": 0,
+              "size": 20,
+              "label_size": 11
+            }
+          },
+          {
+            "id": "disk_bg",
+            "type": "rect",
+            "x": 760,
+            "y": 392,
+            "w": 504,
+            "h": 136,
+            "z": 0,
+            "props": {
+              "alpha": 190,
+              "radius": 12
+            }
+          },
+          {
+            "id": "ssd0",
+            "type": "value",
+            "x": 776,
+            "y": 408,
+            "w": 112,
+            "h": 48,
+            "z": 1,
+            "props": {
+              "source": "disk_0_temp",
+              "label": "SSD 1",
+              "decimals": 0,
+              "size": 22,
+              "label_size": 11,
+              "warn": 60,
+              "hot": 70
+            }
+          },
+          {
+            "id": "ssd1",
+            "type": "value",
+            "x": 896,
+            "y": 408,
+            "w": 112,
+            "h": 48,
+            "z": 1,
+            "props": {
+              "source": "disk_1_temp",
+              "label": "SSD 2",
+              "decimals": 0,
+              "size": 22,
+              "label_size": 11,
+              "warn": 60,
+              "hot": 70
+            }
+          },
+          {
+            "id": "ssd2",
+            "type": "value",
+            "x": 1016,
+            "y": 408,
+            "w": 112,
+            "h": 48,
+            "z": 1,
+            "props": {
+              "source": "disk_2_temp",
+              "label": "SSD 3",
+              "decimals": 0,
+              "size": 22,
+              "label_size": 11,
+              "warn": 60,
+              "hot": 70
+            }
+          },
+          {
+            "id": "ssd3",
+            "type": "value",
+            "x": 1136,
+            "y": 408,
+            "w": 112,
+            "h": 48,
+            "z": 1,
+            "props": {
+              "source": "disk_3_temp",
+              "label": "SSD 4",
+              "decimals": 0,
+              "size": 22,
+              "label_size": 11,
+              "warn": 60,
+              "hot": 70
+            }
+          },
+          {
+            "id": "disk_read",
+            "type": "value",
+            "x": 776,
+            "y": 464,
+            "w": 224,
+            "h": 48,
+            "z": 1,
+            "props": {
+              "source": "disk_read",
+              "label": "ĐỌC Ổ ĐĨA",
+              "size": 20,
+              "label_size": 11
+            }
+          },
+          {
+            "id": "disk_write",
+            "type": "value",
+            "x": 1016,
+            "y": 464,
+            "w": 232,
+            "h": 48,
+            "z": 1,
+            "props": {
+              "source": "disk_write",
+              "label": "GHI Ổ ĐĨA",
+              "size": 20,
+              "label_size": 11,
+              "align": "right"
+            }
+          },
+          {
+            "id": "graph_cpu",
+            "type": "graph",
+            "x": 16,
+            "y": 544,
+            "w": 392,
+            "h": 160,
+            "z": 1,
+            "props": {
+              "label": "CPU 60s",
+              "unit": "°C"
+            }
+          },
+          {
+            "id": "graph_gpu",
+            "type": "graph",
+            "x": 424,
+            "y": 544,
+            "w": 392,
+            "h": 160,
+            "z": 1,
+            "props": {
+              "source": "gpu_temp",
+              "label": "GPU 60s",
+              "color": "#3fb950",
+              "unit": "°C"
+            }
+          },
+          {
+            "id": "quota_bg",
+            "type": "rect",
+            "x": 832,
+            "y": 544,
+            "w": 432,
+            "h": 160,
+            "z": 0,
+            "props": {
+              "alpha": 190,
+              "radius": 12
+            }
+          },
+          {
+            "id": "quota_claude_5h",
+            "type": "bar",
+            "x": 848,
+            "y": 560,
+            "w": 192,
+            "h": 40,
+            "z": 1,
+            "props": {
+              "source": "quota_claude_5h",
+              "label": "Claude 5h",
+              "thickness": 10,
+              "color": "#3fb950",
+              "radius": 6,
+              "warn": 50,
+              "hot": 20,
+              "invert_threshold": true,
+              "label_size": 13,
+              "value_size": 16,
+              "label_color": "#8491a6"
+            }
+          },
+          {
+            "id": "quota_claude_tuan",
+            "type": "bar",
+            "x": 1056,
+            "y": 560,
+            "w": 192,
+            "h": 40,
+            "z": 1,
+            "props": {
+              "source": "quota_claude_tuan",
+              "label": "Tuần",
+              "thickness": 10,
+              "color": "#3fb950",
+              "radius": 6,
+              "warn": 50,
+              "hot": 20,
+              "invert_threshold": true,
+              "label_size": 13,
+              "value_size": 16,
+              "label_color": "#8491a6"
+            }
+          },
+          {
+            "id": "quota_gemini_5h",
+            "type": "bar",
+            "x": 848,
+            "y": 608,
+            "w": 192,
+            "h": 40,
+            "z": 1,
+            "props": {
+              "source": "quota_gemini_5h",
+              "label": "Gemini 5h",
+              "thickness": 10,
+              "color": "#3fb950",
+              "radius": 6,
+              "warn": 50,
+              "hot": 20,
+              "invert_threshold": true,
+              "label_size": 13,
+              "value_size": 16,
+              "label_color": "#8491a6"
+            }
+          },
+          {
+            "id": "quota_gemini_tuan",
+            "type": "bar",
+            "x": 1056,
+            "y": 608,
+            "w": 192,
+            "h": 40,
+            "z": 1,
+            "props": {
+              "source": "quota_gemini_tuan",
+              "label": "Tuần",
+              "thickness": 10,
+              "color": "#3fb950",
+              "radius": 6,
+              "warn": 50,
+              "hot": 20,
+              "invert_threshold": true,
+              "label_size": 13,
+              "value_size": 16,
+              "label_color": "#8491a6"
+            }
+          },
+          {
+            "id": "quota_opencode_5h",
+            "type": "bar",
+            "x": 848,
+            "y": 656,
+            "w": 192,
+            "h": 40,
+            "z": 1,
+            "props": {
+              "source": "quota_opencode_5h",
+              "label": "OpenCode 5h",
+              "thickness": 10,
+              "color": "#3fb950",
+              "radius": 6,
+              "warn": 50,
+              "hot": 20,
+              "invert_threshold": true,
+              "label_size": 12,
+              "value_size": 16,
+              "label_color": "#8491a6"
+            }
+          },
+          {
+            "id": "quota_opencode_tuan",
+            "type": "bar",
+            "x": 1056,
+            "y": 656,
+            "w": 192,
+            "h": 40,
+            "z": 1,
+            "props": {
+              "source": "quota_opencode_tuan",
+              "label": "Tuần",
+              "thickness": 10,
+              "color": "#3fb950",
+              "radius": 6,
+              "warn": 50,
+              "hot": 20,
+              "invert_threshold": true,
+              "label_size": 13,
+              "value_size": 16,
+              "label_color": "#8491a6"
+            }
+          }
+        ],
+        "template": "tongquan",
+        "rev": 3
+      },
+      "game": {
+        "name": "Game / FPS",
+        "orient": "landscape",
+        "background": {
+          "type": "color",
+          "value": "#05070c",
+          "fit": "cover"
+        },
+        "widgets": [
+          {
+            "id": "title",
+            "type": "text",
+            "x": 32,
+            "y": 16,
+            "w": 424,
+            "h": 48,
+            "z": 1,
+            "props": {
+              "text": "GAME / FPS",
+              "size": 30,
+              "font": "ChakraPetch-Bold"
+            }
+          },
+          {
+            "id": "clock",
+            "type": "clock",
+            "x": 920,
+            "y": 16,
+            "w": 328,
+            "h": 48,
+            "z": 1,
+            "props": {
+              "size": 38,
+              "align": "right"
+            }
+          },
+          {
+            "id": "fps",
+            "type": "value",
+            "x": 32,
+            "y": 72,
+            "w": 496,
+            "h": 200,
+            "z": 1,
+            "props": {
+              "source": "fps",
+              "label": "FPS",
+              "decimals": 0,
+              "size": 150,
+              "label_size": 22,
+              "color": "#3fb950"
+            }
+          },
+          {
+            "id": "fps_graph",
+            "type": "graph",
+            "x": 32,
+            "y": 288,
+            "w": 496,
+            "h": 192,
+            "z": 1,
+            "props": {
+              "source": "fps",
+              "label": "FPS 60s",
+              "auto_range": false,
+              "max": 240,
+              "color": "#3fb950",
+              "decimals": 0
+            }
+          },
+          {
+            "id": "gpu_bg",
+            "type": "rect",
+            "x": 552,
+            "y": 80,
+            "w": 344,
+            "h": 400,
+            "z": 0,
+            "props": {
+              "alpha": 190,
+              "radius": 14
+            }
+          },
+          {
+            "id": "gpu_temp",
+            "type": "value",
+            "x": 576,
+            "y": 96,
+            "w": 296,
+            "h": 128,
+            "z": 1,
+            "props": {
+              "source": "gpu_temp",
+              "label": "GPU",
+              "size": 84,
+              "warn": 75,
+              "hot": 83
+            }
+          },
+          {
+            "id": "gpu_load",
+            "type": "bar",
+            "x": 576,
+            "y": 232,
+            "w": 296,
+            "h": 56,
+            "z": 1,
+            "props": {
+              "source": "gpu_load",
+              "label": "TẢI GPU",
+              "thickness": 14,
+              "warn": 95,
+              "decimals": 1
+            }
+          },
+          {
+            "id": "gpu_vram",
+            "type": "bar",
+            "x": 576,
+            "y": 296,
+            "w": 296,
+            "h": 56,
+            "z": 1,
+            "props": {
+              "source": "gpu_vram",
+              "label": "VRAM",
+              "thickness": 14,
+              "color": "#8b5cf6"
+            }
+          },
+          {
+            "id": "gpu_power",
+            "type": "value",
+            "x": 576,
+            "y": 368,
+            "w": 144,
+            "h": 88,
+            "z": 1,
+            "props": {
+              "source": "gpu_power",
+              "label": "CÔNG SUẤT",
+              "size": 28,
+              "label_size": 12
+            }
+          },
+          {
+            "id": "gpu_clock",
+            "type": "value",
+            "x": 728,
+            "y": 368,
+            "w": 144,
+            "h": 88,
+            "z": 1,
+            "props": {
+              "source": "gpu_clock",
+              "label": "XUNG NHỊP",
+              "decimals": 0,
+              "size": 22,
+              "label_size": 12,
+              "align": "right"
+            }
+          },
+          {
+            "id": "cpu_bg",
+            "type": "rect",
+            "x": 920,
+            "y": 80,
+            "w": 328,
+            "h": 400,
+            "z": 0,
+            "props": {
+              "alpha": 190,
+              "radius": 14
+            }
+          },
+          {
+            "id": "cpu_temp",
+            "type": "value",
+            "x": 944,
+            "y": 96,
+            "w": 280,
+            "h": 128,
+            "z": 1,
+            "props": {
+              "label": "CPU",
+              "size": 84,
+              "warn": 80,
+              "hot": 90
+            }
+          },
+          {
+            "id": "cpu_load",
+            "type": "bar",
+            "x": 944,
+            "y": 232,
+            "w": 280,
+            "h": 56,
+            "z": 1,
+            "props": {
+              "label": "TẢI CPU",
+              "thickness": 14,
+              "warn": 95,
+              "decimals": 1
+            }
+          },
+          {
+            "id": "cpu_power",
+            "type": "value",
+            "x": 944,
+            "y": 296,
+            "w": 136,
+            "h": 80,
+            "z": 1,
+            "props": {
+              "source": "cpu_power",
+              "label": "CÔNG SUẤT",
+              "size": 26,
+              "label_size": 12
+            }
+          },
+          {
+            "id": "cpu_clock",
+            "type": "value",
+            "x": 1088,
+            "y": 296,
+            "w": 136,
+            "h": 80,
+            "z": 1,
+            "props": {
+              "source": "cpu_clock",
+              "label": "XUNG NHỊP",
+              "decimals": 0,
+              "size": 20,
+              "label_size": 12,
+              "align": "right"
+            }
+          },
+          {
+            "id": "ram_load",
+            "type": "value",
+            "x": 944,
+            "y": 384,
+            "w": 136,
+            "h": 80,
+            "z": 1,
+            "props": {
+              "source": "ram_load",
+              "label": "RAM",
+              "size": 26,
+              "label_size": 12
+            }
+          },
+          {
+            "id": "ram_temp",
+            "type": "value",
+            "x": 1088,
+            "y": 384,
+            "w": 136,
+            "h": 80,
+            "z": 1,
+            "props": {
+              "source": "ram_temp",
+              "label": "NHIỆT RAM",
+              "size": 26,
+              "label_size": 12,
+              "align": "right",
+              "warn": 55,
+              "hot": 70
+            }
+          },
+          {
+            "id": "quota_bg",
+            "type": "rect",
+            "x": 32,
+            "y": 496,
+            "w": 496,
+            "h": 208,
+            "z": 0,
+            "props": {
+              "alpha": 190,
+              "radius": 12
+            }
+          },
+          {
+            "id": "quota_title",
+            "type": "text",
+            "x": 48,
+            "y": 504,
+            "w": 240,
+            "h": 24,
+            "z": 1,
+            "props": {
+              "text": "AI QUOTA · 5H & TUẦN",
+              "size": 14,
+              "font": "ChakraPetch-Bold",
+              "color": "#8491a6"
+            }
+          },
+          {
+            "id": "quota_claude_5h",
+            "type": "bar",
+            "x": 48,
+            "y": 536,
+            "w": 224,
+            "h": 48,
+            "z": 1,
+            "props": {
+              "source": "quota_claude_5h",
+              "label": "Claude 5h",
+              "thickness": 12,
+              "color": "#3fb950",
+              "radius": 6,
+              "warn": 50,
+              "hot": 20,
+              "invert_threshold": true,
+              "label_size": 13,
+              "value_size": 18,
+              "label_color": "#8491a6"
+            }
+          },
+          {
+            "id": "quota_claude_tuan",
+            "type": "bar",
+            "x": 288,
+            "y": 536,
+            "w": 224,
+            "h": 48,
+            "z": 1,
+            "props": {
+              "source": "quota_claude_tuan",
+              "label": "Tuần",
+              "thickness": 12,
+              "color": "#3fb950",
+              "radius": 6,
+              "warn": 50,
+              "hot": 20,
+              "invert_threshold": true,
+              "label_size": 13,
+              "value_size": 18,
+              "label_color": "#8491a6"
+            }
+          },
+          {
+            "id": "quota_gemini_5h",
+            "type": "bar",
+            "x": 48,
+            "y": 592,
+            "w": 224,
+            "h": 48,
+            "z": 1,
+            "props": {
+              "source": "quota_gemini_5h",
+              "label": "Gemini 5h",
+              "thickness": 12,
+              "color": "#3fb950",
+              "radius": 6,
+              "warn": 50,
+              "hot": 20,
+              "invert_threshold": true,
+              "label_size": 13,
+              "value_size": 18,
+              "label_color": "#8491a6"
+            }
+          },
+          {
+            "id": "quota_gemini_tuan",
+            "type": "bar",
+            "x": 288,
+            "y": 592,
+            "w": 224,
+            "h": 48,
+            "z": 1,
+            "props": {
+              "source": "quota_gemini_tuan",
+              "label": "Tuần",
+              "thickness": 12,
+              "color": "#3fb950",
+              "radius": 6,
+              "warn": 50,
+              "hot": 20,
+              "invert_threshold": true,
+              "label_size": 13,
+              "value_size": 18,
+              "label_color": "#8491a6"
+            }
+          },
+          {
+            "id": "quota_opencode_5h",
+            "type": "bar",
+            "x": 48,
+            "y": 648,
+            "w": 224,
+            "h": 48,
+            "z": 1,
+            "props": {
+              "source": "quota_opencode_5h",
+              "label": "OpenCode 5h",
+              "thickness": 12,
+              "color": "#3fb950",
+              "radius": 6,
+              "warn": 50,
+              "hot": 20,
+              "invert_threshold": true,
+              "label_size": 12,
+              "value_size": 18,
+              "label_color": "#8491a6"
+            }
+          },
+          {
+            "id": "quota_opencode_tuan",
+            "type": "bar",
+            "x": 288,
+            "y": 648,
+            "w": 224,
+            "h": 48,
+            "z": 1,
+            "props": {
+              "source": "quota_opencode_tuan",
+              "label": "Tuần",
+              "thickness": 12,
+              "color": "#3fb950",
+              "radius": 6,
+              "warn": 50,
+              "hot": 20,
+              "invert_threshold": true,
+              "label_size": 13,
+              "value_size": 18,
+              "label_color": "#8491a6"
+            }
+          },
+          {
+            "id": "graph_cpu",
+            "type": "graph",
+            "x": 552,
+            "y": 496,
+            "w": 344,
+            "h": 208,
+            "z": 1,
+            "props": {
+              "label": "CPU 60s",
+              "unit": "°C"
+            }
+          },
+          {
+            "id": "graph_gpu",
+            "type": "graph",
+            "x": 920,
+            "y": 496,
+            "w": 328,
+            "h": 208,
+            "z": 1,
+            "props": {
+              "source": "gpu_temp",
+              "label": "GPU 60s",
+              "color": "#3fb950",
+              "unit": "°C"
+            }
+          }
+        ],
+        "template": "game",
+        "rev": 3
+      },
+      "layout_9ca8705b": {
+        "name": "ROG Strix",
+        "orient": "landscape",
+        "background": {
+          "type": "image",
+          "value": "bg/rog_strix_l.png",
+          "fit": "cover"
+        },
+        "widgets": [
+          {
+            "id": "hdr_tag",
+            "type": "rect",
+            "x": 16,
+            "y": 16,
+            "w": 336,
+            "h": 60,
+            "z": 0,
+            "props": {
+              "fill": "#e30019",
+              "fill2": "#8a0010",
+              "gradient": "horizontal",
+              "alpha": 240,
+              "skew": 18,
+              "outline": "#ff3b52",
+              "glow": 3
+            }
+          },
+          {
+            "id": "stx_brand",
+            "type": "text",
+            "x": 38,
+            "y": 22,
+            "w": 290,
+            "h": 48,
+            "z": 1,
+            "props": {
+              "text": "ROG // STRIX",
+              "size": 28,
+              "font": "ChakraPetch-Bold",
+              "color": "#ffffff",
+              "glow": 2,
+              "glow_color": "#ff0a2b",
+              "letter_spacing": 4
+            }
+          },
+          {
+            "id": "hdr_mid",
+            "type": "rect",
+            "x": 368,
+            "y": 16,
+            "w": 624,
+            "h": 60,
+            "z": 0,
+            "props": {
+              "fill": "#110a0d",
+              "alpha": 225,
+              "chamfer": 12,
+              "chamfer_corners": "tr_bl",
+              "outline": "#661422",
+              "accent_line": "bottom"
+            }
+          },
+          {
+            "id": "stx_rig",
+            "type": "text",
+            "x": 388,
+            "y": 24,
+            "w": 384,
+            "h": 44,
+            "z": 1,
+            "props": {
+              "text": "CYBER HUD | X870E GLACIAL",
+              "size": 15,
+              "font": "ChakraPetch-SemiBold",
+              "color": "#c2acb2",
+              "letter_spacing": 2
+            }
+          },
+          {
+            "id": "stx_fps",
+            "type": "value",
+            "x": 788,
+            "y": 20,
+            "w": 184,
+            "h": 52,
+            "z": 1,
+            "props": {
+              "source": "fps",
+              "label": "FPS",
+              "decimals": 0,
+              "size": 30,
+              "label_size": 11,
+              "color": "#ff0a2b",
+              "label_color": "#9a868c",
+              "align": "right",
+              "glow": 2
+            }
+          },
+          {
+            "id": "hdr_clk",
+            "type": "rect",
+            "x": 1008,
+            "y": 16,
+            "w": 256,
+            "h": 60,
+            "z": 0,
+            "props": {
+              "fill": "#140a0e",
+              "alpha": 235,
+              "skew": 18,
+              "outline": "#ff0a2b",
+              "border_width": 2,
+              "glow": 3
+            }
+          },
+          {
+            "id": "stx_clk",
+            "type": "clock",
+            "x": 1028,
+            "y": 20,
+            "w": 216,
+            "h": 52,
+            "z": 1,
+            "props": {
+              "size": 42,
+              "color": "#f8fafc",
+              "align": "center"
+            }
+          },
+          {
+            "id": "cpu_bg",
+            "type": "rect",
+            "x": 16,
+            "y": 90,
+            "w": 468,
+            "h": 372,
+            "z": 0,
+            "props": {
+              "fill": "#120a0e",
+              "fill2": "#1c0d14",
+              "gradient": "diagonal",
+              "alpha": 228,
+              "chamfer": 18,
+              "chamfer_corners": "tl_br",
+              "outline": "#ff0a2b",
+              "border_width": 2,
+              "glow": 3,
+              "pattern": "stripes",
+              "pattern_color": "#ff0a2b",
+              "pattern_alpha": 14,
+              "pattern_spacing": 16,
+              "accent_line": "top"
+            }
+          },
+          {
+            "id": "cpu_hdr",
+            "type": "text",
+            "x": 38,
+            "y": 106,
+            "w": 424,
+            "h": 26,
+            "z": 1,
+            "props": {
+              "text": "CPU // RYZEN 9 9950X3D",
+              "size": 16,
+              "font": "ChakraPetch-Bold",
+              "color": "#ff3b52",
+              "letter_spacing": 2
+            }
+          },
+          {
+            "id": "cpu_gauge",
+            "type": "gauge",
+            "x": 36,
+            "y": 144,
+            "w": 212,
+            "h": 212,
+            "z": 1,
+            "props": {
+              "label": "CPU °C",
+              "min": 20,
+              "style": "segments",
+              "glow": 3,
+              "color": "#ff0a2b",
+              "track": "#2c141c",
+              "warn": 80,
+              "hot": 90,
+              "decimals": 1
+            }
+          },
+          {
+            "id": "cpu_temp",
+            "type": "value",
+            "x": 258,
+            "y": 144,
+            "w": 206,
+            "h": 112,
+            "z": 1,
+            "props": {
+              "label": "NHIỆT ĐỘ",
+              "size": 62,
+              "label_size": 13,
+              "color": "#ffffff",
+              "label_color": "#a89298",
+              "align": "right",
+              "warn": 80,
+              "hot": 90,
+              "hot_color": "#ff0a2b",
+              "glow": 2
+            }
+          },
+          {
+            "id": "cpu_power",
+            "type": "value",
+            "x": 258,
+            "y": 268,
+            "w": 100,
+            "h": 88,
+            "z": 1,
+            "props": {
+              "source": "cpu_power",
+              "label": "CÔNG SUẤT",
+              "decimals": 0,
+              "size": 24,
+              "label_size": 11,
+              "label_color": "#a89298"
+            }
+          },
+          {
+            "id": "cpu_clock",
+            "type": "value",
+            "x": 364,
+            "y": 268,
+            "w": 100,
+            "h": 88,
+            "z": 1,
+            "props": {
+              "source": "cpu_clock",
+              "label": "XUNG NHỊP",
+              "decimals": 0,
+              "size": 22,
+              "label_size": 11,
+              "label_color": "#a89298",
+              "align": "right"
+            }
+          },
+          {
+            "id": "cpu_load",
+            "type": "bar",
+            "x": 38,
+            "y": 374,
+            "w": 426,
+            "h": 70,
+            "z": 1,
+            "props": {
+              "label": "TẢI CPU",
+              "style": "segments",
+              "segments": 20,
+              "skew": 8,
+              "thickness": 14,
+              "color": "#ff0a2b",
+              "track": "#2c141c",
+              "warn": 85,
+              "hot": 95,
+              "decimals": 1,
+              "label_size": 13,
+              "label_font": "ChakraPetch-SemiBold",
+              "label_color": "#b8a0a6"
+            }
+          },
+          {
+            "id": "gpu_bg",
+            "type": "rect",
+            "x": 500,
+            "y": 90,
+            "w": 468,
+            "h": 372,
+            "z": 0,
+            "props": {
+              "fill": "#120a0e",
+              "fill2": "#1c0d14",
+              "gradient": "diagonal",
+              "alpha": 228,
+              "chamfer": 18,
+              "chamfer_corners": "tr_bl",
+              "outline": "#ff0a2b",
+              "border_width": 2,
+              "glow": 3,
+              "pattern": "stripes",
+              "pattern_color": "#ff0a2b",
+              "pattern_alpha": 14,
+              "pattern_spacing": 16,
+              "accent_line": "top"
+            }
+          },
+          {
+            "id": "gpu_hdr",
+            "type": "text",
+            "x": 522,
+            "y": 106,
+            "w": 424,
+            "h": 26,
+            "z": 1,
+            "props": {
+              "text": "GPU // ROG ASTRAL RTX 5080",
+              "size": 16,
+              "font": "ChakraPetch-Bold",
+              "color": "#ff3b52",
+              "letter_spacing": 2
+            }
+          },
+          {
+            "id": "gpu_gauge",
+            "type": "gauge",
+            "x": 520,
+            "y": 144,
+            "w": 212,
+            "h": 212,
+            "z": 1,
+            "props": {
+              "source": "gpu_temp",
+              "label": "GPU °C",
+              "min": 20,
+              "style": "segments",
+              "glow": 3,
+              "color": "#ff0a2b",
+              "track": "#2c141c",
+              "warn": 75,
+              "hot": 83,
+              "decimals": 1
+            }
+          },
+          {
+            "id": "gpu_temp",
+            "type": "value",
+            "x": 742,
+            "y": 144,
+            "w": 206,
+            "h": 112,
+            "z": 1,
+            "props": {
+              "source": "gpu_temp",
+              "label": "NHIỆT ĐỘ",
+              "size": 62,
+              "label_size": 13,
+              "color": "#ffffff",
+              "label_color": "#a89298",
+              "align": "right",
+              "warn": 75,
+              "hot": 83,
+              "hot_color": "#ff0a2b",
+              "glow": 2
+            }
+          },
+          {
+            "id": "gpu_power",
+            "type": "value",
+            "x": 742,
+            "y": 268,
+            "w": 100,
+            "h": 88,
+            "z": 1,
+            "props": {
+              "source": "gpu_power",
+              "label": "CÔNG SUẤT",
+              "decimals": 0,
+              "size": 24,
+              "label_size": 11,
+              "label_color": "#a89298"
+            }
+          },
+          {
+            "id": "gpu_clock",
+            "type": "value",
+            "x": 848,
+            "y": 268,
+            "w": 100,
+            "h": 88,
+            "z": 1,
+            "props": {
+              "source": "gpu_clock",
+              "label": "XUNG GPU",
+              "decimals": 0,
+              "size": 22,
+              "label_size": 11,
+              "label_color": "#a89298",
+              "align": "right"
+            }
+          },
+          {
+            "id": "gpu_load",
+            "type": "bar",
+            "x": 522,
+            "y": 374,
+            "w": 206,
+            "h": 70,
+            "z": 1,
+            "props": {
+              "source": "gpu_load",
+              "label": "TẢI GPU",
+              "style": "segments",
+              "segments": 12,
+              "skew": 6,
+              "thickness": 14,
+              "color": "#ff0a2b",
+              "track": "#2c141c",
+              "warn": 95,
+              "label_size": 12,
+              "value_size": 18,
+              "label_font": "ChakraPetch-SemiBold",
+              "label_color": "#b8a0a6"
+            }
+          },
+          {
+            "id": "gpu_vram",
+            "type": "bar",
+            "x": 742,
+            "y": 374,
+            "w": 206,
+            "h": 70,
+            "z": 1,
+            "props": {
+              "source": "gpu_vram",
+              "label": "VRAM",
+              "style": "segments",
+              "segments": 12,
+              "skew": 6,
+              "thickness": 14,
+              "color": "#ff5c72",
+              "track": "#2c141c",
+              "label_size": 12,
+              "value_size": 18,
+              "label_font": "ChakraPetch-SemiBold",
+              "label_color": "#b8a0a6"
+            }
+          },
+          {
+            "id": "wat_bg",
+            "type": "rect",
+            "x": 984,
+            "y": 90,
+            "w": 280,
+            "h": 206,
+            "z": 0,
+            "props": {
+              "fill": "#120a0e",
+              "alpha": 228,
+              "chamfer": 14,
+              "chamfer_corners": "tr",
+              "outline": "#8a182b",
+              "accent_line": "left"
+            }
+          },
+          {
+            "id": "wat_hdr",
+            "type": "text",
+            "x": 1002,
+            "y": 102,
+            "w": 244,
+            "h": 24,
+            "z": 1,
+            "props": {
+              "text": "LOOP // LEAKSHIELD",
+              "size": 14,
+              "font": "ChakraPetch-Bold",
+              "color": "#ff3b52",
+              "letter_spacing": 2
+            }
+          },
+          {
+            "id": "water_temp",
+            "type": "value",
+            "x": 1002,
+            "y": 132,
+            "w": 136,
+            "h": 78,
+            "z": 1,
+            "props": {
+              "source": "water_temp",
+              "label": "NƯỚC",
+              "size": 40,
+              "label_size": 11,
+              "color": "#3fb6e8",
+              "label_color": "#a89298",
+              "warn": 38,
+              "hot": 42
+            }
+          },
+          {
+            "id": "pump_rpm",
+            "type": "value",
+            "x": 1144,
+            "y": 132,
+            "w": 102,
+            "h": 78,
+            "z": 1,
+            "props": {
+              "source": "pump_rpm",
+              "label": "BƠM",
+              "decimals": 0,
+              "size": 22,
+              "label_size": 11,
+              "label_color": "#a89298",
+              "align": "right"
+            }
+          },
+          {
+            "id": "leak_pressure",
+            "type": "value",
+            "x": 1002,
+            "y": 218,
+            "w": 244,
+            "h": 66,
+            "z": 1,
+            "props": {
+              "source": "leak_pressure",
+              "label": "ÁP SUẤT LEAKSHIELD",
+              "size": 32,
+              "label_size": 11,
+              "color": "#ff6b7d",
+              "label_color": "#a89298"
+            }
+          },
+          {
+            "id": "ram_bg",
+            "type": "rect",
+            "x": 984,
+            "y": 310,
+            "w": 280,
+            "h": 152,
+            "z": 0,
+            "props": {
+              "fill": "#120a0e",
+              "alpha": 228,
+              "chamfer": 14,
+              "chamfer_corners": "bl",
+              "outline": "#661422"
+            }
+          },
+          {
+            "id": "ram_hdr",
+            "type": "text",
+            "x": 1002,
+            "y": 320,
+            "w": 244,
+            "h": 22,
+            "z": 1,
+            "props": {
+              "text": "MEMORY // DDR5",
+              "size": 13,
+              "font": "ChakraPetch-Bold",
+              "color": "#ff3b52",
+              "letter_spacing": 2
+            }
+          },
+          {
+            "id": "ram_used",
+            "type": "value",
+            "x": 1002,
+            "y": 346,
+            "w": 134,
+            "h": 54,
+            "z": 1,
+            "props": {
+              "source": "ram_used_gb",
+              "label": "ĐÃ DÙNG",
+              "size": 26,
+              "label_size": 11,
+              "label_color": "#a89298"
+            }
+          },
+          {
+            "id": "ram_temp",
+            "type": "value",
+            "x": 1142,
+            "y": 346,
+            "w": 104,
+            "h": 54,
+            "z": 1,
+            "props": {
+              "source": "ram_temp",
+              "label": "NHIỆT",
+              "size": 26,
+              "label_size": 11,
+              "color": "#ff6b7d",
+              "label_color": "#a89298",
+              "align": "right",
+              "warn": 55,
+              "hot": 70
+            }
+          },
+          {
+            "id": "ram_load",
+            "type": "bar",
+            "x": 1002,
+            "y": 406,
+            "w": 244,
+            "h": 46,
+            "z": 1,
+            "props": {
+              "source": "ram_load",
+              "label": "RAM",
+              "style": "segments",
+              "segments": 14,
+              "skew": 6,
+              "thickness": 10,
+              "color": "#ff3b52",
+              "track": "#2c141c",
+              "label_size": 12,
+              "value_size": 16,
+              "label_font": "ChakraPetch-SemiBold",
+              "label_color": "#b8a0a6"
+            }
+          },
+          {
+            "id": "gr_bg",
+            "type": "rect",
+            "x": 16,
+            "y": 476,
+            "w": 500,
+            "h": 228,
+            "z": 0,
+            "props": {
+              "fill": "#120a0e",
+              "alpha": 228,
+              "chamfer": 14,
+              "chamfer_corners": "bl",
+              "outline": "#6e1424"
+            }
+          },
+          {
+            "id": "gr_cpu",
+            "type": "graph",
+            "x": 32,
+            "y": 492,
+            "w": 226,
+            "h": 196,
+            "z": 1,
+            "props": {
+              "label": "CPU 60s",
+              "color": "#ff0a2b",
+              "fill_alpha": 65,
+              "glow": 4
+            }
+          },
+          {
+            "id": "gr_gpu",
+            "type": "graph",
+            "x": 274,
+            "y": 492,
+            "w": 226,
+            "h": 196,
+            "z": 1,
+            "props": {
+              "source": "gpu_temp",
+              "label": "GPU 60s",
+              "color": "#ff5c72",
+              "fill_alpha": 65,
+              "glow": 4
+            }
+          },
+          {
+            "id": "quota_bg",
+            "type": "rect",
+            "x": 532,
+            "y": 476,
+            "w": 732,
+            "h": 228,
+            "z": 0,
+            "props": {
+              "fill": "#120a0e",
+              "alpha": 228,
+              "chamfer": 14,
+              "chamfer_corners": "tr_bl",
+              "outline": "#ff0a2b",
+              "accent_line": "left"
+            }
+          },
+          {
+            "id": "q_hdr",
+            "type": "text",
+            "x": 554,
+            "y": 490,
+            "w": 420,
+            "h": 24,
+            "z": 1,
+            "props": {
+              "text": "AI QUOTA // 5H & TUẦN",
+              "size": 15,
+              "font": "ChakraPetch-Bold",
+              "color": "#ff3b52",
+              "letter_spacing": 2
+            }
+          },
+          {
+            "id": "qc_lbl",
+            "type": "text",
+            "x": 554,
+            "y": 522,
+            "w": 218,
+            "h": 22,
+            "z": 1,
+            "props": {
+              "text": "CLAUDE",
+              "size": 15,
+              "font": "ChakraPetch-Bold",
+              "letter_spacing": 2
+            }
+          },
+          {
+            "id": "quota_claude_5h",
+            "type": "bar",
+            "x": 554,
+            "y": 550,
+            "w": 218,
+            "h": 66,
+            "z": 1,
+            "props": {
+              "source": "quota_claude_5h",
+              "label": "5h",
+              "style": "segments",
+              "segments": 14,
+              "skew": 6,
+              "thickness": 12,
+              "color": "#3fb950",
+              "track": "#28141a",
+              "radius": 6,
+              "warn": 50,
+              "hot": 20,
+              "invert_threshold": true,
+              "label_size": 13,
+              "value_size": 18,
+              "label_font": "ChakraPetch-SemiBold",
+              "label_color": "#b8a0a6"
+            }
+          },
+          {
+            "id": "quota_claude_tuan",
+            "type": "bar",
+            "x": 554,
+            "y": 622,
+            "w": 218,
+            "h": 66,
+            "z": 1,
+            "props": {
+              "source": "quota_claude_tuan",
+              "label": "Tuần",
+              "style": "segments",
+              "segments": 14,
+              "skew": 6,
+              "thickness": 12,
+              "color": "#3fb950",
+              "track": "#28141a",
+              "radius": 6,
+              "warn": 50,
+              "hot": 20,
+              "invert_threshold": true,
+              "label_size": 13,
+              "value_size": 18,
+              "label_font": "ChakraPetch-SemiBold",
+              "label_color": "#b8a0a6"
+            }
+          },
+          {
+            "id": "qg_lbl",
+            "type": "text",
+            "x": 791,
+            "y": 522,
+            "w": 218,
+            "h": 22,
+            "z": 1,
+            "props": {
+              "text": "GEMINI",
+              "size": 15,
+              "font": "ChakraPetch-Bold",
+              "letter_spacing": 2
+            }
+          },
+          {
+            "id": "quota_gemini_5h",
+            "type": "bar",
+            "x": 791,
+            "y": 550,
+            "w": 218,
+            "h": 66,
+            "z": 1,
+            "props": {
+              "source": "quota_gemini_5h",
+              "label": "5h",
+              "style": "segments",
+              "segments": 14,
+              "skew": 6,
+              "thickness": 12,
+              "color": "#3fb950",
+              "track": "#28141a",
+              "radius": 6,
+              "warn": 50,
+              "hot": 20,
+              "invert_threshold": true,
+              "label_size": 13,
+              "value_size": 18,
+              "label_font": "ChakraPetch-SemiBold",
+              "label_color": "#b8a0a6"
+            }
+          },
+          {
+            "id": "quota_gemini_tuan",
+            "type": "bar",
+            "x": 791,
+            "y": 622,
+            "w": 218,
+            "h": 66,
+            "z": 1,
+            "props": {
+              "source": "quota_gemini_tuan",
+              "label": "Tuần",
+              "style": "segments",
+              "segments": 14,
+              "skew": 6,
+              "thickness": 12,
+              "color": "#3fb950",
+              "track": "#28141a",
+              "radius": 6,
+              "warn": 50,
+              "hot": 20,
+              "invert_threshold": true,
+              "label_size": 13,
+              "value_size": 18,
+              "label_font": "ChakraPetch-SemiBold",
+              "label_color": "#b8a0a6"
+            }
+          },
+          {
+            "id": "qo_lbl",
+            "type": "text",
+            "x": 1028,
+            "y": 522,
+            "w": 218,
+            "h": 22,
+            "z": 1,
+            "props": {
+              "text": "OPENCODE",
+              "size": 15,
+              "font": "ChakraPetch-Bold",
+              "letter_spacing": 2
+            }
+          },
+          {
+            "id": "quota_opencode_5h",
+            "type": "bar",
+            "x": 1028,
+            "y": 550,
+            "w": 218,
+            "h": 66,
+            "z": 1,
+            "props": {
+              "source": "quota_opencode_5h",
+              "label": "5h",
+              "style": "segments",
+              "segments": 14,
+              "skew": 6,
+              "thickness": 12,
+              "color": "#3fb950",
+              "track": "#28141a",
+              "radius": 6,
+              "warn": 50,
+              "hot": 20,
+              "invert_threshold": true,
+              "label_size": 13,
+              "value_size": 18,
+              "label_font": "ChakraPetch-SemiBold",
+              "label_color": "#b8a0a6"
+            }
+          },
+          {
+            "id": "quota_opencode_tuan",
+            "type": "bar",
+            "x": 1028,
+            "y": 622,
+            "w": 218,
+            "h": 66,
+            "z": 1,
+            "props": {
+              "source": "quota_opencode_tuan",
+              "label": "Tuần",
+              "style": "segments",
+              "segments": 14,
+              "skew": 6,
+              "thickness": 12,
+              "color": "#3fb950",
+              "track": "#28141a",
+              "radius": 6,
+              "warn": 50,
+              "hot": 20,
+              "invert_threshold": true,
+              "label_size": 13,
+              "value_size": 18,
+              "label_font": "ChakraPetch-SemiBold",
+              "label_color": "#b8a0a6"
+            }
+          }
+        ],
+        "template": "rog_strix",
+        "rev": 3
+      },
+      "layout_f8e11dca": {
+        "name": "ROG Astral",
+        "orient": "landscape",
+        "background": {
+          "type": "image",
+          "value": "bg/rog_astral_l.png",
+          "fit": "contain"
+        },
+        "widgets": [
+          {
+            "id": "hdr_tag",
+            "type": "rect",
+            "x": 16,
+            "y": 16,
+            "w": 360,
+            "h": 60,
+            "z": 0,
+            "props": {
+              "fill": "#151720",
+              "fill2": "#212432",
+              "gradient": "horizontal",
+              "alpha": 235,
+              "skew": 14,
+              "outline": "prism",
+              "border_width": 2,
+              "glow": 3,
+              "accent_line": "bottom",
+              "accent_color": "prism"
+            }
+          },
+          {
+            "id": "ast_brand",
+            "type": "text",
+            "x": 38,
+            "y": 22,
+            "w": 312,
+            "h": 48,
+            "z": 1,
+            "props": {
+              "text": "ROG // ASTRAL",
+              "size": 26,
+              "font": "ChakraPetch-Bold",
+              "color": "prism",
+              "glow": 2,
+              "letter_spacing": 3
+            }
+          },
+          {
+            "id": "hdr_mid",
+            "type": "rect",
+            "x": 392,
+            "y": 16,
+            "w": 568,
+            "h": 60,
+            "z": 0,
+            "props": {
+              "fill": "#12141b",
+              "alpha": 225,
+              "chamfer": 10,
+              "chamfer_corners": "tl_br",
+              "outline": "#747d94",
+              "pattern": "brushed",
+              "pattern_color": "#dce4f4",
+              "pattern_alpha": 12,
+              "pattern_spacing": 12,
+              "accent_line": "top",
+              "accent_color": "prism"
+            }
+          },
+          {
+            "id": "ast_rig",
+            "type": "text",
+            "x": 412,
+            "y": 24,
+            "w": 356,
+            "h": 44,
+            "z": 1,
+            "props": {
+              "text": "ROG ASTRAL RTX 5080 | EDITION",
+              "size": 15,
+              "font": "ChakraPetch-SemiBold",
+              "color": "#c6cddc",
+              "letter_spacing": 2
+            }
+          },
+          {
+            "id": "ast_fps",
+            "type": "value",
+            "x": 776,
+            "y": 20,
+            "w": 168,
+            "h": 52,
+            "z": 1,
+            "props": {
+              "source": "fps",
+              "label": "FPS",
+              "decimals": 0,
+              "size": 30,
+              "label_size": 11,
+              "label_color": "#9ca4b8",
+              "align": "right",
+              "prism": true,
+              "glow": 2
+            }
+          },
+          {
+            "id": "hdr_clk",
+            "type": "rect",
+            "x": 976,
+            "y": 16,
+            "w": 288,
+            "h": 60,
+            "z": 0,
+            "props": {
+              "fill": "#151720",
+              "alpha": 232,
+              "skew": 14,
+              "outline": "#9aa4bc",
+              "glow": 2
+            }
+          },
+          {
+            "id": "ast_clk",
+            "type": "clock",
+            "x": 996,
+            "y": 20,
+            "w": 248,
+            "h": 52,
+            "z": 1,
+            "props": {
+              "size": 42,
+              "color": "#f2f4f8",
+              "align": "center"
+            }
+          },
+          {
+            "id": "gpu_bg",
+            "type": "rect",
+            "x": 16,
+            "y": 92,
+            "w": 472,
+            "h": 376,
+            "z": 0,
+            "props": {
+              "fill": "#13151c",
+              "fill2": "#1d202b",
+              "gradient": "vertical",
+              "alpha": 228,
+              "chamfer": 12,
+              "chamfer_corners": "tl_br",
+              "outline": "#9ba4bc",
+              "border_width": 2,
+              "glow": 2,
+              "pattern": "brushed",
+              "pattern_color": "#e2e8f6",
+              "pattern_alpha": 14,
+              "pattern_spacing": 12,
+              "accent_line": "top",
+              "accent_color": "prism"
+            }
+          },
+          {
+            "id": "gpu_hdr",
+            "type": "text",
+            "x": 38,
+            "y": 108,
+            "w": 428,
+            "h": 24,
+            "z": 1,
+            "props": {
+              "text": "GPU // ROG ASTRAL RTX 5080",
+              "size": 16,
+              "font": "ChakraPetch-Bold",
+              "color": "#e2e8f6",
+              "letter_spacing": 2
+            }
+          },
+          {
+            "id": "gpu_gauge",
+            "type": "gauge",
+            "x": 36,
+            "y": 144,
+            "w": 212,
+            "h": 212,
+            "z": 1,
+            "props": {
+              "source": "gpu_load",
+              "label": "GPU °C",
+              "min": 20,
+              "style": "segments",
+              "glow": 6,
+              "prism": true,
+              "track": "#222532",
+              "warn": 75,
+              "hot": 83
+            }
+          },
+          {
+            "id": "gpu_temp",
+            "type": "value",
+            "x": 258,
+            "y": 144,
+            "w": 208,
+            "h": 112,
+            "z": 1,
+            "props": {
+              "source": "gpu_temp",
+              "label": "NHIỆT ĐỘ",
+              "size": 62,
+              "label_size": 12,
+              "label_color": "#9ca4b8",
+              "align": "right",
+              "warn": 55,
+              "hot": 60,
+              "prism": true,
+              "glow": 2
+            }
+          },
+          {
+            "id": "gpu_power",
+            "type": "value",
+            "x": 258,
+            "y": 266,
+            "w": 100,
+            "h": 84,
+            "z": 1,
+            "props": {
+              "source": "gpu_power",
+              "label": "CÔNG SUẤT",
+              "decimals": 0,
+              "size": 24,
+              "label_size": 10,
+              "color": "#f2f4f8",
+              "label_color": "#9ca4b8"
+            }
+          },
+          {
+            "id": "gpu_clock",
+            "type": "value",
+            "x": 366,
+            "y": 266,
+            "w": 100,
+            "h": 84,
+            "z": 1,
+            "props": {
+              "source": "gpu_clock",
+              "label": "XUNG GPU",
+              "decimals": 0,
+              "size": 22,
+              "label_size": 10,
+              "color": "#f2f4f8",
+              "label_color": "#9ca4b8",
+              "align": "right"
+            }
+          },
+          {
+            "id": "gpu_load",
+            "type": "bar",
+            "x": 38,
+            "y": 374,
+            "w": 206,
+            "h": 74,
+            "z": 1,
+            "props": {
+              "source": "gpu_load",
+              "label": "TẢI GPU",
+              "style": "segments",
+              "segments": 12,
+              "skew": 6,
+              "prism": true,
+              "thickness": 14,
+              "track": "#222532",
+              "warn": 95,
+              "label_size": 12,
+              "value_size": 18,
+              "label_font": "ChakraPetch-SemiBold",
+              "label_color": "#a8b0c4"
+            }
+          },
+          {
+            "id": "gpu_vram",
+            "type": "bar",
+            "x": 260,
+            "y": 374,
+            "w": 206,
+            "h": 74,
+            "z": 1,
+            "props": {
+              "source": "gpu_vram",
+              "label": "VRAM",
+              "style": "segments",
+              "segments": 12,
+              "skew": 6,
+              "prism": true,
+              "thickness": 14,
+              "track": "#222532",
+              "label_size": 12,
+              "value_size": 18,
+              "label_font": "ChakraPetch-SemiBold",
+              "label_color": "#a8b0c4"
+            }
+          },
+          {
+            "id": "cpu_bg",
+            "type": "rect",
+            "x": 504,
+            "y": 92,
+            "w": 456,
+            "h": 376,
+            "z": 0,
+            "props": {
+              "fill": "#13151c",
+              "fill2": "#1d202b",
+              "gradient": "vertical",
+              "alpha": 228,
+              "chamfer": 12,
+              "chamfer_corners": "tr_bl",
+              "outline": "#8b94ab",
+              "border_width": 2,
+              "glow": 2,
+              "pattern": "brushed",
+              "pattern_color": "#e2e8f6",
+              "pattern_alpha": 14,
+              "pattern_spacing": 12,
+              "accent_line": "top",
+              "accent_color": "prism"
+            }
+          },
+          {
+            "id": "cpu_hdr",
+            "type": "text",
+            "x": 526,
+            "y": 108,
+            "w": 412,
+            "h": 24,
+            "z": 1,
+            "props": {
+              "text": "CPU // RYZEN 9 9950X3D",
+              "size": 16,
+              "font": "ChakraPetch-Bold",
+              "color": "#e2e8f6",
+              "letter_spacing": 2
+            }
+          },
+          {
+            "id": "cpu_gauge",
+            "type": "gauge",
+            "x": 526,
+            "y": 146,
+            "w": 204,
+            "h": 204,
+            "z": 1,
+            "props": {
+              "source": "cpu_load",
+              "label": "CPU °C",
+              "min": 20,
+              "style": "segments",
+              "glow": 3,
+              "prism": true,
+              "track": "#222532",
+              "warn": 80,
+              "hot": 90
+            }
+          },
+          {
+            "id": "cpu_temp",
+            "type": "value",
+            "x": 738,
+            "y": 144,
+            "w": 200,
+            "h": 112,
+            "z": 1,
+            "props": {
+              "label": "NHIỆT ĐỘ",
+              "size": 60,
+              "label_size": 12,
+              "label_color": "#9ca4b8",
+              "align": "right",
+              "warn": 65,
+              "hot": 80,
+              "prism": true,
+              "glow": 2
+            }
+          },
+          {
+            "id": "cpu_power",
+            "type": "value",
+            "x": 738,
+            "y": 266,
+            "w": 96,
+            "h": 84,
+            "z": 1,
+            "props": {
+              "source": "cpu_power",
+              "label": "CÔNG SUẤT",
+              "decimals": 0,
+              "size": 24,
+              "label_size": 10,
+              "color": "#f2f4f8",
+              "label_color": "#9ca4b8"
+            }
+          },
+          {
+            "id": "cpu_clock",
+            "type": "value",
+            "x": 840,
+            "y": 266,
+            "w": 98,
+            "h": 84,
+            "z": 1,
+            "props": {
+              "source": "cpu_clock",
+              "label": "XUNG NHỊP",
+              "decimals": 0,
+              "size": 21,
+              "label_size": 10,
+              "color": "#f2f4f8",
+              "label_color": "#9ca4b8",
+              "align": "right"
+            }
+          },
+          {
+            "id": "cpu_load",
+            "type": "bar",
+            "x": 526,
+            "y": 374,
+            "w": 412,
+            "h": 74,
+            "z": 1,
+            "props": {
+              "label": "TẢI CPU",
+              "style": "segments",
+              "segments": 20,
+              "skew": 6,
+              "prism": true,
+              "thickness": 14,
+              "track": "#222532",
+              "warn": 85,
+              "hot": 95,
+              "decimals": 1,
+              "label_size": 13,
+              "label_font": "ChakraPetch-SemiBold",
+              "label_color": "#a8b0c4"
+            }
+          },
+          {
+            "id": "wat_bg",
+            "type": "rect",
+            "x": 976,
+            "y": 92,
+            "w": 288,
+            "h": 204,
+            "z": 0,
+            "props": {
+              "fill": "#13151c",
+              "fill2": "#1b1e28",
+              "gradient": "vertical",
+              "alpha": 228,
+              "chamfer": 10,
+              "chamfer_corners": "tr",
+              "outline": "#7b849b",
+              "pattern": "brushed",
+              "pattern_color": "#e2e8f6",
+              "pattern_alpha": 12,
+              "pattern_spacing": 12,
+              "accent_line": "left",
+              "accent_color": "prism"
+            }
+          },
+          {
+            "id": "wat_hdr",
+            "type": "text",
+            "x": 994,
+            "y": 104,
+            "w": 252,
+            "h": 22,
+            "z": 1,
+            "props": {
+              "text": "LOOP // LEAKSHIELD",
+              "size": 13,
+              "font": "ChakraPetch-Bold",
+              "color": "#c792ff",
+              "letter_spacing": 2
+            }
+          },
+          {
+            "id": "water_temp",
+            "type": "value",
+            "x": 994,
+            "y": 134,
+            "w": 140,
+            "h": 76,
+            "z": 1,
+            "props": {
+              "source": "water_temp",
+              "label": "NHIỆT NƯỚC",
+              "size": 38,
+              "label_size": 11,
+              "color": "#38bdf8",
+              "label_color": "#9ca4b8",
+              "warn": 38,
+              "hot": 42
+            }
+          },
+          {
+            "id": "pump_rpm",
+            "type": "value",
+            "x": 1140,
+            "y": 134,
+            "w": 106,
+            "h": 76,
+            "z": 1,
+            "props": {
+              "source": "pump_rpm",
+              "label": "BƠM",
+              "decimals": 0,
+              "size": 22,
+              "label_size": 11,
+              "color": "#f2f4f8",
+              "label_color": "#9ca4b8",
+              "align": "right"
+            }
+          },
+          {
+            "id": "leak_pressure",
+            "type": "value",
+            "x": 994,
+            "y": 218,
+            "w": 252,
+            "h": 64,
+            "z": 1,
+            "props": {
+              "source": "leak_pressure",
+              "label": "ÁP SUẤT LEAKSHIELD",
+              "size": 30,
+              "label_size": 11,
+              "color": "#c792ff",
+              "label_color": "#9ca4b8"
+            }
+          },
+          {
+            "id": "ram_bg",
+            "type": "rect",
+            "x": 976,
+            "y": 310,
+            "w": 288,
+            "h": 158,
+            "z": 0,
+            "props": {
+              "fill": "#13151c",
+              "alpha": 228,
+              "chamfer": 10,
+              "chamfer_corners": "bl",
+              "outline": "#747d94",
+              "pattern": "brushed",
+              "pattern_color": "#e2e8f6",
+              "pattern_alpha": 12,
+              "pattern_spacing": 12
+            }
+          },
+          {
+            "id": "ram_hdr",
+            "type": "text",
+            "x": 994,
+            "y": 320,
+            "w": 252,
+            "h": 22,
+            "z": 1,
+            "props": {
+              "text": "MEMORY // DDR5",
+              "size": 13,
+              "font": "ChakraPetch-Bold",
+              "color": "#7dd3fc",
+              "letter_spacing": 2
+            }
+          },
+          {
+            "id": "ram_used",
+            "type": "value",
+            "x": 994,
+            "y": 346,
+            "w": 138,
+            "h": 56,
+            "z": 1,
+            "props": {
+              "source": "ram_used_gb",
+              "label": "ĐÃ DÙNG",
+              "size": 26,
+              "label_size": 11,
+              "color": "#f2f4f8",
+              "label_color": "#9ca4b8"
+            }
+          },
+          {
+            "id": "ram_temp",
+            "type": "value",
+            "x": 1138,
+            "y": 346,
+            "w": 108,
+            "h": 56,
+            "z": 1,
+            "props": {
+              "source": "ram_temp",
+              "label": "NHIỆT",
+              "size": 26,
+              "label_size": 11,
+              "color": "#c792ff",
+              "label_color": "#9ca4b8",
+              "align": "right",
+              "warn": 55,
+              "hot": 70
+            }
+          },
+          {
+            "id": "ram_load",
+            "type": "bar",
+            "x": 994,
+            "y": 408,
+            "w": 252,
+            "h": 48,
+            "z": 1,
+            "props": {
+              "source": "ram_load",
+              "label": "RAM",
+              "style": "segments",
+              "segments": 14,
+              "skew": 6,
+              "prism": true,
+              "thickness": 10,
+              "track": "#222532",
+              "label_size": 12,
+              "value_size": 16,
+              "label_font": "ChakraPetch-SemiBold",
+              "label_color": "#a8b0c4"
+            }
+          },
+          {
+            "id": "gr_bg",
+            "type": "rect",
+            "x": 16,
+            "y": 484,
+            "w": 480,
+            "h": 220,
+            "z": 0,
+            "props": {
+              "fill": "#13151c",
+              "alpha": 228,
+              "chamfer": 10,
+              "outline": "#747d94",
+              "pattern": "brushed",
+              "pattern_color": "#e2e8f6",
+              "pattern_alpha": 10,
+              "pattern_spacing": 12
+            }
+          },
+          {
+            "id": "gr_gpu",
+            "type": "graph",
+            "x": 32,
+            "y": 498,
+            "w": 216,
+            "h": 192,
+            "z": 1,
+            "props": {
+              "source": "gpu_temp",
+              "label": "GPU 60s",
+              "color": "#a855f7",
+              "fill_alpha": 65,
+              "glow": 4
+            }
+          },
+          {
+            "id": "gr_cpu",
+            "type": "graph",
+            "x": 264,
+            "y": 498,
+            "w": 216,
+            "h": 192,
+            "z": 1,
+            "props": {
+              "label": "CPU 60s",
+              "color": "#38bdf8",
+              "fill_alpha": 65,
+              "glow": 4
+            }
+          },
+          {
+            "id": "quota_bg",
+            "type": "rect",
+            "x": 512,
+            "y": 484,
+            "w": 752,
+            "h": 220,
+            "z": 0,
+            "props": {
+              "fill": "#13151c",
+              "alpha": 228,
+              "chamfer": 10,
+              "chamfer_corners": "tr_bl",
+              "outline": "#8b94ab",
+              "pattern": "brushed",
+              "pattern_color": "#e2e8f6",
+              "pattern_alpha": 10,
+              "pattern_spacing": 12,
+              "accent_line": "bottom",
+              "accent_color": "prism"
+            }
+          },
+          {
+            "id": "q_hdr",
+            "type": "text",
+            "x": 534,
+            "y": 496,
+            "w": 420,
+            "h": 24,
+            "z": 1,
+            "props": {
+              "text": "AI QUOTA // 5H & TUẦN",
+              "size": 15,
+              "font": "ChakraPetch-Bold",
+              "color": "#e2e8f6",
+              "letter_spacing": 2
+            }
+          },
+          {
+            "id": "qc_lbl",
+            "type": "text",
+            "x": 534,
+            "y": 526,
+            "w": 224,
+            "h": 22,
+            "z": 1,
+            "props": {
+              "text": "CLAUDE",
+              "size": 15,
+              "font": "ChakraPetch-Bold",
+              "color": "#f2f4f8",
+              "letter_spacing": 2
+            }
+          },
+          {
+            "id": "quota_claude_5h",
+            "type": "bar",
+            "x": 534,
+            "y": 554,
+            "w": 224,
+            "h": 64,
+            "z": 1,
+            "props": {
+              "source": "quota_claude_5h",
+              "label": "5h",
+              "style": "segments",
+              "segments": 14,
+              "skew": 6,
+              "thickness": 12,
+              "color": "#3fb950",
+              "track": "#222532",
+              "radius": 6,
+              "warn": 50,
+              "hot": 20,
+              "invert_threshold": true,
+              "label_size": 13,
+              "value_size": 18,
+              "label_font": "ChakraPetch-SemiBold",
+              "label_color": "#a8b0c4"
+            }
+          },
+          {
+            "id": "quota_claude_tuan",
+            "type": "bar",
+            "x": 534,
+            "y": 624,
+            "w": 224,
+            "h": 64,
+            "z": 1,
+            "props": {
+              "source": "quota_claude_tuan",
+              "label": "Tuần",
+              "style": "segments",
+              "segments": 14,
+              "skew": 6,
+              "thickness": 12,
+              "color": "#3fb950",
+              "track": "#222532",
+              "radius": 6,
+              "warn": 50,
+              "hot": 20,
+              "invert_threshold": true,
+              "label_size": 13,
+              "value_size": 18,
+              "label_font": "ChakraPetch-SemiBold",
+              "label_color": "#a8b0c4"
+            }
+          },
+          {
+            "id": "qg_lbl",
+            "type": "text",
+            "x": 776,
+            "y": 526,
+            "w": 224,
+            "h": 22,
+            "z": 1,
+            "props": {
+              "text": "GEMINI",
+              "size": 15,
+              "font": "ChakraPetch-Bold",
+              "color": "#f2f4f8",
+              "letter_spacing": 2
+            }
+          },
+          {
+            "id": "quota_gemini_5h",
+            "type": "bar",
+            "x": 776,
+            "y": 554,
+            "w": 224,
+            "h": 64,
+            "z": 1,
+            "props": {
+              "source": "quota_gemini_5h",
+              "label": "5h",
+              "style": "segments",
+              "segments": 14,
+              "skew": 6,
+              "thickness": 12,
+              "color": "#3fb950",
+              "track": "#222532",
+              "radius": 6,
+              "warn": 50,
+              "hot": 20,
+              "invert_threshold": true,
+              "label_size": 13,
+              "value_size": 18,
+              "label_font": "ChakraPetch-SemiBold",
+              "label_color": "#a8b0c4"
+            }
+          },
+          {
+            "id": "quota_gemini_tuan",
+            "type": "bar",
+            "x": 776,
+            "y": 624,
+            "w": 224,
+            "h": 64,
+            "z": 1,
+            "props": {
+              "source": "quota_gemini_tuan",
+              "label": "Tuần",
+              "style": "segments",
+              "segments": 14,
+              "skew": 6,
+              "thickness": 12,
+              "color": "#3fb950",
+              "track": "#222532",
+              "radius": 6,
+              "warn": 50,
+              "hot": 20,
+              "invert_threshold": true,
+              "label_size": 13,
+              "value_size": 18,
+              "label_font": "ChakraPetch-SemiBold",
+              "label_color": "#a8b0c4"
+            }
+          },
+          {
+            "id": "qo_lbl",
+            "type": "text",
+            "x": 1018,
+            "y": 526,
+            "w": 224,
+            "h": 22,
+            "z": 1,
+            "props": {
+              "text": "OPENCODE",
+              "size": 15,
+              "font": "ChakraPetch-Bold",
+              "color": "#f2f4f8",
+              "letter_spacing": 2
+            }
+          },
+          {
+            "id": "quota_opencode_5h",
+            "type": "bar",
+            "x": 1018,
+            "y": 554,
+            "w": 224,
+            "h": 64,
+            "z": 1,
+            "props": {
+              "source": "quota_opencode_5h",
+              "label": "5h",
+              "style": "segments",
+              "segments": 14,
+              "skew": 6,
+              "thickness": 12,
+              "color": "#3fb950",
+              "track": "#222532",
+              "radius": 6,
+              "warn": 50,
+              "hot": 20,
+              "invert_threshold": true,
+              "label_size": 13,
+              "value_size": 18,
+              "label_font": "ChakraPetch-SemiBold",
+              "label_color": "#a8b0c4"
+            }
+          },
+          {
+            "id": "quota_opencode_tuan",
+            "type": "bar",
+            "x": 1018,
+            "y": 624,
+            "w": 224,
+            "h": 64,
+            "z": 1,
+            "props": {
+              "source": "quota_opencode_tuan",
+              "label": "Tuần",
+              "style": "segments",
+              "segments": 14,
+              "skew": 6,
+              "thickness": 12,
+              "color": "#3fb950",
+              "track": "#222532",
+              "radius": 6,
+              "warn": 50,
+              "hot": 20,
+              "invert_threshold": true,
+              "label_size": 13,
+              "value_size": 18,
+              "label_font": "ChakraPetch-SemiBold",
+              "label_color": "#a8b0c4"
+            }
+          }
+        ],
+        "template": "rog_astral",
+        "rev": 3,
+        "edited": true
+      },
+      "layout_b65a9cb4": {
+        "name": "Turzx Screen gốc",
+        "orient": "landscape",
+        "background": {
+          "type": "video",
+          "value": "bg_rog.h264",
+          "fit": "cover"
+        },
+        "widgets": [
+          {
+            "id": "cpu_bg",
+            "type": "rect",
+            "x": 16,
+            "y": 8,
+            "w": 392,
+            "h": 256,
+            "z": 0,
+            "props": {
+              "alpha": 212,
+              "radius": 14
+            }
+          },
+          {
+            "id": "cpu_title",
+            "type": "text",
+            "x": 32,
+            "y": 16,
+            "w": 360,
+            "h": 24,
+            "z": 1,
+            "props": {
+              "text": "CPU · AMD Ryzen 9 9950X3D",
+              "size": 17,
+              "color": "#c6d0e0"
+            }
+          },
+          {
+            "id": "cpu_temp",
+            "type": "value",
+            "x": 32,
+            "y": 48,
+            "w": 208,
+            "h": 112,
+            "z": 1,
+            "props": {
+              "label": "NHIỆT ĐỘ",
+              "size": 68,
+              "label_size": 14,
+              "warn": 80,
+              "hot": 90
+            }
+          },
+          {
+            "id": "cpu_gauge",
+            "type": "gauge",
+            "x": 272,
+            "y": 48,
+            "w": 104,
+            "h": 96,
+            "z": 1,
+            "props": {
+              "show_label": false,
+              "thickness": 12,
+              "warn": 80,
+              "hot": 90
+            }
+          },
+          {
+            "id": "cpu_power",
+            "type": "value",
+            "x": 248,
+            "y": 152,
+            "w": 144,
+            "h": 40,
+            "z": 1,
+            "props": {
+              "source": "cpu_power",
+              "label": "CÔNG SUẤT",
+              "size": 22,
+              "label_size": 11,
+              "align": "right"
+            }
+          },
+          {
+            "id": "cpu_load",
+            "type": "bar",
+            "x": 32,
+            "y": 200,
+            "w": 360,
+            "h": 48,
+            "z": 1,
+            "props": {
+              "label": "TẢI CPU",
+              "thickness": 12,
+              "warn": 95,
+              "decimals": 1
+            }
+          },
+          {
+            "id": "ram_bg",
+            "type": "rect",
+            "x": 16,
+            "y": 272,
+            "w": 392,
+            "h": 240,
+            "z": 0,
+            "props": {
+              "alpha": 212,
+              "radius": 14
+            }
+          },
+          {
+            "id": "ram_title",
+            "type": "text",
+            "x": 32,
+            "y": 280,
+            "w": 360,
+            "h": 24,
+            "z": 1,
+            "props": {
+              "text": "RAM · 2 thanh DDR5",
+              "size": 17,
+              "color": "#c6d0e0"
+            }
+          },
+          {
+            "id": "ram_temp",
+            "type": "value",
+            "x": 32,
+            "y": 312,
+            "w": 200,
+            "h": 88,
+            "z": 1,
+            "props": {
+              "source": "ram_temp",
+              "label": "NHIỆT ĐỘ",
+              "size": 52,
+              "label_size": 14,
+              "warn": 55,
+              "hot": 70
+            }
+          },
+          {
+            "id": "ram_used",
+            "type": "value",
+            "x": 248,
+            "y": 312,
+            "w": 144,
+            "h": 88,
+            "z": 1,
+            "props": {
+              "source": "ram_used_gb",
+              "label": "ĐÃ DÙNG",
+              "size": 28,
+              "label_size": 12,
+              "align": "right"
+            }
+          },
+          {
+            "id": "ram_t1",
+            "type": "value",
+            "x": 32,
+            "y": 408,
+            "w": 160,
+            "h": 56,
+            "z": 1,
+            "props": {
+              "source": "ram_temp_1",
+              "label": "Thanh 1",
+              "size": 24,
+              "label_size": 12,
+              "warn": 55,
+              "hot": 70
+            }
+          },
+          {
+            "id": "ram_t2",
+            "type": "value",
+            "x": 208,
+            "y": 408,
+            "w": 184,
+            "h": 56,
+            "z": 1,
+            "props": {
+              "source": "ram_temp_2",
+              "label": "Thanh 2",
+              "size": 24,
+              "label_size": 12,
+              "align": "right",
+              "warn": 55,
+              "hot": 70
+            }
+          },
+          {
+            "id": "ram_load",
+            "type": "bar",
+            "x": 32,
+            "y": 472,
+            "w": 360,
+            "h": 24,
+            "z": 1,
+            "props": {
+              "source": "ram_load",
+              "show_label": false,
+              "show_value": false,
+              "color": "#8b5cf6"
+            }
+          },
+          {
+            "id": "gpu_bg",
+            "type": "rect",
+            "x": 872,
+            "y": 8,
+            "w": 392,
+            "h": 256,
+            "z": 0,
+            "props": {
+              "alpha": 212,
+              "radius": 14
+            }
+          },
+          {
+            "id": "gpu_title",
+            "type": "text",
+            "x": 888,
+            "y": 16,
+            "w": 360,
+            "h": 24,
+            "z": 1,
+            "props": {
+              "text": "GPU · ROG Astral RTX 5080",
+              "size": 17,
+              "color": "#c6d0e0"
+            }
+          },
+          {
+            "id": "gpu_temp",
+            "type": "value",
+            "x": 888,
+            "y": 48,
+            "w": 208,
+            "h": 112,
+            "z": 1,
+            "props": {
+              "source": "gpu_temp",
+              "label": "NHIỆT ĐỘ",
+              "size": 68,
+              "label_size": 14,
+              "warn": 75,
+              "hot": 83
+            }
+          },
+          {
+            "id": "gpu_gauge",
+            "type": "gauge",
+            "x": 1128,
+            "y": 48,
+            "w": 104,
+            "h": 96,
+            "z": 1,
+            "props": {
+              "source": "gpu_temp",
+              "show_label": false,
+              "thickness": 12,
+              "warn": 75,
+              "hot": 83
+            }
+          },
+          {
+            "id": "gpu_power",
+            "type": "value",
+            "x": 1104,
+            "y": 152,
+            "w": 144,
+            "h": 40,
+            "z": 1,
+            "props": {
+              "source": "gpu_power",
+              "label": "CÔNG SUẤT",
+              "size": 22,
+              "label_size": 11,
+              "align": "right"
+            }
+          },
+          {
+            "id": "gpu_load",
+            "type": "bar",
+            "x": 888,
+            "y": 200,
+            "w": 168,
+            "h": 48,
+            "z": 1,
+            "props": {
+              "source": "gpu_load",
+              "label": "TẢI GPU",
+              "thickness": 12,
+              "warn": 95,
+              "decimals": 1
+            }
+          },
+          {
+            "id": "gpu_vram",
+            "type": "bar",
+            "x": 1080,
+            "y": 200,
+            "w": 168,
+            "h": 48,
+            "z": 1,
+            "props": {
+              "source": "gpu_vram",
+              "label": "VRAM",
+              "thickness": 12,
+              "color": "#8b5cf6"
+            }
+          },
+          {
+            "id": "ssd_bg",
+            "type": "rect",
+            "x": 872,
+            "y": 272,
+            "w": 392,
+            "h": 240,
+            "z": 0,
+            "props": {
+              "alpha": 212,
+              "radius": 14
+            }
+          },
+          {
+            "id": "ssd_title",
+            "type": "text",
+            "x": 888,
+            "y": 280,
+            "w": 360,
+            "h": 24,
+            "z": 1,
+            "props": {
+              "text": "SSD",
+              "size": 17,
+              "color": "#c6d0e0"
+            }
+          },
+          {
+            "id": "ssd0",
+            "type": "value",
+            "x": 888,
+            "y": 312,
+            "w": 168,
+            "h": 80,
+            "z": 1,
+            "props": {
+              "source": "disk_0_temp",
+              "label": "SSD 1",
+              "decimals": 0,
+              "size": 30,
+              "label_size": 12,
+              "warn": 60,
+              "hot": 70
+            }
+          },
+          {
+            "id": "ssd1",
+            "type": "value",
+            "x": 1080,
+            "y": 312,
+            "w": 168,
+            "h": 80,
+            "z": 1,
+            "props": {
+              "source": "disk_1_temp",
+              "label": "SSD 2",
+              "decimals": 0,
+              "size": 30,
+              "label_size": 12,
+              "warn": 60,
+              "hot": 70
+            }
+          },
+          {
+            "id": "ssd2",
+            "type": "value",
+            "x": 888,
+            "y": 408,
+            "w": 168,
+            "h": 80,
+            "z": 1,
+            "props": {
+              "source": "disk_2_temp",
+              "label": "SSD 3",
+              "decimals": 0,
+              "size": 30,
+              "label_size": 12,
+              "warn": 60,
+              "hot": 70
+            }
+          },
+          {
+            "id": "ssd3",
+            "type": "value",
+            "x": 1080,
+            "y": 408,
+            "w": 168,
+            "h": 80,
+            "z": 1,
+            "props": {
+              "source": "disk_3_temp",
+              "label": "SSD 4",
+              "decimals": 0,
+              "size": 30,
+              "label_size": 12,
+              "warn": 60,
+              "hot": 70
+            }
+          },
+          {
+            "id": "water_bg",
+            "type": "rect",
+            "x": 424,
+            "y": 8,
+            "w": 432,
+            "h": 136,
+            "z": 0,
+            "props": {
+              "alpha": 212,
+              "radius": 14
+            }
+          },
+          {
+            "id": "water_title",
+            "type": "text",
+            "x": 440,
+            "y": 16,
+            "w": 192,
+            "h": 24,
+            "z": 1,
+            "props": {
+              "text": "NƯỚC",
+              "size": 16,
+              "font": "ChakraPetch-Bold",
+              "color": "#8491a6"
+            }
+          },
+          {
+            "id": "water_temp",
+            "type": "value",
+            "x": 440,
+            "y": 48,
+            "w": 192,
+            "h": 88,
+            "z": 1,
+            "props": {
+              "source": "water_temp",
+              "label": "NHIỆT ĐỘ NƯỚC",
+              "size": 52,
+              "label_size": 12,
+              "warn": 38,
+              "hot": 42
+            }
+          },
+          {
+            "id": "pump",
+            "type": "value",
+            "x": 648,
+            "y": 16,
+            "w": 192,
+            "h": 56,
+            "z": 1,
+            "props": {
+              "source": "pump_rpm",
+              "label": "BƠM",
+              "decimals": 0,
+              "size": 26,
+              "label_size": 12,
+              "align": "right"
+            }
+          },
+          {
+            "id": "quota_bg",
+            "type": "rect",
+            "x": 16,
+            "y": 528,
+            "w": 1248,
+            "h": 176,
+            "z": 0,
+            "props": {
+              "alpha": 212,
+              "radius": 14
+            }
+          },
+          {
+            "id": "quota_title",
+            "type": "text",
+            "x": 32,
+            "y": 536,
+            "w": 240,
+            "h": 24,
+            "z": 1,
+            "props": {
+              "text": "AI QUOTA · 5H & TUẦN",
+              "size": 15,
+              "font": "ChakraPetch-Bold",
+              "color": "#8491a6"
+            }
+          },
+          {
+            "id": "qc_lbl",
+            "type": "text",
+            "x": 32,
+            "y": 560,
+            "w": 384,
+            "h": 24,
+            "z": 1,
+            "props": {
+              "text": "CLAUDE",
+              "size": 17,
+              "font": "ChakraPetch-Bold",
+              "color": "#e2e8f0"
+            }
+          },
+          {
+            "id": "quota_claude_5h",
+            "type": "bar",
+            "x": 32,
+            "y": 592,
+            "w": 384,
+            "h": 48,
+            "z": 1,
+            "props": {
+              "source": "quota_claude_5h",
+              "label": "5h",
+              "thickness": 12,
+              "color": "#3fb950",
+              "radius": 6,
+              "warn": 50,
+              "hot": 20,
+              "invert_threshold": true,
+              "label_color": "#8491a6"
+            }
+          },
+          {
+            "id": "quota_claude_tuan",
+            "type": "bar",
+            "x": 32,
+            "y": 648,
+            "w": 384,
+            "h": 48,
+            "z": 1,
+            "props": {
+              "source": "quota_claude_tuan",
+              "label": "Tuần",
+              "thickness": 12,
+              "color": "#3fb950",
+              "radius": 6,
+              "warn": 50,
+              "hot": 20,
+              "invert_threshold": true,
+              "label_color": "#8491a6"
+            }
+          },
+          {
+            "id": "qg_lbl",
+            "type": "text",
+            "x": 448,
+            "y": 560,
+            "w": 384,
+            "h": 24,
+            "z": 1,
+            "props": {
+              "text": "GEMINI",
+              "size": 17,
+              "font": "ChakraPetch-Bold",
+              "color": "#e2e8f0"
+            }
+          },
+          {
+            "id": "quota_gemini_5h",
+            "type": "bar",
+            "x": 448,
+            "y": 592,
+            "w": 384,
+            "h": 48,
+            "z": 1,
+            "props": {
+              "source": "quota_gemini_5h",
+              "label": "5h",
+              "thickness": 12,
+              "color": "#3fb950",
+              "radius": 6,
+              "warn": 50,
+              "hot": 20,
+              "invert_threshold": true,
+              "label_color": "#8491a6"
+            }
+          },
+          {
+            "id": "quota_gemini_tuan",
+            "type": "bar",
+            "x": 448,
+            "y": 648,
+            "w": 384,
+            "h": 48,
+            "z": 1,
+            "props": {
+              "source": "quota_gemini_tuan",
+              "label": "Tuần",
+              "thickness": 12,
+              "color": "#3fb950",
+              "radius": 6,
+              "warn": 50,
+              "hot": 20,
+              "invert_threshold": true,
+              "label_color": "#8491a6"
+            }
+          },
+          {
+            "id": "qo_lbl",
+            "type": "text",
+            "x": 864,
+            "y": 560,
+            "w": 384,
+            "h": 24,
+            "z": 1,
+            "props": {
+              "text": "OPENCODE",
+              "size": 17,
+              "font": "ChakraPetch-Bold",
+              "color": "#e2e8f0"
+            }
+          },
+          {
+            "id": "quota_opencode_5h",
+            "type": "bar",
+            "x": 864,
+            "y": 592,
+            "w": 384,
+            "h": 48,
+            "z": 1,
+            "props": {
+              "source": "quota_opencode_5h",
+              "label": "5h",
+              "thickness": 12,
+              "color": "#3fb950",
+              "radius": 6,
+              "warn": 50,
+              "hot": 20,
+              "invert_threshold": true,
+              "label_color": "#8491a6"
+            }
+          },
+          {
+            "id": "quota_opencode_tuan",
+            "type": "bar",
+            "x": 864,
+            "y": 648,
+            "w": 384,
+            "h": 48,
+            "z": 1,
+            "props": {
+              "source": "quota_opencode_tuan",
+              "label": "Tuần",
+              "thickness": 12,
+              "color": "#3fb950",
+              "radius": 6,
+              "warn": 50,
+              "hot": 20,
+              "invert_threshold": true,
+              "label_color": "#8491a6"
+            }
+          },
+          {
+            "id": "w43",
+            "type": "value",
+            "x": 648,
+            "y": 72,
+            "w": 192,
+            "h": 64,
+            "z": 2,
+            "props": {
+              "source": "leak_pressure"
+            }
+          },
+          {
+            "id": "w44",
+            "type": "clock",
+            "x": 545,
+            "y": 427,
+            "w": 174,
+            "h": 90,
+            "z": 3,
+            "props": {}
+          }
+        ],
+        "template": "goc",
+        "rev": 3,
+        "edited": true
+      }
+    }
+  }
+}

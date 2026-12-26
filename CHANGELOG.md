@@ -1,3 +1,11 @@
+# Chưa phát hành
+
+- **Trang quạt**: số % trên thẻ từng quạt giờ chạy theo mức thật, trước đây đứng yên cho tới khi mở lại trang.
+
+# Astryx v1.2.3 (24/12/2026)
+
+- **Luồng vẽ màn TURZX nhẹ hơn**: giảm việc co giãn ảnh và chuẩn hoá cấu hình mỗi khung, hình hiển thị không đổi.
+
 # Astryx v1.2.2 (24/12/2026)
 
 - **Trang chủ xếp lại**: CPU POWER nằm dưới nhiệt độ CPU, GPU POWER nằm dưới nhiệt độ card.

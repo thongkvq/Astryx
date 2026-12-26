@@ -1242,5 +1242,259 @@ class TestApiIntegration(unittest.TestCase):
         self.assertEqual(fx.leak.writes(), [])
 
 
+# ------------------------------------------------------ aqua_stop_suite gia --
+class _FakeAquaOps:
+    """Ops gia lap cho aqua_stop_suite_run; khong cham tien trinh/dich vu that."""
+
+    def __init__(self, procs=(), service="stopped", stop_after_queries=None,
+                 close_works=False, kill_works=True, process_error=None):
+        self.procs = {str(x).lower() for x in procs}
+        self.service = service
+        self.stop_after_queries = stop_after_queries
+        self.close_works = close_works
+        self.kill_works = kill_works
+        self.calls = []
+        self.sleeps = []
+        self._stop_requested = False
+        self._queries_after_stop = 0
+        self._service_stopped = service == "stopped"
+        self.close_error = None
+        self.kill_error = None
+        self.query_error = None
+        self.stop_error = None
+        self.process_error = process_error
+
+    def process_running(self, name):
+        self.calls.append(("process_running", name))
+        if self.process_error:
+            raise RuntimeError(self.process_error)
+        return any(astryx_api._aqua_proc_name_matches(running, (name,))
+                   for running in self.procs)
+
+    def request_close(self, name):
+        self.calls.append(("request_close", name))
+        if self.close_error:
+            raise RuntimeError(self.close_error)
+        if self.close_works:
+            self.procs.discard(str(name).lower())
+
+    def kill_processes(self, name):
+        self.calls.append(("kill_processes", name))
+        if self.kill_error:
+            raise RuntimeError(self.kill_error)
+        lname = str(name).lower()
+        if (lname == astryx_api.AQUA_SERVICE_HELPER_PROC
+                and self.service not in ("missing", "stopped")
+                and not self._service_stopped):
+            raise AssertionError("helper killed before service stopped")
+        if self.kill_works:
+            self.procs.discard(lname)
+
+    def query_service(self, name):
+        self.calls.append(("query_service", name))
+        if self.query_error:
+            raise RuntimeError(self.query_error)
+        if self.service == "missing":
+            return "missing"
+        if self.service == "stopped" or self._service_stopped:
+            return "stopped"
+        if self._stop_requested:
+            self._queries_after_stop += 1
+            if (self.stop_after_queries is not None
+                    and self._queries_after_stop >= self.stop_after_queries):
+                self._service_stopped = True
+                return "stopped"
+        return "running"
+
+    def stop_service(self, name):
+        self.calls.append(("stop_service", name))
+        if self.stop_error:
+            raise RuntimeError(self.stop_error)
+        self._stop_requested = True
+
+    def sleep(self, seconds):
+        self.sleeps.append(seconds)
+        self.calls.append(("sleep", seconds))
+
+
+class TestAquaStopSuite(unittest.TestCase):
+    def _ctrl(self):
+        ctrl = astryx_api.AstryxController.__new__(astryx_api.AstryxController)
+        logs = []
+        ctrl._log = logs.append
+        ctrl._aqua_proc_lock = threading.Lock()
+        ctrl._aqua_proc_ts = 0.0
+        ctrl._aqua_proc_val = True
+        ctrl._aqua_proc_busy = True
+        return ctrl, logs
+
+    @staticmethod
+    def _idx(ops, op, arg=None):
+        for i, call in enumerate(ops.calls):
+            if call[0] == op and (arg is None or (len(call) > 1 and call[1] == arg)):
+                return i
+        raise AssertionError(f"khong thay {op} {arg}")
+
+    def test_full_order_close_wait_kill_then_service_then_helper(self):
+        ops = _FakeAquaOps(
+            procs={"aquasuite.exe", "aquacomputerservice.exe",
+                   "aquacomputerservicehelper.exe"},
+            service="running", stop_after_queries=3,
+            close_works=False, kill_works=True)
+        res = astryx_api.aqua_stop_suite_run(ops)
+        self.assertEqual(res, {"ok": True, "running": False})
+
+        idx_close = self._idx(ops, "request_close", "aquasuite.exe")
+        idx_kill_aqua = self._idx(ops, "kill_processes", "aquasuite.exe")
+        idx_stop_svc = self._idx(ops, "stop_service", "Aqua Computer Service")
+        idx_kill_helper = self._idx(
+            ops, "kill_processes", "aquacomputerservicehelper.exe")
+        self.assertLess(idx_close, idx_kill_aqua)
+        self.assertLess(idx_kill_aqua, idx_stop_svc)
+        self.assertLess(idx_stop_svc, idx_kill_helper)
+
+        # Khong bao gio kill tien trinh dich vu.
+        self.assertNotIn(("kill_processes", "aquacomputerservice.exe"), ops.calls)
+
+        # Da gui WM_CLOSE, cho process con song du ~5s roi moi kill.
+        close_wait = sum(dt for kind, dt in ops.calls[idx_close:idx_kill_aqua]
+                         if kind == "sleep")
+        self.assertAlmostEqual(close_wait, 5.0, places=6)
+
+        # stop_service -> poll toi STOPPED roi moi helper.
+        queries = [c for c in ops.calls[idx_stop_svc:idx_kill_helper]
+                   if c[0] == "query_service"]
+        self.assertEqual(len(queries), 3)
+        svc_wait = sum(dt for kind, dt in ops.calls[idx_stop_svc:idx_kill_helper]
+                       if kind == "sleep")
+        self.assertAlmostEqual(svc_wait, 0.2, places=6)
+        self.assertAlmostEqual(sum(ops.sleeps), 5.2, places=6)
+
+    def test_service_missing_or_stopped_skips_stop_service(self):
+        for service in ("missing", "stopped"):
+            with self.subTest(service=service):
+                ops = _FakeAquaOps(
+                    procs={"aquasuite.exe", "aquacomputerservicehelper.exe"},
+                    service=service, close_works=True, kill_works=True)
+                res = astryx_api.aqua_stop_suite_run(ops)
+                self.assertEqual(res, {"ok": True, "running": False})
+                self.assertFalse(any(c[0] == "stop_service" for c in ops.calls))
+                self.assertFalse(any(c[0] == "kill_processes"
+                                     and c[1] == "aquacomputerservice.exe"
+                                     for c in ops.calls))
+
+    def test_service_not_stopping_fails_after_15s(self):
+        ops = _FakeAquaOps(
+            procs={"aquacomputerservice.exe", "aquacomputerservicehelper.exe"},
+            service="running", stop_after_queries=None,
+            close_works=False, kill_works=True)
+        res = astryx_api.aqua_stop_suite_run(ops)
+        self.assertFalse(res["ok"])
+        self.assertTrue(res["running"])
+        self.assertIsInstance(res["error"], str)
+        self.assertIn("Không dừng được dịch vụ", res["error"])
+        self.assertIn("15", res["error"])
+        self.assertTrue(any(c[0] == "stop_service"
+                            and c[1] == "Aqua Computer Service" for c in ops.calls))
+        self.assertAlmostEqual(sum(ops.sleeps), 15.0, places=6)
+        self.assertNotIn(("kill_processes", "aquacomputerservice.exe"), ops.calls)
+        self.assertFalse(any(c[0] == "kill_processes"
+                             and c[1] == "aquacomputerservicehelper.exe"
+                             for c in ops.calls))
+
+    def test_controller_service_failure_returns_dict_and_cache(self):
+        ops = _FakeAquaOps(
+            procs={"aquacomputerservice.exe", "aquacomputerservicehelper.exe"},
+            service="running", stop_after_queries=None)
+        ctrl, logs = self._ctrl()
+        ctrl._aqua_proc_val = True
+        res = ctrl.aqua_stop_suite(ops=ops)
+        self.assertEqual(set(res), {"ok", "error", "running"})
+        self.assertIs(res["ok"], False)
+        self.assertIs(res["running"], True)
+        self.assertIsInstance(res["error"], str)
+        self.assertTrue(any(ord(ch) > 127 for ch in res["error"]))
+        self.assertTrue(ctrl._aqua_proc_val)
+        self.assertGreater(ctrl._aqua_proc_ts, 0.0)
+        self.assertFalse(ctrl._aqua_proc_busy)
+        self.assertEqual(len(logs), 1)
+        self.assertTrue(logs[0].startswith("Tắt aquasuite thất bại: "))
+
+    def test_exact_names_ignore_lookalikes(self):
+        wanted = ("aquasuite.exe", "aquacomputerservice.exe",
+                  "aquacomputerservicehelper.exe")
+        self.assertEqual(astryx_api.AQUA_PROC_NAMES, wanted)
+        self.assertEqual(astryx_api.AstryxController.AQUA_PROC_NAMES, wanted)
+        for name in ("AQUASUITE.EXE", "AquaComputerService.exe",
+                     "AquaComputerServiceHelper.EXE"):
+            self.assertTrue(astryx_api._aqua_proc_name_matches(name), name)
+        for name in ("myaquasuite.exe", "aquasuite.exe.bak", "aquasuite.exe ",
+                     "AquaComputerServiceHelperX.exe",
+                     "aquacomputerservice.exe2", "xAquaComputerService.exe",
+                     "Aqua Computer Service", ""):
+            self.assertFalse(astryx_api._aqua_proc_name_matches(name), name)
+
+        ops = _FakeAquaOps(
+            procs={"myaquasuite.exe", "aquasuite.exe.bak",
+                   "AquaComputerServiceHelperX.exe",
+                   "AquaComputerServiceX.exe"},
+            service="stopped")
+        res = astryx_api.aqua_stop_suite_run(ops)
+        self.assertEqual(res, {"ok": True, "running": False})
+        self.assertFalse(any(c[0] in ("request_close", "kill_processes",
+                                      "stop_service", "sleep")
+                             for c in ops.calls))
+
+    def test_controller_success_updates_cache_and_logs_once(self):
+        ops = _FakeAquaOps(procs={"aquasuite.exe"}, service="stopped",
+                           close_works=True)
+        ctrl, logs = self._ctrl()
+        old_ts = ctrl._aqua_proc_ts
+        res = ctrl.aqua_stop_suite(ops=ops)
+        self.assertEqual(res, {"ok": True, "running": False})
+        self.assertFalse(ctrl._aqua_proc_val)
+        self.assertNotEqual(ctrl._aqua_proc_ts, old_ts)
+        self.assertGreater(ctrl._aqua_proc_ts, 0.0)
+        self.assertFalse(ctrl._aqua_proc_busy)
+        self.assertEqual(logs, ["Đã tắt aquasuite chạy ngầm."])
+
+    def test_js_api_aqua_stop_suite_returns_dict(self):
+        ops = _FakeAquaOps(procs={"aquasuite.exe",
+                                  "aquacomputerservicehelper.exe"},
+                           service="stopped", close_works=True)
+        ctrl, logs = self._ctrl()
+        api = astryx_api.AstryxJsApi(ctrl)
+        params = list(inspect.signature(
+            astryx_api.AstryxJsApi.aqua_stop_suite).parameters)
+        self.assertEqual(params, ["self"])
+        with mock.patch.object(astryx_api, "_WinAquaOps", lambda: ops):
+            res = api.aqua_stop_suite()
+        self.assertEqual(res, {"ok": True, "running": False})
+        self.assertEqual(len(logs), 1)
+
+    def test_controller_never_raises_when_ops_raises(self):
+        ops = _FakeAquaOps(service="stopped", process_error="nội bộ hỏng")
+        ctrl, logs = self._ctrl()
+        res = ctrl.aqua_stop_suite(ops=ops)
+        self.assertIsInstance(res, dict)
+        self.assertIs(res["ok"], False)
+        self.assertIs(res["running"], True)
+        self.assertIn("Không tắt được aquasuite", res["error"])
+        self.assertIn("nội bộ hỏng", res["error"])
+        self.assertTrue(ctrl._aqua_proc_val)
+        self.assertFalse(ctrl._aqua_proc_busy)
+        self.assertEqual(len(logs), 1)
+        self.assertTrue(logs[0].startswith("Tắt aquasuite thất bại: "))
+
+        ctrl2, logs2 = self._ctrl()
+        with mock.patch.object(astryx_api, "_WinAquaOps",
+                               side_effect=RuntimeError("khong tao duoc")):
+            res2 = ctrl2.aqua_stop_suite()
+        self.assertIsInstance(res2, dict)
+        self.assertIs(res2["ok"], False)
+        self.assertIs(res2["running"], True)
+        self.assertEqual(len(logs2), 1)
+
+
 if __name__ == "__main__":
     unittest.main()

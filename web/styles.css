@@ -978,9 +978,14 @@ html[data-theme="light"] .brand-icon-light { display: block; }
 }
 .console-grid {
   display: grid;
-  grid-template-columns: 1fr 1px 1fr;
-  gap: 0 28px;
+  grid-template-columns: minmax(0, 1fr) 1px minmax(0, 1fr) 1px minmax(0, 0.92fr);
+  gap: 0 20px;
   align-items: stretch;
+}
+.console-col {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
 }
 .console-spine {
   background: linear-gradient(180deg, transparent 0%, var(--hairline-strong) 18%, var(--hairline-strong) 82%, transparent 100%);
@@ -989,11 +994,53 @@ html[data-theme="light"] .brand-icon-light { display: block; }
   font-family: var(--font-label);
   font-size: 10px;
   font-weight: 700;
-  letter-spacing: 0.22em;
+  letter-spacing: 0.2em;
   margin-bottom: 8px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .eyebrow-garnet { color: var(--accent-hi); }
 .eyebrow-champagne { color: var(--accent-2); }
+.eyebrow-ice { color: var(--ice); }
+
+/* Cot 3 trang chu: anh thu nho giao dien TURZX dang chay */
+.home-turzx-thumb-btn {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 68px;
+  max-height: 92px;
+  width: 100%;
+  margin-top: 6px;
+  padding: 5px;
+  border-radius: var(--radius-card);
+  border: 1px solid var(--hairline);
+  background: var(--surface-subtle);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  cursor: pointer;
+  transition: border-color 0.16s ease, background 0.16s ease, transform 0.16s ease;
+}
+.home-turzx-thumb-btn:hover {
+  border-color: var(--glass-edge-hi);
+  background: var(--surface-hover);
+  transform: translateY(-1px);
+}
+.home-turzx-thumb-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  border-radius: 6px;
+  display: block;
+}
+.home-turzx-thumb-ph {
+  font-size: 11px;
+  color: var(--text-muted);
+  text-align: center;
+  padding: 0 8px;
+}
 
 .chan-row {
   display: grid;
@@ -1060,8 +1107,17 @@ html[data-theme="light"] .brand-icon-light { display: block; }
   min-height: 0;
 }
 #view-gpu {
-  grid-template-columns: 244px minmax(0, 1fr);
-  gap: 14px;
+  grid-template-columns: 276px minmax(0, 1fr);
+  gap: 16px;
+}
+.view-turzx {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.view-turzx > .workspace {
+  flex: 1;
+  min-height: 0;
 }
 
 .vitrine {
@@ -1740,6 +1796,156 @@ html[data-theme="light"] .thumb-item.active .thumb-frame {
   white-space: nowrap;
 }
 
+/* ---------------- GPU Info Charts & VGA LED / Fan Controls ---------------- */
+.gpu-charts-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 6px;
+}
+.gpu-chart-card {
+  padding: 12px 14px;
+  border-radius: var(--radius-card);
+  border: 1px solid var(--hairline);
+  background: var(--surface-subtle);
+}
+.gpu-chart-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+.gpu-chart-head .micro-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.gpu-chart-kpi {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 10px;
+  font-variant-numeric: tabular-nums;
+}
+.gpu-chart-kpi b {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+.gpu-chart-kpi small {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+.gpu-chart-box {
+  width: 100%;
+  min-height: 96px;
+}
+.gpu-chart-wait {
+  height: 96px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.vga-master-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 12px 14px;
+  border-radius: var(--radius-card);
+  border: 1px solid var(--hairline);
+  background: var(--surface-subtle);
+  margin-top: 10px;
+}
+.vga-master-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.vga-master-copy strong {
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.vga-master-copy span {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.vga-master-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+.vga-state-tag {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+  padding: 3px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-subtle);
+  border: 1px solid var(--hairline);
+  white-space: nowrap;
+}
+.vga-state-tag.on {
+  color: var(--emerald);
+  border-color: rgba(31, 209, 139, 0.35);
+  background: rgba(31, 209, 139, 0.10);
+}
+.watch-switch[disabled] {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.vga-notice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 9px 12px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--hairline);
+  background: var(--surface-subtle);
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.vga-ctl-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  transition: opacity 0.18s ease;
+}
+.vga-ctl-body.is-disabled {
+  opacity: 0.56;
+  pointer-events: none;
+  user-select: none;
+}
+.vga-ctl-body.is-disabled .vga-field-dim,
+.vga-ctl-body.is-disabled input:disabled,
+.vga-ctl-body.is-disabled button:disabled {
+  opacity: 1;
+}
+.vga-field-dim {
+  opacity: 0.48;
+  pointer-events: none;
+}
+.vga-mode-seg {
+  max-width: 440px;
+}
+.vga-ctl-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.vga-ctl-grid > .field-block:first-child {
+  grid-column: 1 / -1;
+}
+.vga-curve-wrap .curve-box {
+  height: 248px;
+}
+
 /* TURZX Workspace Full-Height Layout */
 .turzx-ws-scroll {
   display: flex;
@@ -1912,17 +2118,18 @@ html[data-theme="light"] .thumb-item.active .thumb-frame {
   padding-bottom: 2px;
 }
 .turzx-lib-card {
+  position: relative;
   flex: 0 0 auto;
   display: flex;
   align-items: center;
   gap: 9px;
-  padding: 5px 8px 5px 6px;
+  padding: 6px 10px 6px 6px;
   border-radius: var(--radius-card);
   border: 1px solid var(--hairline);
   background: var(--surface-subtle);
   cursor: pointer;
-  min-width: 168px;
-  max-width: 224px;
+  min-width: 184px;
+  max-width: 260px;
   transition: border-color 0.16s ease, background 0.16s ease;
 }
 .turzx-lib-card:hover {
@@ -1987,20 +2194,41 @@ html[data-theme="light"] .thumb-item.active .thumb-frame {
   gap: 5px;
   font-size: 10px;
   color: var(--text-muted);
+  white-space: nowrap;
 }
 .turzx-run-pill {
-  padding: 1px 5px;
+  padding: 1px 6px;
   border-radius: 99px;
   background: rgba(31, 209, 139, 0.16);
   color: var(--emerald);
   font-size: 9.5px;
   font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 .turzx-lib-btns {
+  position: absolute;
+  top: 4px;
+  right: 4px;
   display: flex;
   align-items: center;
-  gap: 3px;
-  flex-shrink: 0;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--glass-bg);
+  backdrop-filter: blur(8px);
+  border: 1px solid var(--hairline);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.14s ease;
+}
+.turzx-lib-card:hover .turzx-lib-btns,
+.turzx-lib-card:focus-within .turzx-lib-btns {
+  opacity: 1;
+  pointer-events: auto;
+}
+.turzx-lib-card:has(.turzx-lib-rename-inp) .turzx-lib-btns {
+  display: none;
 }
 .turzx-card-btn {
   width: 22px;
@@ -4824,11 +5052,31 @@ html[data-skin] .ha-val.ha-alarm {
 }
 
 @media (max-width: 1180px) {
-  .home-bottom { gap: 12px; }
-  .home-bottom .home-console { padding: 14px 18px; }
-  .home-bottom .console-grid { gap: 0 22px; }
-  .home-bottom .col-eyebrow { letter-spacing: 0.1em; }
-  .home-aqua-card { padding: 14px; }
+  .home-bottom {
+    grid-template-columns: minmax(0, 1fr) 210px;
+    gap: 10px;
+  }
+  .home-bottom .home-console { padding: 12px 14px; }
+  .home-bottom .console-grid {
+    grid-template-columns: minmax(0, 1fr) 1px minmax(0, 1fr) 1px minmax(0, 0.88fr);
+    gap: 0 12px;
+  }
+  .home-bottom .col-eyebrow {
+    font-size: 9px;
+    letter-spacing: 0.08em;
+    margin-bottom: 6px;
+  }
+  .home-bottom .chan-row {
+    gap: 1px 6px;
+    padding: 5px 6px;
+    margin: 0 -6px;
+    width: calc(100% + 12px);
+  }
+  .home-bottom .chan-main { font-size: 12px; gap: 6px; }
+  .home-bottom .chan-sub { font-size: 11px; padding-left: 12px; }
+  .home-bottom .chan-state { font-size: 11px; white-space: nowrap; }
+  .home-turzx-thumb-btn { min-height: 58px; max-height: 76px; }
+  .home-aqua-card { padding: 12px 14px; }
 }
 @container (max-height: 138px) {
   .home-devices-row .hw-eyebrow { display: none; }
@@ -4895,11 +5143,25 @@ html[data-skin] .ha-val.ha-alarm {
 .aqua-notice-banner {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 10px;
   padding: 10px 14px;
   border-radius: var(--radius-card);
   font-size: 12.5px;
   line-height: 1.45;
+}
+.aqua-notice-text {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+.aqua-stop-btn {
+  flex: 0 0 auto;
+  margin-left: auto;
+  white-space: nowrap;
+}
+.aqua-stop-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
 }
 .aqua-notice-warn {
   border: 1px solid var(--warn-note-border);
@@ -5546,6 +5808,9 @@ html[data-skin] .ha-val.ha-alarm {
   }
 }
 @media (max-width: 900px) {
+  .aqua-notice-banner {
+    padding: 9px 12px;
+  }
   .aqua-rgb-zones-2 {
     grid-template-columns: minmax(0, 1fr);
   }

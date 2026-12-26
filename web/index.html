@@ -222,24 +222,24 @@
                   <div class="ed-lbl"><span class="dot dot-garnet"></span>CPU PACKAGE</div>
                 </div>
                 <div class="ed-stat">
-                  <div class="ed-val" id="h-ram">--&deg;</div>
-                  <div class="ed-lbl"><span class="dot dot-ice"></span>DDR5 MEMORY</div>
-                </div>
-                <div class="ed-stat">
                   <div class="ed-val" id="h-gpu">--&deg;</div>
                   <div class="ed-lbl"><span class="dot dot-champagne"></span>RTX 5080</div>
+                </div>
+                <div class="ed-stat">
+                  <div class="ed-val" id="h-ram">--&deg;</div>
+                  <div class="ed-lbl"><span class="dot dot-ice"></span>DDR5 MEMORY</div>
                 </div>
                 <div class="ed-stat" title="Công suất CPU Package">
                   <div class="ed-val" id="h-cpu-pwr">-- W</div>
                   <div class="ed-lbl"><span class="dot dot-garnet"></span>CPU POWER</div>
                 </div>
-                <div class="ed-stat" id="h-water-stat" title="T_Sensor trên main (qua HWiNFO)">
-                  <div class="ed-val" id="h-water">--&deg;</div>
-                  <div class="ed-lbl"><span class="dot dot-ice"></span>WATER TEMP</div>
-                </div>
                 <div class="ed-stat">
                   <div class="ed-val" id="h-pwr">-- W</div>
                   <div class="ed-lbl"><span class="dot dot-emerald"></span>GPU POWER</div>
+                </div>
+                <div class="ed-stat" id="h-water-stat" title="T_Sensor trên main (qua HWiNFO)">
+                  <div class="ed-val" id="h-water">--&deg;</div>
+                  <div class="ed-lbl"><span class="dot dot-ice"></span>WATER TEMP</div>
                 </div>
               </div>
               <div class="hairline hairline-strong"></div>
@@ -289,20 +289,43 @@
 
               <div class="console-spine"></div>
 
-              <!-- Right Column: VGA & TURZX 5.2" -->
+              <!-- Middle Column: VGA ROG Astral RTX 5080 -->
               <div class="console-col">
                 <div class="col-eyebrow eyebrow-champagne">02 &nbsp;&middot;&nbsp; ROG ASTRAL RTX 5080</div>
-                <button class="chan-row" data-nav="gpu:turzx" type="button">
-                  <span class="chan-main"><span class="dot dot-muted" id="st-dot-turzx"></span><strong>Màn 5.2" TURZX</strong></span>
-                  <span class="chan-sub" id="st-sub-turzx">Đang kiểm tra...</span>
-                  <span class="chan-state offline" id="st-txt-turzx">Chờ kết nối</span>
-                  <span class="chan-chev">&rsaquo;</span>
-                </button>
-                <button class="chan-row" data-nav="gpu:turzx" type="button">
+                <button class="chan-row" data-nav="gpu:info" type="button">
                   <span class="chan-main"><span class="dot" id="st-dot-vga-sensor"></span><strong>Cảm biến GPU</strong></span>
                   <span class="chan-sub" id="st-sub-vga-sensor">--°C · -- MHz · -- W</span>
                   <span class="chan-state" id="st-txt-vga-sensor">Trực tiếp</span>
                   <span class="chan-chev">&rsaquo;</span>
+                </button>
+                <button class="chan-row" data-nav="gpu:led" type="button">
+                  <span class="chan-main"><span class="dot dot-muted" id="st-dot-vga-led"></span><strong>LED</strong></span>
+                  <span class="chan-sub" id="st-sub-vga-led">Mặc định tắt</span>
+                  <span class="chan-state offline" id="st-txt-vga-led">Đang tắt</span>
+                  <span class="chan-chev">&rsaquo;</span>
+                </button>
+                <button class="chan-row" data-nav="gpu:fan" type="button">
+                  <span class="chan-main"><span class="dot dot-muted" id="st-dot-vga-fan"></span><strong>Fan</strong></span>
+                  <span class="chan-sub" id="st-sub-vga-fan">Card tự quản</span>
+                  <span class="chan-state offline" id="st-txt-vga-fan">Đang tắt</span>
+                  <span class="chan-chev">&rsaquo;</span>
+                </button>
+              </div>
+
+              <div class="console-spine"></div>
+
+              <!-- Right Column: Màn TURZX 5.2" -->
+              <div class="console-col console-col-turzx">
+                <div class="col-eyebrow eyebrow-ice">03 &nbsp;&middot;&nbsp; MÀN TURZX 5.2&quot;</div>
+                <button class="chan-row" data-nav="turzx" type="button">
+                  <span class="chan-main"><span class="dot dot-muted" id="st-dot-turzx"></span><strong>Màn 5.2&quot; TURZX</strong></span>
+                  <span class="chan-sub" id="st-sub-turzx">Đang kiểm tra...</span>
+                  <span class="chan-state offline" id="st-txt-turzx">Chờ kết nối</span>
+                  <span class="chan-chev">&rsaquo;</span>
+                </button>
+                <button class="home-turzx-thumb-btn" id="home-turzx-thumb-btn" data-nav="turzx" type="button" title="Nhấn để mở trình dựng màn 5.2&quot; TURZX">
+                  <img class="home-turzx-thumb-img hidden" id="home-turzx-thumb-img" alt="Giao diện TURZX đang chạy" draggable="false" />
+                  <span class="home-turzx-thumb-ph" id="home-turzx-thumb-ph">Đang tải ảnh xem trước...</span>
                 </button>
               </div>
             </div>
@@ -614,7 +637,7 @@
         </div>
       </section>
 
-      <!-- ================= VIEW 3: VGA ROG ASTRAL RTX 5080 & MÀN 5.2" TURZX ================= -->
+      <!-- ================= VIEW 3: VGA ROG ASTRAL RTX 5080 ================= -->
       <section class="view view-device hidden" id="view-gpu">
         <!-- Left Monolithic Vitrine: ROG Astral RTX 5080 Telemetry -->
         <aside class="vitrine glass-panel vitrine-gpu">
@@ -655,30 +678,83 @@
               <div class="gpu-tel-lbl"><span class="dot dot-muted"></span>QUẠT RPM</div>
             </div>
           </div>
-
-          <div class="vitrine-foot">
-            <div class="hairline hairline-tight"></div>
-            <div class="vf-title"><span class="dot dot-muted" id="gpu-vf-turzx-dot"></span><span id="gpu-vf-turzx-title">Màn phụ 5.2" TURZX</span></div>
-            <div class="vf-sub" id="gpu-vf-turzx-sub">720 &times; 1280 &middot; Đang kiểm tra...</div>
-          </div>
         </aside>
 
-        <!-- Right Workspace: Màn 5.2" TURZX -->
+        <!-- Right Workspace: Thông số / LED / Fan -->
         <div class="workspace" id="gpu-workspace">
           <div class="editorial-subbar editorial-subbar-champagne">
             <nav class="editorial-subtabs" id="gpu-subnav" aria-label="Mục điều chỉnh ROG Astral RTX 5080"></nav>
-            <span class="editorial-submeta" id="gpu-submeta">MÀN PHỤ 5.2&quot; &middot; 720&times;1280</span>
+            <span class="editorial-submeta" id="gpu-submeta">3 MỤC ĐIỀU CHỈNH</span>
+          </div>
+          <div class="workspace-scroll">
+            <!-- SUB-VIEW: GPU THÔNG SỐ -->
+            <div class="subpanel" id="gpu-sub-info">
+              <div class="glass-panel panel-card">
+                <div class="panel-head-row">
+                  <div>
+                    <div class="micro-label">GPU TELEMETRY</div>
+                    <div class="panel-title-row">
+                      <h2>Thông số ROG Astral RTX 5080</h2>
+                      <span class="title-hint" id="gpu-info-hint">lịch sử trực tiếp trong phiên</span>
+                    </div>
+                  </div>
+                </div>
+                <div class="gpu-charts-grid" id="gpu-charts-grid">
+                  <div class="gpu-chart-card">
+                    <div class="gpu-chart-head">
+                      <span class="micro-label"><span class="dot dot-champagne"></span> NHIỆT ĐỘ GPU</span>
+                      <span class="gpu-chart-kpi"><b id="gpu-ch-temp-now">--°C</b> <small id="gpu-ch-temp-max">Cao nhất --°</small></span>
+                    </div>
+                    <div class="gpu-chart-box" id="gpu-chart-temp"></div>
+                  </div>
+                  <div class="gpu-chart-card">
+                    <div class="gpu-chart-head">
+                      <span class="micro-label"><span class="dot dot-garnet"></span> TẢI GPU</span>
+                      <span class="gpu-chart-kpi"><b id="gpu-ch-usage-now">--%</b> <small id="gpu-ch-usage-max">Cao nhất --%</small></span>
+                    </div>
+                    <div class="gpu-chart-box" id="gpu-chart-usage"></div>
+                  </div>
+                  <div class="gpu-chart-card">
+                    <div class="gpu-chart-head">
+                      <span class="micro-label"><span class="dot dot-emerald"></span> CÔNG SUẤT GPU</span>
+                      <span class="gpu-chart-kpi"><b id="gpu-ch-pwr-now">-- W</b> <small id="gpu-ch-pwr-max">Cao nhất -- W</small></span>
+                    </div>
+                    <div class="gpu-chart-box" id="gpu-chart-pwr"></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- SUB-VIEW: GPU LED -->
+            <div class="subpanel hidden" id="gpu-sub-led">
+              <div class="glass-panel panel-card" id="gpu-led-card"></div>
+            </div>
+
+            <!-- SUB-VIEW: GPU FAN -->
+            <div class="subpanel hidden" id="gpu-sub-fan">
+              <div class="glass-panel panel-card" id="gpu-fan-card"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================= VIEW 4: MÀN PHỤ 5.2" TURZX ================= -->
+      <section class="view view-turzx hidden" id="view-turzx">
+        <div class="workspace" id="turzx-workspace">
+          <div class="editorial-subbar editorial-subbar-champagne">
+            <nav class="editorial-subtabs" id="turzx-subnav" aria-label="Màn phụ 5.2&quot; TURZX"></nav>
+            <span class="editorial-submeta" id="turzx-submeta">MÀN PHỤ 5.2&quot; &middot; 720&times;1280</span>
           </div>
           <div class="workspace-scroll turzx-ws-scroll">
             <!-- SUB-VIEW: MÀN 5.2" TURZX -->
-            <div class="subpanel turzx-subpanel" id="gpu-sub-turzx">
+            <div class="subpanel turzx-subpanel" id="turzx-sub-main">
               <h2 class="sr-only">Màn hình phụ 5.2&quot; TURZX</h2>
 
               <!-- Fallback khi backend cũ không có state.cfg.turzx -->
               <div class="glass-panel turzx-unsupported hidden" id="turzx-unsupported">
                 <div class="micro-label">MÀN PHỤ 5.2&quot; TURZX</div>
                 <h3>Chưa hỗ trợ</h3>
-                <p>Phiên bản backend hiện tại chưa cấu hình màn hình phụ TURZX 5.2&quot;. Thông số GPU ở cột bên trái vẫn hoạt động bình thường.</p>
+                <p>Phiên bản backend hiện tại chưa cấu hình màn hình phụ TURZX 5.2&quot;.</p>
               </div>
 
               <!-- Giao diện chính trình dựng TURZX -->
@@ -822,7 +898,8 @@
           <!-- Aquasuite warning banner -->
           <div class="aqua-notice-banner aqua-notice-warn hidden" id="aqua-aquasuite-banner" role="status">
             <span class="dot dot-champagne"></span>
-            <span>aquasuite đang chạy, có thể ghi đè cấu hình</span>
+            <span class="aqua-notice-text">aquasuite đang chạy, có thể ghi đè cấu hình</span>
+            <button class="glass-pill pill-sm aqua-stop-btn hidden" id="btn-aqua-stop-suite" type="button">Tắt aquasuite</button>
           </div>
 
           <!-- Global missing / error notice -->
