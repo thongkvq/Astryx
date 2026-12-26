@@ -10,6 +10,8 @@ pub mod launcher;
 pub mod redirect;
 pub mod updater;
 
+#[cfg(any(windows, test))]
+mod request_handle;
 #[cfg(windows)]
 pub mod winhttp;
 
@@ -1172,13 +1174,19 @@ pub(crate) fn open_installer_hold(path: &Path) -> Result<fs::File, String> {
     Ok(file)
 }
 
-/// Bam SHA-256 tu handle da mo san; tra (hex, so byte). Loi -> thong diep.
-pub(crate) fn hash_open_file(f: &mut fs::File) -> Result<(String, u64), String> {
+/// Bam SHA-256 tu handle da mo san; kiem tra huy giua cac khoi.
+pub(crate) fn hash_open_file(
+    f: &mut fs::File,
+    stopped: impl Fn() -> bool,
+) -> Result<(String, u64), OtaError> {
     let mut h = Sha256::new();
     let mut buf = vec![0u8; CHUNK];
     let mut n: u64 = 0;
     loop {
-        let k = f.read(&mut buf).map_err(|e| e.to_string())?;
+        if stopped() {
+            return Err(OtaError::cancelled("Đã huỷ."));
+        }
+        let k = f.read(&mut buf).map_err(|e| OtaError::new(e.to_string()))?;
         if k == 0 {
             break;
         }

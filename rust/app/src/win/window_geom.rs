@@ -60,6 +60,22 @@ fn monitor_work_area(
     Some([wa.left, wa.top, w, h])
 }
 
+fn monitor_dpi(mon: windows_sys::Win32::Graphics::Gdi::HMONITOR) -> Option<u32> {
+    use windows_sys::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
+    if mon.is_null() {
+        return None;
+    }
+    let mut dx: u32 = 0;
+    let mut dy: u32 = 0;
+    // SAFETY: mon hop le tu MonitorFrom*; dx/dy la con tro hop le; ham chi doc.
+    let hr = unsafe { GetDpiForMonitor(mon, MDT_EFFECTIVE_DPI, &mut dx, &mut dy) };
+    if hr == 0 && dx > 0 {
+        Some(dx)
+    } else {
+        None
+    }
+}
+
 /// Vung lam viec cua man dang chua cua so, dang [x, y, w, h].
 pub fn work_area(hwnd: isize) -> Option<[i32; 4]> {
     use windows_sys::Win32::Graphics::Gdi::{MonitorFromWindow, MONITOR_DEFAULTTONEAREST};
@@ -87,6 +103,30 @@ pub fn work_area_for_rect(rect: [i32; 4]) -> Option<[i32; 4]> {
     // SAFETY: rc la struct hop le; MonitorFromRect chi doc.
     let mon = unsafe { MonitorFromRect(&rc, MONITOR_DEFAULTTONULL) };
     monitor_work_area(mon)
+}
+
+/// DPI + vung lam viec cua man chua `rect` (None neu `rect` nam ngoai moi man hinh,
+/// giong `MonitorFromRect(MONITOR_DEFAULTTONULL)` cua win_guard Python).
+pub fn monitor_info_for_rect(rect: [i32; 4]) -> Option<(u32, [i32; 4])> {
+    use windows_sys::Win32::Foundation::RECT;
+    use windows_sys::Win32::Graphics::Gdi::{MonitorFromRect, MONITOR_DEFAULTTONULL};
+    if rect[2] <= 0 || rect[3] <= 0 {
+        return None;
+    }
+    let rc = RECT {
+        left: rect[0],
+        top: rect[1],
+        right: rect[0].saturating_add(rect[2]),
+        bottom: rect[1].saturating_add(rect[3]),
+    };
+    // SAFETY: rc la struct hop le; MonitorFromRect chi doc.
+    let mon = unsafe { MonitorFromRect(&rc, MONITOR_DEFAULTTONULL) };
+    if mon.is_null() {
+        return None;
+    }
+    let work = monitor_work_area(mon)?;
+    let dpi = monitor_dpi(mon).unwrap_or(96);
+    Some((dpi, work))
 }
 
 /// Dat cua so vao hinh chu nhat [x, y, w, h] (loi Win32 bi bo qua).
@@ -139,6 +179,47 @@ pub fn get_rect(hwnd: isize) -> Option<[i32; 4]> {
         return None;
     }
     Some([r.left, r.top, w, h])
+}
+
+/// Cua so dang o trang thai binh thuong (khong thu nho, khong phong to).
+pub fn is_normal(hwnd: isize) -> bool {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{IsIconic, IsZoomed};
+    if hwnd == 0 {
+        return true;
+    }
+    // SAFETY: hwnd hop le; hai ham chi doc trang thai cua so.
+    unsafe { IsIconic(hwnd_of(hwnd)) == 0 && IsZoomed(hwnd_of(hwnd)) == 0 }
+}
+
+/// Bat dau keo cua so kieu native giong `win_guard.py begin_drag`:
+/// GetCursorPos -> ReleaseCapture -> PostMessageW(WM_NCLBUTTONDOWN, HTCAPTION, lparam
+/// dong goi theo gia tri). Tra true neu da gui (hwnd hop le).
+pub fn begin_drag(hwnd: isize) -> bool {
+    use windows_sys::Win32::Foundation::{POINT, WPARAM};
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::ReleaseCapture;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        GetCursorPos, PostMessageW, HTCAPTION, WM_NCLBUTTONDOWN,
+    };
+    if hwnd == 0 {
+        return false;
+    }
+    let mut pt = POINT { x: 0, y: 0 };
+    // SAFETY: pt hop le; GetCursorPos chi doc con tro.
+    unsafe {
+        GetCursorPos(&mut pt);
+    }
+    let lparam = crate::window_scale::drag_lparam(pt.x, pt.y);
+    // SAFETY: hwnd hop le; ReleaseCapture/PostMessageW chi gui message cho cua so.
+    unsafe {
+        ReleaseCapture();
+        PostMessageW(
+            hwnd_of(hwnd),
+            WM_NCLBUTTONDOWN,
+            HTCAPTION as WPARAM,
+            lparam,
+        );
+    }
+    true
 }
 
 /// Khoi phuc vi tri/co da nho, gio trong vung lam viec cua man chua no.

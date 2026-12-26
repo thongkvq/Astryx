@@ -61,6 +61,8 @@ dependencies = [
  "astryx-core",
  "base64",
  "image",
+ "image-webp",
+ "png",
  "serde_json",
  "sha2",
  "skrifa",

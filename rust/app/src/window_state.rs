@@ -46,6 +46,8 @@ pub enum UiCommand {
     ShowWindow,
     /// An cua so dang co (khong huy WebView2).
     HideWindow,
+    /// Trang vua nap xong khi cua so dang an: gui lai `__astryxSetHidden(true)`.
+    SendHidden,
     /// Huy cua so + WebView2.
     DestroyWindow,
     /// Nap lai trang dang hien (`_reload_if_stuck`).
@@ -89,6 +91,8 @@ pub struct WindowMachine {
     trim_at: Option<f64>,
     pending_show: bool,
     hidden_notified: bool,
+    /// Gioi han min/max can cap nhat lai theo DPI moi sau `WM_DPICHANGED`.
+    limits_pending: bool,
 }
 
 impl WindowMachine {
@@ -103,6 +107,7 @@ impl WindowMachine {
             trim_at: None,
             pending_show: false,
             hidden_notified: false,
+            limits_pending: false,
         }
     }
 
@@ -132,6 +137,37 @@ impl WindowMachine {
 
     pub fn hidden_notified(&self) -> bool {
         self.hidden_notified
+    }
+
+    /// Trang vua nap xong: co phai gui lai `__astryxSetHidden(true)` khong
+    /// (cua so dang an, ca sau khi an truoc luc trang nap xong).
+    pub fn loaded_hidden(&self) -> bool {
+        self.phase == Phase::Hidden
+    }
+
+    /// Danh dau gioi han min/max can duoc cap nhat lai theo DPI/vung lam viec moi
+    /// (xu ly o user event sau khi `WM_DPICHANGED` ket thuc, khong trong callback).
+    pub fn request_limits(&mut self) {
+        self.limits_pending = true;
+    }
+
+    pub fn limits_pending(&self) -> bool {
+        self.limits_pending
+    }
+
+    pub fn clear_limits(&mut self) {
+        self.limits_pending = false;
+    }
+
+    /// Chi nha co "can cap nhat gioi han" khi cua so o trang thai binh thuong
+    /// (khong phong to / thu nho); con lai thi hoan tiep.
+    pub fn take_limits_if_normal(&mut self, normal: bool) -> bool {
+        if self.limits_pending && normal {
+            self.limits_pending = false;
+            true
+        } else {
+            false
+        }
     }
 
     pub fn trim_scheduled(&self) -> bool {
@@ -291,6 +327,7 @@ impl WindowMachine {
         }
         self.phase = Phase::Quitting;
         self.pending_show = false;
+        self.limits_pending = false;
         self.shown_at = None;
         self.trim_at = None;
         vec![
@@ -306,6 +343,7 @@ impl WindowMachine {
     /// Cua so da bi huy (sau DestroyWindow). Neu dang `Releasing` va co yeu cau
     /// hien thi thi tao lai cua so moi.
     pub fn window_destroyed(&mut self, now: f64) -> Vec<UiCommand> {
+        self.limits_pending = false;
         match self.phase {
             Phase::Releasing => {
                 self.active_window = false;
@@ -341,10 +379,16 @@ impl WindowMachine {
         }
     }
 
-    /// Trang da nap xong (`loaded`).
-    pub fn window_loaded(&mut self) {
+    /// Trang da nap xong (`loaded`). Cua so dang an thi tra `SendHidden` de gui
+    /// lai `__astryxSetHidden(true)` (giong `on_loaded` cua Python).
+    pub fn window_loaded(&mut self) -> Vec<UiCommand> {
         self.loaded = true;
         self.shown_at = None;
+        if self.loaded_hidden() {
+            vec![UiCommand::SendHidden]
+        } else {
+            Vec::new()
+        }
     }
 
     /// Moi vong:

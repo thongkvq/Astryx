@@ -817,7 +817,7 @@ impl Devices {
             }),
         };
         let font_dir = self.root.join("turzx").join("fonts");
-        let renderer = Renderer::new(&self.root, &font_dir);
+        let renderer = Renderer::new(&self.root, &font_dir).with_tz(self.tz_offset_secs);
         let runner = TurzxRunner::new(host, renderer, Arc::clone(&self.set.clock));
         runner.set_stop_timeout(1.5);
         *g = Some(Arc::new(runner));

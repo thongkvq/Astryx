@@ -15,7 +15,7 @@ use crate::pil::{self, ops, Color, Image, Mode};
 
 pub const DEFAULT_VIDEO_NAME: &str = "bg_rog.h264";
 const MAX_MEDIA_BYTES: u64 = 256 * 1024 * 1024;
-const MAX_GIF_FRAMES: usize = 120;
+const MAX_MEDIA_FRAMES: usize = 120;
 
 fn is_truthy_value(v: Option<&Value>) -> bool {
     match v {
@@ -187,27 +187,32 @@ pub fn load_media_data(path: &str) -> Option<Media> {
     if data.len() as u64 > MAX_MEDIA_BYTES {
         return None;
     }
-    if is_gif(&data) {
-        let frames = pil::io::decode_gif_limited(&data, MAX_GIF_FRAMES).ok()?;
-        let (frames, durations) = frames
-            .into_iter()
-            .map(|f| {
-                let duration = if f.duration_ms == 0 {
-                    100
-                } else {
-                    i64::from(f.duration_ms).max(20)
-                };
-                (f.image, duration)
-            })
-            .unzip();
-        Some(Media { frames, durations })
+    let frames = if is_gif(&data) {
+        pil::io::decode_gif_limited(&data, MAX_MEDIA_FRAMES)
+    } else if pil::io::is_apng(&data) {
+        pil::io::decode_apng_limited(&data, MAX_MEDIA_FRAMES)
+    } else if pil::io::is_animated_webp(&data) {
+        pil::io::decode_webp_animated_limited(&data, MAX_MEDIA_FRAMES)
     } else {
         let im = pil::io::decode(&data).ok()?;
-        Some(Media {
+        return Some(Media {
             frames: vec![im.convert(Mode::Rgba)],
             durations: vec![100],
-        })
+        });
     }
+    .ok()?;
+    let (frames, durations) = frames
+        .into_iter()
+        .map(|f| {
+            let duration = if f.duration_ms == 0 {
+                100
+            } else {
+                i64::from(f.duration_ms).max(20)
+            };
+            (f.image, duration)
+        })
+        .unzip();
+    Some(Media { frames, durations })
 }
 
 /// `gif_frame_index`.

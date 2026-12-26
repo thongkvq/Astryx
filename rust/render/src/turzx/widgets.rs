@@ -1491,7 +1491,10 @@ impl Renderer {
             } else {
                 0
             };
-            fit_rgba(&media.frames[idx], w, h, &fit)?
+            let Some(frame) = media.frames.get(idx) else {
+                return Ok(());
+            };
+            fit_rgba(frame, w, h, &fit)?
         };
         let mut im = frame;
         if opacity < 100 {

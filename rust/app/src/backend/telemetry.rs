@@ -132,13 +132,6 @@ impl Controller {
         }
         let dev_status = self.device_status_snapshot();
         let mut g = self.lock();
-        // Python dung chung mot dict cfg: `update` trong bootstrap phai la ban
-        // moi nhat cua Updater ke ca truoc khi callback luu file chay xong.
-        if let Some(u) = updater_cfg.get("update") {
-            if let Some(m) = g.store.cfg.as_object_mut() {
-                m.insert("update".to_string(), u.clone());
-            }
-        }
         Controller::sync_hub_config(&mut g);
         Self::apply_device_status(&mut g, &dev_status);
         let telemetry = self.build_telemetry(&mut g, now, update_tel)?;
@@ -146,9 +139,15 @@ impl Controller {
         let sys_theme = self.source.system_theme();
         let used_slots = used_slots(&g.data_dir);
         let app = json!({"name": g.app_name, "version": g.version});
+        let mut cfg = g.store.cfg.clone();
+        // Ghep snapshot cua Updater vao JSON tra ve. Chi callback luu OTA
+        // duoc ghi update vao store.
+        if let (Some(u), Some(m)) = (updater_cfg.get("update"), cfg.as_object_mut()) {
+            m.insert("update".to_string(), u.clone());
+        }
         let mut m = Map::new();
         m.insert("app".to_string(), app);
-        m.insert("cfg".to_string(), g.store.cfg.clone());
+        m.insert("cfg".to_string(), cfg);
         m.insert("rig".to_string(), g.rig.clone());
         m.insert("board_meta".to_string(), g.board_meta.clone());
         m.insert("sys_theme".to_string(), Value::String(sys_theme));

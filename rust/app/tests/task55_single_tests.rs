@@ -323,6 +323,15 @@ fn request_quit_voi_listener_gia() {
     let l = TcpListener::bind(("127.0.0.1", 0)).expect("bind");
     let port = l.local_addr().expect("addr").port();
     let h = thread::spawn(move || {
+        #[cfg(windows)]
+        {
+            // Rust cu va Python bo qua lenh moi roi dong ket noi.
+            let (mut probe, _) = l.accept().expect("accept pid probe");
+            probe.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+            let mut cmd = [0];
+            probe.read_exact(&mut cmd).unwrap();
+            assert_eq!(&cmd, b"p");
+        }
         if let Ok((mut s, _)) = l.accept() {
             let mut buf = [0u8; 16];
             let n = s.read(&mut buf).unwrap_or(0);
@@ -349,7 +358,7 @@ fn request_quit_voi_listener_gia() {
     drop(l);
     let t0 = Instant::now();
     assert!(
-        request_quit(port_free, Duration::from_secs(1)),
+        request_quit(port_free, Duration::from_secs(3)),
         "khong co instance nao phai tra true"
     );
     // Windows thu lai SYN khi cong dong: connect loi sau ~2s chu khong ngay.
@@ -493,4 +502,32 @@ fn chi_dung_backend_sau_khi_chiem_duoc_cong() {
         "khong duoc dung backend khi chua chiem duoc cong"
     );
     held.release();
+}
+
+/// Bat tay thoat that qua socket: `p` -> PID 4 byte, `q` -> `k` + goi quit.
+/// Ngat giua chung (co `p` nhung khong co `q`) thi khong duoc thoat.
+#[test]
+fn single_instance_bat_tay_pid_roi_moi_thoat() {
+    let (tx, rx) = mpsc::channel::<()>();
+    let inst = SingleInstance::bind(0).expect("bind cong 0");
+    inst.start(|| {}, move || {
+        let _ = tx.send(());
+    });
+    for gui_q in [false, true] {
+        let mut s = TcpStream::connect(("127.0.0.1", inst.port())).expect("ket noi");
+        s.set_read_timeout(Some(Duration::from_secs(3))).expect("timeout");
+        s.write_all(b"p").expect("gui p");
+        let mut pid = [0u8; 4];
+        s.read_exact(&mut pid).expect("doc pid");
+        assert_eq!(u32::from_le_bytes(pid), std::process::id());
+        if gui_q {
+            s.write_all(b"q").expect("gui q");
+            let mut ack = [0u8; 1];
+            s.read_exact(&mut ack).expect("doc k");
+            assert_eq!(&ack, b"k");
+        }
+        drop(s);
+        let da_thoat = rx.recv_timeout(Duration::from_millis(if gui_q { 3000 } else { 500 }));
+        assert_eq!(da_thoat.is_ok(), gui_q);
+    }
 }

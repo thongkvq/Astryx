@@ -80,35 +80,232 @@ pub fn ping_show(port: u16, timeout: Duration) -> bool {
     }
 }
 
-/// Giong Python `tray.request_quit`: gui `quit`; neu connect loi thi coi nhu
-/// khong co instance nao dang chay -> true. Sau do cho den het `timeout`:
-/// cu 0.4s thu connect lai (timeout 1s); connect loi -> sleep 1.0s cho tien
-/// trinh nha file roi true. Het gio -> false.
+/// Yeu cau thoat em. Ban Windows moi cho handle tien trinh; ban cu cho cong IPC.
 pub fn request_quit(port: u16, timeout: Duration) -> bool {
-    let addr = addr_of(port);
-    match TcpStream::connect_timeout(&addr, Duration::from_secs(2)) {
-        Ok(mut c) => {
-            let _ = c.write_all(b"quit");
-            // Dong phia minh de ban kia thay EOF va thoat han.
-            let _ = c.shutdown(std::net::Shutdown::Both);
-        }
-        Err(_) => return true, // khong co instance nao dang chay
+    let mut env = RealQuitEnv { addr: addr_of(port) };
+    let deadline = env.now() + timeout;
+    #[cfg(windows)]
+    {
+        request_quit_until(&mut env, deadline)
     }
-    let deadline = Instant::now() + timeout;
-    while Instant::now() < deadline {
-        thread::sleep(Duration::from_millis(400));
-        match TcpStream::connect_timeout(&addr, Duration::from_secs(1)) {
-            Ok(conn) => {
-                drop(conn);
-            }
+    #[cfg(not(windows))]
+    {
+        request_legacy_quit(&mut env, deadline)
+    }
+}
+
+/// Han hoi PID phai dai hon thoi gian may chu giu mot ket noi (2 s) vi vong
+/// accept la tuan tu; qua han thi lui ve duong quit cu, khong bao that bai.
+#[cfg(any(windows, test))]
+const PID_PROBE_LIMIT: Duration = Duration::from_secs(6);
+const QUIT_STEP_LIMIT: Duration = Duration::from_secs(2);
+
+fn remaining_at(now: Instant, deadline: Instant, limit: Duration) -> std::io::Result<Duration> {
+    let left = deadline.saturating_duration_since(now).min(limit);
+    if left.is_zero() {
+        return Err(ErrorKind::TimedOut.into());
+    }
+    Ok(left)
+}
+
+fn remaining<E: QuitEnv>(
+    env: &E,
+    deadline: Instant,
+    limit: Duration,
+) -> std::io::Result<Duration> {
+    remaining_at(env.now(), deadline, limit)
+}
+
+/// Thao tac mang cho `--quit`; tach ra de thu bang ban gia khong can socket.
+trait QuitStream {
+    #[cfg_attr(not(any(windows, test)), allow(dead_code))]
+    fn set_read_timeout(&mut self, timeout: Duration) -> std::io::Result<()>;
+    fn set_write_timeout(&mut self, timeout: Duration) -> std::io::Result<()>;
+    fn send_bytes(&mut self, buf: &[u8]) -> std::io::Result<()>;
+    #[cfg_attr(not(any(windows, test)), allow(dead_code))]
+    fn recv_exact(&mut self, buf: &mut [u8]) -> std::io::Result<()>;
+}
+
+impl QuitStream for TcpStream {
+    fn set_read_timeout(&mut self, timeout: Duration) -> std::io::Result<()> {
+        TcpStream::set_read_timeout(self, Some(timeout))
+    }
+    fn set_write_timeout(&mut self, timeout: Duration) -> std::io::Result<()> {
+        TcpStream::set_write_timeout(self, Some(timeout))
+    }
+    fn send_bytes(&mut self, buf: &[u8]) -> std::io::Result<()> {
+        Write::write_all(self, buf)
+    }
+    fn recv_exact(&mut self, buf: &mut [u8]) -> std::io::Result<()> {
+        Read::read_exact(self, buf)
+    }
+}
+
+/// Ket noi, cho handle tien trinh va dong ho; ban that dung mang + Win32.
+trait QuitEnv {
+    type Stream: QuitStream;
+    type Wait: FnOnce(Duration) -> bool;
+    fn now(&self) -> Instant;
+    fn sleep(&mut self, duration: Duration);
+    fn connect(&mut self, timeout: Duration) -> std::io::Result<Self::Stream>;
+    #[cfg_attr(not(any(windows, test)), allow(dead_code))]
+    fn open_process(&mut self, pid: u32) -> Option<Self::Wait>;
+}
+
+struct RealQuitEnv {
+    addr: SocketAddr,
+}
+
+impl QuitEnv for RealQuitEnv {
+    type Stream = TcpStream;
+    type Wait = Box<dyn FnOnce(Duration) -> bool>;
+    fn now(&self) -> Instant {
+        Instant::now()
+    }
+    fn sleep(&mut self, duration: Duration) {
+        thread::sleep(duration);
+    }
+    fn connect(&mut self, timeout: Duration) -> std::io::Result<TcpStream> {
+        TcpStream::connect_timeout(&self.addr, timeout)
+    }
+    #[cfg(windows)]
+    fn open_process(&mut self, pid: u32) -> Option<Self::Wait> {
+        let wait = open_process_for_wait(pid)?;
+        Some(Box::new(wait))
+    }
+    #[cfg(not(windows))]
+    fn open_process(&mut self, _pid: u32) -> Option<Self::Wait> {
+        None
+    }
+}
+
+fn request_legacy_quit<E: QuitEnv>(env: &mut E, deadline: Instant) -> bool {
+    // Khong ket noi duoc (moi loi ket noi) => cong da dong / khong co app.
+    // Ket noi duoc nhung ghi loi la chuyen khac, khong coi la khong co app.
+    let Ok(connect_timeout) = remaining(env, deadline, QUIT_STEP_LIMIT) else {
+        return false;
+    };
+    let mut stream = match env.connect(connect_timeout) {
+        Ok(stream) => stream,
+        Err(_) => return true,
+    };
+    let Ok(write_timeout) = remaining(env, deadline, QUIT_STEP_LIMIT) else {
+        return false;
+    };
+    if stream.set_write_timeout(write_timeout).is_err() || stream.send_bytes(b"quit").is_err() {
+        return false;
+    }
+    drop(stream);
+    while let Ok(left) = remaining(env, deadline, Duration::from_millis(400)) {
+        env.sleep(left);
+        let Ok(connect_timeout) = remaining(env, deadline, Duration::from_secs(1)) else {
+            break;
+        };
+        match env.connect(connect_timeout) {
+            // Con ket noi duoc => cong chua dong.
+            Ok(stream) => drop(stream),
             Err(_) => {
-                // Cong da dong: cho tien trinh giai phong file roi bao thanh cong.
-                thread::sleep(Duration::from_secs(1));
-                return true;
+                // Giong Python: cho ban cu nha file sau khi cong da dong.
+                let Ok(grace) = remaining(env, deadline, Duration::from_secs(1)) else {
+                    break;
+                };
+                env.sleep(grace);
+                return grace == Duration::from_secs(1);
             }
         }
     }
     false
+}
+
+#[cfg(any(windows, test))]
+fn request_quit_with_timeout<E: QuitEnv>(env: &mut E, timeout: Duration) -> bool {
+    let deadline = env.now() + timeout;
+    request_quit_until(env, deadline)
+}
+
+#[cfg(any(windows, test))]
+fn request_quit_until<E: QuitEnv>(env: &mut E, deadline: Instant) -> bool {
+    let probe_deadline = deadline.min(env.now() + PID_PROBE_LIMIT);
+    let Ok(connect_timeout) = remaining(env, probe_deadline, PID_PROBE_LIMIT) else {
+        return false;
+    };
+    let mut stream = match env.connect(connect_timeout) {
+        Ok(stream) => stream,
+        // Moi loi ket noi => khong co app dang nghe => coi nhu da thoat (ma 0).
+        Err(_) => return true,
+    };
+    // Ket noi duoc nhung khong nhan duoc PID (ban cu bo qua `p` va dong ket
+    // noi, hoac ban ban/qua han): lui ve duong quit cu cho toi het han tong.
+    let Some(pid) = probe_pid(env, &mut stream, probe_deadline) else {
+        drop(stream);
+        return request_legacy_quit(env, deadline);
+    };
+
+    // Giu handle truoc khi gui lenh de khong nham PID tai dung.
+    let Some(wait) = env.open_process(pid) else {
+        return false;
+    };
+    // Gui q/doc k loi hay ack khac 'k' van phai cho handle toi het han: app
+    // co the dang thoat san, hoac co lenh --quit thu hai.
+    let _ = send_quit_confirm(env, &mut stream, deadline);
+    drop(stream);
+    let left = deadline.saturating_duration_since(env.now());
+    wait(left)
+}
+
+#[cfg(any(windows, test))]
+fn probe_pid<E: QuitEnv>(
+    env: &mut E,
+    stream: &mut E::Stream,
+    probe_deadline: Instant,
+) -> Option<u32> {
+    let write_timeout = remaining(env, probe_deadline, PID_PROBE_LIMIT).ok()?;
+    stream.set_write_timeout(write_timeout).ok()?;
+    stream.send_bytes(b"p").ok()?;
+    let mut pid = [0u8; 4];
+    for byte in pid.iter_mut() {
+        let read_timeout = remaining(env, probe_deadline, PID_PROBE_LIMIT).ok()?;
+        stream.set_read_timeout(read_timeout).ok()?;
+        stream.recv_exact(std::slice::from_mut(byte)).ok()?;
+    }
+    Some(u32::from_le_bytes(pid))
+}
+
+#[cfg(any(windows, test))]
+fn send_quit_confirm<E: QuitEnv>(
+    env: &mut E,
+    stream: &mut E::Stream,
+    deadline: Instant,
+) -> std::io::Result<bool> {
+    let write_timeout = remaining(env, deadline, QUIT_STEP_LIMIT)?;
+    stream.set_write_timeout(write_timeout)?;
+    stream.send_bytes(b"q")?;
+    let read_timeout = remaining(env, deadline, QUIT_STEP_LIMIT)?;
+    stream.set_read_timeout(read_timeout)?;
+    let mut ack = [0u8; 1];
+    stream.recv_exact(&mut ack)?;
+    Ok(ack[0] == b'k')
+}
+
+#[cfg(windows)]
+fn open_process_for_wait(pid: u32) -> Option<impl FnOnce(Duration) -> bool> {
+    use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
+    use windows_sys::Win32::Foundation::WAIT_OBJECT_0;
+    use windows_sys::Win32::System::Threading::{
+        OpenProcess, WaitForSingleObject, PROCESS_SYNCHRONIZE,
+    };
+
+    // SAFETY: chi xin quyen cho tien trinh thoat; handle do ham nay so huu.
+    let handle = unsafe { OpenProcess(PROCESS_SYNCHRONIZE, 0, pid) };
+    if handle.is_null() {
+        return None;
+    }
+    let handle = unsafe { OwnedHandle::from_raw_handle(handle) };
+    Some(move |left: Duration| {
+        let ms = left.as_millis().min(u128::from(u32::MAX - 1)) as u32;
+        // SAFETY: OwnedHandle giu handle hop le cho den khi cho xong.
+        (unsafe { WaitForSingleObject(handle.as_raw_handle(), ms) }) == WAIT_OBJECT_0
+    })
 }
 
 /// Doc, ghi tra loi, roi goi callback tren luong rieng. Tra ve ngay khi ket
@@ -127,7 +324,21 @@ fn handle_conn(
         Ok(n) => n,
         Err(_) => return,
     };
-    match parse_request(&buf[..n]) {
+    let request = if &buf[..n] == b"p" {
+        let mut quit = [0];
+        if stream.set_write_timeout(Some(Duration::from_secs(2))).is_err()
+            || stream.write_all(&std::process::id().to_le_bytes()).is_err()
+            || stream.read_exact(&mut quit).is_err()
+            || quit != [b'q']
+        {
+            return;
+        }
+        let _ = stream.write_all(b"k");
+        Some(IpcRequest::Quit)
+    } else {
+        parse_request(&buf[..n])
+    };
+    match request {
         Some(IpcRequest::Show) => {
             // Loi ghi (client dong som) van phai bao len cua so nhu Python.
             let _ = stream.write_all(b"ok");
@@ -528,4 +739,204 @@ fn process_image_name(pid: u32) -> Option<String> {
 fn kill_hung_instance(port: u16) -> bool {
     let _ = port;
     false
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::VecDeque;
+    use std::sync::Mutex;
+
+    type Events = Arc<Mutex<Vec<&'static str>>>;
+
+    struct FakeStream {
+        written: Arc<Mutex<Vec<u8>>>,
+        events: Option<Events>,
+        write_results: VecDeque<std::io::Result<()>>,
+        read_results: VecDeque<std::io::Result<Vec<u8>>>,
+        pending: Vec<u8>,
+    }
+
+    impl FakeStream {
+        fn new() -> Self {
+            Self {
+                written: Arc::new(Mutex::new(Vec::new())),
+                events: None,
+                write_results: VecDeque::new(),
+                read_results: VecDeque::new(),
+                pending: Vec::new(),
+            }
+        }
+
+        fn reading(read_results: Vec<std::io::Result<Vec<u8>>>) -> Self {
+            let mut stream = Self::new();
+            stream.read_results = read_results.into();
+            stream
+        }
+    }
+
+    impl QuitStream for FakeStream {
+        fn set_read_timeout(&mut self, _timeout: Duration) -> std::io::Result<()> {
+            Ok(())
+        }
+        fn set_write_timeout(&mut self, _timeout: Duration) -> std::io::Result<()> {
+            Ok(())
+        }
+        fn send_bytes(&mut self, buf: &[u8]) -> std::io::Result<()> {
+            self.written
+                .lock()
+                .expect("lock written")
+                .extend_from_slice(buf);
+            if let Some(events) = &self.events {
+                if buf == b"p" || buf == b"q" {
+                    events
+                        .lock()
+                        .expect("lock events")
+                        .push(if buf == b"p" { "p" } else { "q" });
+                }
+            }
+            match self.write_results.pop_front() {
+                Some(result) => result,
+                None => Ok(()),
+            }
+        }
+        fn recv_exact(&mut self, buf: &mut [u8]) -> std::io::Result<()> {
+            while self.pending.len() < buf.len() {
+                match self.read_results.pop_front() {
+                    Some(Ok(chunk)) => self.pending.extend_from_slice(&chunk),
+                    Some(Err(e)) => return Err(e),
+                    None => return Err(ErrorKind::UnexpectedEof.into()),
+                }
+            }
+            let rest = self.pending.split_off(buf.len());
+            buf.copy_from_slice(&self.pending);
+            self.pending = rest;
+            Ok(())
+        }
+    }
+
+    struct FakeEnv {
+        now: Instant,
+        connects: VecDeque<Result<FakeStream, ErrorKind>>,
+        waits: VecDeque<Option<Box<dyn FnOnce(Duration) -> bool>>>,
+        sleeps: Vec<Duration>,
+        opened_pids: Vec<u32>,
+        events: Events,
+    }
+
+    impl FakeEnv {
+        fn new() -> Self {
+            Self {
+                now: Instant::now(),
+                connects: VecDeque::new(),
+                waits: VecDeque::new(),
+                sleeps: Vec::new(),
+                opened_pids: Vec::new(),
+                events: Arc::new(Mutex::new(Vec::new())),
+            }
+        }
+    }
+
+    impl QuitEnv for FakeEnv {
+        type Stream = FakeStream;
+        type Wait = Box<dyn FnOnce(Duration) -> bool>;
+        fn now(&self) -> Instant {
+            self.now
+        }
+        fn sleep(&mut self, duration: Duration) {
+            self.sleeps.push(duration);
+            self.now += duration;
+        }
+        fn connect(&mut self, _timeout: Duration) -> std::io::Result<FakeStream> {
+            match self.connects.pop_front() {
+                Some(Ok(stream)) => Ok(stream),
+                Some(Err(kind)) => Err(kind.into()),
+                None => Err(ErrorKind::ConnectionRefused.into()),
+            }
+        }
+        fn open_process(&mut self, pid: u32) -> Option<Self::Wait> {
+            self.opened_pids.push(pid);
+            self.events.lock().expect("lock events").push("open");
+            self.waits.pop_front().flatten()
+        }
+    }
+
+    #[test]
+    fn quit_khong_co_app_khi_connect_timed_out() {
+        // Windows: connect_timeout toi cong loopback da dong thuong tra TimedOut
+        // sau ~2s. Moi loi ket noi = khong co app => --quit thanh cong (ma 0).
+        let mut env = FakeEnv::new();
+        env.connects.push_back(Err(ErrorKind::TimedOut));
+        assert!(request_quit_with_timeout(&mut env, Duration::from_secs(20)));
+        assert!(env.opened_pids.is_empty());
+        assert!(env.sleeps.is_empty(), "khong co app thi khong duoc cho");
+    }
+
+    #[test]
+    fn quit_van_cho_handle_khi_gui_q_hoac_doc_k_loi() {
+        let pid = 4242u32;
+        for gui_q_loi in [true, false] {
+            let mut env = FakeEnv::new();
+            let mut probe =
+                FakeStream::reading(vec![Ok(pid.to_le_bytes().to_vec()), Err(ErrorKind::ConnectionReset.into())]);
+            if gui_q_loi {
+                probe.write_results.push_back(Ok(()));
+                probe
+                    .write_results
+                    .push_back(Err(ErrorKind::BrokenPipe.into()));
+            }
+            probe.events = Some(Arc::clone(&env.events));
+            env.connects.push_back(Ok(probe));
+
+            let wait_log = Arc::new(Mutex::new(Vec::new()));
+            let log = Arc::clone(&wait_log);
+            env.waits.push_back(Some(Box::new(move |left| {
+                log.lock().expect("lock wait").push(left);
+                true
+            })));
+
+            assert!(
+                request_quit_with_timeout(&mut env, Duration::from_secs(20)),
+                "loi sau khi co handle (gui_q_loi={gui_q_loi}) van phai cho handle"
+            );
+            assert_eq!(env.opened_pids, vec![pid]);
+            assert_eq!(
+                wait_log.lock().expect("lock wait").len(),
+                1,
+                "phai cho handle den khi thoat (gui_q_loi={gui_q_loi})"
+            );
+            let events = env.events.lock().expect("lock events").clone();
+            let open_pos = events.iter().position(|e| *e == "open").expect("open");
+            let q_pos = events.iter().position(|e| *e == "q").expect("q");
+            assert!(
+                open_pos < q_pos,
+                "phai mo handle truoc khi gui q: {events:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn quit_hoi_pid_qua_han_thi_lui_duong_quit_cu() {
+        let mut env = FakeEnv::new();
+        // Ket noi duoc nhung doc PID qua han (may chu dang ban ket noi khac).
+        env.connects
+            .push_back(Ok(FakeStream::reading(vec![Err(ErrorKind::TimedOut.into())])));
+        // Duong cu: gui "quit" tren ket noi moi, roi cong dong trong luc cho.
+        let legacy = FakeStream::new();
+        let legacy_log = Arc::clone(&legacy.written);
+        env.connects.push_back(Ok(legacy));
+        env.connects.push_back(Err(ErrorKind::TimedOut));
+
+        assert!(request_quit_with_timeout(&mut env, Duration::from_secs(20)));
+        assert!(env.opened_pids.is_empty());
+        assert_eq!(
+            legacy_log.lock().expect("lock legacy").as_slice(),
+            b"quit",
+            "phai gui quit tren duong cu"
+        );
+        assert_eq!(
+            env.sleeps,
+            vec![Duration::from_millis(400), Duration::from_secs(1)]
+        );
+    }
 }

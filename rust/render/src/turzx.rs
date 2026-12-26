@@ -11,6 +11,10 @@ pub mod textdraw;
 pub mod util;
 pub mod widgets;
 
+#[cfg(test)]
+#[path = "../tests/turzx_background/unit.rs"]
+mod background_tests;
+
 pub use media::{transport_image, transport_image_cow};
 pub use media::video_first_frame;
 
@@ -157,32 +161,40 @@ impl Renderer {
 
     /// `_load_media` co cache LRU 12 muc (kiem mtime/size).
     fn load_media(&mut self, path: &str) -> Option<&Media> {
+        Self::load_media_entry(&mut self.image_cache, path).map(|entry| &entry.media)
+    }
+
+    fn load_media_entry<'a>(
+        cache: &'a mut VecDeque<MediaEntry>,
+        path: &str,
+    ) -> Option<&'a MediaEntry> {
         let md = std::fs::metadata(path).ok()?;
         let mtime = md.modified().unwrap_or(SystemTime::UNIX_EPOCH);
         let size = md.len();
-        if let Some(pos) = self
-            .image_cache
+        if let Some(pos) = cache
             .iter()
             .position(|e| e.path == path && e.mtime == mtime && e.size == size)
         {
-            let e = self.image_cache.remove(pos)?;
-            self.image_cache.push_back(e);
-            return self.image_cache.back().map(|e| &e.media);
+            let e = cache.remove(pos)?;
+            cache.push_back(e);
+        } else {
+            let media = media::load_media_data(path)?;
+            if let Some(pos) = cache.iter().position(|e| e.path == path) {
+                cache.remove(pos);
+            }
+            cache.push_back(MediaEntry {
+                path: path.to_string(),
+                mtime,
+                size,
+                media,
+            });
+            while cache.len() > 12 {
+                cache.pop_front();
+            }
         }
-        let media = media::load_media_data(path)?;
-        if let Some(pos) = self.image_cache.iter().position(|e| e.path == path) {
-            self.image_cache.remove(pos);
-        }
-        self.image_cache.push_back(MediaEntry {
-            path: path.to_string(),
-            mtime,
-            size,
-            media,
-        });
-        while self.image_cache.len() > 12 {
-            self.image_cache.pop_front();
-        }
-        self.image_cache.back().map(|e| &e.media)
+        #[cfg(test)]
+        background_tests::after_load(path);
+        cache.back()
     }
 
     /// `video_first_frame` co cache LRU 4 muc.
@@ -257,40 +269,27 @@ impl Renderer {
                     return Image::new(Mode::Rgba, w, h, Color::rgba(5, 7, 12, 255));
                 }
             };
-            let md = match std::fs::metadata(&path) {
-                Ok(m) => m,
-                Err(_) => {
-                    return Image::new(Mode::Rgba, w, h, Color::rgba(5, 7, 12, 255));
-                }
-            };
-            let mtime = md.modified().unwrap_or(SystemTime::UNIX_EPOCH);
-            let size = md.len();
             let fit = match get(&bg, "fit") {
                 Some(v) if truthy(v) => py_str(v),
                 _ => "cover".to_string(),
             };
-            let idx_opt: Option<usize> = {
-                let media = match self.load_media(&path) {
-                    Some(m) => m,
-                    None => return Image::new(Mode::Rgba, w, h, Color::rgba(5, 7, 12, 255)),
-                };
-                if media.frames.is_empty() {
-                    None
-                } else if btype == "gif" && media.frames.len() > 1 {
-                    Some(media::gif_frame_index(media, t)?)
-                } else {
-                    Some(0)
-                }
+            let Some(entry) = Self::load_media_entry(&mut self.image_cache, &path) else {
+                return Image::new(Mode::Rgba, w, h, Color::rgba(5, 7, 12, 255));
             };
-            let idx = match idx_opt {
-                Some(i) => i,
-                None => return Image::new(Mode::Rgba, w, h, Color::rgba(5, 7, 12, 255)),
+            let media = &entry.media;
+            let idx = if btype == "gif" && media.frames.len() > 1 {
+                media::gif_frame_index(media, t)?
+            } else {
+                0
+            };
+            let Some(frame) = media.frames.get(idx) else {
+                return Image::new(Mode::Rgba, w, h, Color::rgba(5, 7, 12, 255));
             };
             let key = BgKey {
                 kind: 0,
-                path: path.clone(),
-                mtime: Some(mtime),
-                size: Some(size),
+                path,
+                mtime: Some(entry.mtime),
+                size: Some(entry.size),
                 idx,
                 w,
                 h,
@@ -303,14 +302,7 @@ impl Renderer {
                     return Ok(img);
                 }
             }
-            let frame = {
-                let media = match self.load_media(&path) {
-                    Some(m) => m,
-                    None => return Image::new(Mode::Rgba, w, h, Color::rgba(5, 7, 12, 255)),
-                };
-                media.frames[idx].clone()
-            };
-            let fitted = media::fit_rgba(&frame, w, h, &fit)?;
+            let fitted = media::fit_rgba(frame, w, h, &fit)?;
             let mut base = Image::new(Mode::Rgba, w, h, Color::rgba(5, 7, 12, 255))?;
             base.alpha_composite(&fitted, (0, 0))?;
             self.bg_cache.push_back((key, base.clone()));
@@ -495,18 +487,15 @@ impl Renderer {
             return None;
         }
         let path = media::resolve_path(&self.base_dir, get(bg, "value"))?;
-        let idx = {
-            let media = self.load_media(&path)?;
-            if media.frames.is_empty() {
-                return None;
-            }
-            if btype == "gif" && media.frames.len() > 1 {
-                media::gif_frame_index(media, t).ok()?
-            } else {
-                0
-            }
-        };
         let media = self.load_media(&path)?;
+        if media.frames.is_empty() {
+            return None;
+        }
+        let idx = if btype == "gif" && media.frames.len() > 1 {
+            media::gif_frame_index(media, t).ok()?
+        } else {
+            0
+        };
         media.frames.get(idx).cloned()
     }
 

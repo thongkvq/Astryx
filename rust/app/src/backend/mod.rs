@@ -592,6 +592,8 @@ impl Controller {
                 let c = weak_save
                     .upgrade()
                     .ok_or_else(|| "Controller đã dừng".to_string())?;
+                // Updater tuan tu hoa tu luc chup cfg. O day lay config_save
+                // truoc inner, cung thu tu voi cac duong luu cfg khac.
                 let _save = lock_mutex(&c.config_save);
                 let (store, data_dir) = {
                     let mut g = c.lock();
@@ -1042,6 +1044,7 @@ impl Controller {
         if self.shutdown_done.swap(true, Ordering::SeqCst) {
             return;
         }
+        self.updater().begin_stop();
         self.gate.stop();
         {
             let mut g = self.lock();

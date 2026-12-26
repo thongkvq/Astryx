@@ -36,7 +36,7 @@ pub type ClockFn = dyn Fn() -> f64 + Send + Sync;
 
 /// Callback/tham so ngoai cho `Updater`. Moi truong Option = mac dinh Python.
 pub struct UpdaterOptions {
-    /// Luu cau hinh (nhan ban sao cfg hien tai sau khi da cap nhat).
+    /// Luu cau hinh (cac lan goi duoc tuan tu hoa; khong goi lai lenh luu OTA).
     pub save_cfg: Option<Arc<SaveCfgFn>>,
     /// Ghi nhat ky.
     pub log: Option<Arc<LogFn>>,
@@ -306,12 +306,14 @@ struct Shared {
 struct Inner {
     current: String,
     cfg: Mutex<Value>,
+    save: Mutex<()>,
     shared: Mutex<Shared>,
     cb: Callbacks,
     stop: StopSignal,
     jobs: Jobs,
     processing: AtomicBool,
     check_cancel: Mutex<Option<CancelToken>>,
+    launch: Mutex<()>,
 }
 
 struct DownloadMeta {
@@ -355,11 +357,15 @@ impl Inner {
             Some(s) => Arc::clone(s),
             None => return,
         };
-        let cfg = {
-            let g = lock(&self.cfg);
-            g.clone()
+        let result = {
+            // Khoa save OTA truoc khi doc cfg, nha cfg truoc khi callback lay
+            // Controller.config_save -> Controller.inner. Khong goi nguoc lenh
+            // luu OTA khi dang giu khoa cua Controller.
+            let _save = lock(&self.save);
+            let cfg = lock(&self.cfg).clone();
+            save(&cfg)
         };
-        if let Err(e) = save(&cfg) {
+        if let Err(e) = result {
             self.log(&format!("Lưu cấu hình cập nhật lỗi: {}", e));
         }
     }
@@ -658,6 +664,7 @@ impl Updater {
         let inner = Arc::new(Inner {
             current: current.to_string(),
             cfg: Mutex::new(cfg),
+            save: Mutex::new(()),
             shared: Mutex::new(Shared {
                 state,
                 asset_url: String::new(),
@@ -674,6 +681,7 @@ impl Updater {
             },
             processing: AtomicBool::new(false),
             check_cancel: Mutex::new(None),
+            launch: Mutex::new(()),
         });
         Self {
             inner,
@@ -763,6 +771,13 @@ impl Updater {
 
     /// Kiem lai SHA-256 roi chay bo cai (chi khi state == "ready").
     pub fn install(&self) -> Value {
+        const APP_STOPPING: &str = "Ứng dụng đang thoát, không thể chạy bộ cài.";
+        if self.inner.stop.is_stopped() {
+            // Khong doi trang thai cua lan cai khac co the dang chay.
+            let mut out = self.state();
+            out.error = APP_STOPPING.to_string();
+            return out.to_value();
+        }
         let (path, sha, size) = {
             let mut sh = lock(&self.inner.shared);
             if sh.state.state != "ready" {
@@ -800,18 +815,22 @@ impl Updater {
                 return self.info();
             }
         };
-        let (got, n) = match hash_open_file(&mut file) {
+        let hashed = hash_open_file(&mut file, || self.inner.stop.is_stopped());
+        if self.inner.stop.is_stopped() {
+            return self.refuse_install(APP_STOPPING);
+        }
+        let (got, n) = match hashed {
             Ok(v) => v,
             Err(e) => {
                 drop(file);
                 {
                     let mut sh = lock(&self.inner.shared);
                     sh.state.state = "error".to_string();
-                    sh.state.error = format!("Không đọc được bộ cài: {}", e);
+                    sh.state.error = format!("Không đọc được bộ cài: {}", e.message);
                     sh.state.progress = 0.0;
                 }
                 self.inner
-                    .log(&format!("Không đọc được bộ cài cập nhật: {}", e));
+                    .log(&format!("Không đọc được bộ cài cập nhật: {}", e.message));
                 return self.info();
             }
         };
@@ -837,8 +856,16 @@ impl Updater {
             &path.to_string_lossy(),
             &log_path.to_string_lossy(),
         );
-        let launcher = Arc::clone(&self.inner.cb.launcher);
-        let launched = launcher(&cmd);
+        let launched = {
+            // stop dat co truoc khi doi khoa nay. Chi giu khoa qua CreateProcess,
+            // nen stop khong doi bam tep va khong the tra ve truoc mot lan goi
+            // launcher da qua lan kiem tra co cuoi cung.
+            let _launch = lock(&self.inner.launch);
+            if self.inner.stop.is_stopped() {
+                return self.refuse_install(APP_STOPPING);
+            }
+            (self.inner.cb.launcher)(&cmd)
+        };
         // Giu handle toi khi launcher da tra ve (ca khi loi), roi moi nha.
         drop(file);
         if let Err(e) = launched {
@@ -965,9 +992,14 @@ impl Updater {
         self.inner.is_idle()
     }
 
-    /// Dung hen gio/luong nen; tra ve trong toi da 1 giay.
-    pub fn stop(&self) {
+    /// Bao bat dau thoat truoc khi Controller tra thiet bi ve BIOS.
+    pub(crate) fn begin_stop(&self) {
         self.inner.stop.stop();
+    }
+
+    /// Dung hen gio/luong nen; cho toi da 1 giay voi cac luong nen.
+    pub fn stop(&self) {
+        self.begin_stop();
         self.inner.stop_cancel_all();
         self.inner.jobs.notify_all();
         let handles = {
@@ -983,6 +1015,7 @@ impl Updater {
             v
         };
         join_handles(handles, Duration::from_secs(1));
+        drop(lock(&self.inner.launch));
     }
 }
 
@@ -1091,14 +1124,17 @@ fn run_check(inner: &Arc<Inner>) {
         let mut g = lock(&inner.check_cancel);
         *g = Some(cancel.clone());
     }
-    if inner.stop.is_stopped() {
-        cancel.cancel();
-    }
-    let result = fetch_latest_cancel(
-        &*inner.cb.http,
-        Duration::from_secs(15),
-        Some(cancel.clone()),
-    );
+    let result = if inner.stop.is_stopped() {
+        Err(OtaError::cancelled("Đã huỷ."))
+    } else {
+        fetch_latest_cancel(
+            &*inner.cb.http,
+            Duration::from_secs(15),
+            Some(cancel.clone()),
+        )
+    };
+    lock(&inner.check_cancel).take();
+    let cancelled = matches!(&result, Err(e) if e.cancelled);
     let (summary, err): (Option<ReleaseSummary>, String) = match result {
         Ok(release) => (
             Some(summarize_release(&release, &inner.current)),
@@ -1107,9 +1143,17 @@ fn run_check(inner: &Arc<Inner>) {
         Err(e) => (None, e.message),
     };
     let now = clock_int(&inner.cb.clock);
-    inner.update_cfg(|u| {
-        u.insert("last_check".to_string(), json!(now));
-    });
+    {
+        // Dong bo moc hoan tat voi stop. Nha khoa truoc khi luu cau hinh.
+        let stopped = lock(&inner.stop.stopped);
+        if *stopped || cancelled || cancel.is_cancelled() {
+            lock(&inner.shared).state.state = "idle".to_string();
+            return;
+        }
+        inner.update_cfg(|u| {
+            u.insert("last_check".to_string(), json!(now));
+        });
+    }
     let s = match summary {
         Some(s) if s.error.is_empty() => s,
         Some(s) => {

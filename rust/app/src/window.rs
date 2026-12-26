@@ -27,7 +27,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{mpsc, Arc, Mutex, OnceLock};
 use std::thread;
 use std::time::{Duration, Instant};
-use tao::dpi::{LogicalSize, PhysicalSize};
+use tao::dpi::{LogicalSize, PhysicalPosition, PhysicalSize};
 use tao::event::{Event, WindowEvent};
 use tao::event_loop::{ControlFlow, EventLoopBuilder, EventLoopProxy, EventLoopWindowTarget};
 use tao::platform::run_return::EventLoopExtRunReturn;
@@ -77,6 +77,8 @@ enum UserEvent {
     WindowCmd { id: RpcId, action: WindowAction },
     Ui(UiMsg),
     WindowLoaded,
+    /// Cap nhat gioi han min/max theo DPI/vung lam viec moi sau `WM_DPICHANGED`.
+    ApplyLimits,
 }
 
 #[derive(Clone)]
@@ -285,8 +287,16 @@ fn make_session(
     let is_light = eff == "light";
     let bg = initial_bg_rgba(&opts.skin, &opts.theme, &opts.sys_theme);
     let icon = load_window_icon(&opts.asset_dir, is_light);
+    let scale = window_scale::norm_scale(scale);
+    let geom_ok = matches!(geom, Some(g) if g[2] > 0 && g[3] > 0);
+    // DPI + vung lam viec cua man chua `geom` da nho (man dich).
+    let target_mon = if geom_ok {
+        geom.and_then(window_geom::monitor_info_for_rect)
+    } else {
+        None
+    };
 
-    let window = WindowBuilder::new()
+    let mut builder = WindowBuilder::new()
         .with_title("Astryx")
         .with_inner_size(LogicalSize::new(1360.0_f64, 880.0_f64))
         .with_min_inner_size(LogicalSize::new(1060.0_f64, 700.0_f64))
@@ -297,23 +307,41 @@ fn make_session(
         .with_background_color(bg)
         .with_window_icon(icon.clone())
         .with_taskbar_icon(icon)
-        .with_visible(false)
+        .with_visible(false);
+    // Tao cua so ngay tren man dich de DPI cua cua so dung man dich tu dau,
+    // khong bi WM_DPICHANGED cua tao ghi de khung da nho sau do.
+    if let Some((_, work)) = target_mon {
+        if work[2] > 0 && work[3] > 0 {
+            builder = builder.with_position(PhysicalPosition::new(work[0], work[1]));
+        }
+    }
+    let window = builder
         .build(target)
         .map_err(|e| format!("Khong tao duoc cua so: {e}"))?;
 
     let hwnd = window.hwnd();
     crate::backend::files::set_parent_hwnd(hwnd);
     // Khoi phuc/to tinh khung ban dau theo "Co giao dien" + DPI + vung lam viec
-    // (thay `win_guard.lock` cua ban Python).
-    let dpi = window_geom::dpi(hwnd);
-    let work = geom
-        .and_then(window_geom::work_area_for_rect)
-        .or_else(|| window_geom::work_area(hwnd))
-        .unwrap_or([0, 0, 0, 0]);
-    let scale = window_scale::norm_scale(scale);
-    let frame = window_scale::open_rect(scale, dpi, geom, work);
+    // cua man dich (thay `win_guard.lock` cua ban Python).
+    let cur_dpi = window_geom::dpi(hwnd);
+    let cur_work = window_geom::work_area(hwnd).unwrap_or([0, 0, 0, 0]);
+    let plan = window_scale::plan_open(scale, geom, cur_dpi, cur_work, target_mon);
+    let frame = plan.frame;
+    let frame_rect = frame.rect;
     set_size_limits(&window, frame.min, frame.max);
-    window_geom::set_rect(hwnd, frame.rect);
+    window_geom::set_rect(hwnd, frame_rect);
+    // `SetWindowPos` tren man dich co the kich `WM_DPICHANGED` ghi de khung;
+    // doc lai mot lan, khac thi dat lai mot lan nua (khong lap vo han).
+    if window_scale::needs_reapply(
+        frame_rect,
+        plan.dpi,
+        window_geom::get_rect(hwnd),
+        window_geom::dpi(hwnd),
+        false,
+    ) {
+        set_size_limits(&window, frame.min, frame.max);
+        window_geom::set_rect(hwnd, frame_rect);
+    }
 
     let mut web_context = WebContext::new(Some(webview_data_dir()));
     let allowed_port = opts.port;
@@ -411,6 +439,47 @@ fn set_size_limits(window: &Window, min: [i32; 2], max: [i32; 2]) {
     window.set_max_inner_size(Some(PhysicalSize::new(wmax, hmax)));
 }
 
+/// Cap nhat gioi han min/max theo DPI/vung lam viec hien tai; chi doi co khi
+/// kich thuoc hien tai vuot gioi han moi (khong doi vi tri, khong ep ve vung lam viec).
+fn refresh_limits(session: &mut WindowSession) {
+    let dpi = window_geom::dpi(session.hwnd);
+    let work = window_geom::work_area(session.hwnd).unwrap_or([0, 0, 0, 0]);
+    let cur = session.window.inner_size();
+    let res = window_scale::on_scale_factor_changed(
+        session.scale,
+        dpi,
+        [cur.width, cur.height],
+        work,
+    );
+    set_size_limits(&session.window, res.min, res.max);
+    if res.inner != [cur.width, cur.height] {
+        session
+            .window
+            .set_inner_size(PhysicalSize::new(res.inner[0], res.inner[1]));
+    }
+}
+
+/// Xu ly yeu cau cap nhat gioi han dang cho: chi ap dung khi cua so binh thuong
+/// (khong phong to / thu nho). Tra true neu van con cho.
+fn poll_pending_limits(state: &mut AppState) -> bool {
+    if !state.machine.limits_pending() {
+        return false;
+    }
+    let normal = match state.session.as_ref() {
+        Some(s) => window_geom::is_normal(s.hwnd),
+        None => {
+            state.machine.clear_limits();
+            return false;
+        }
+    };
+    if state.machine.take_limits_if_normal(normal) {
+        if let Some(s) = state.session.as_mut() {
+            refresh_limits(s);
+        }
+    }
+    state.machine.limits_pending()
+}
+
 /// Doi "Co giao dien" khi cua so dang hien: doi khung + min/max + zoom WebView2.
 /// Loi Win32 deu bi bo qua, khong lam sap app.
 fn apply_scale(session: &mut WindowSession, pct: i32) {
@@ -427,6 +496,25 @@ fn apply_scale(session: &mut WindowSession, pct: i32) {
     }
     let _ = session.webview.zoom(pct as f64 / 100.0);
     session.scale = pct;
+}
+
+/// Hien lai cua so binh thuong: doi co neu can va luon kep vi tri/kich thuoc vao
+/// gioi han + vung lam viec hien tai (nhu `apply_window_guard` cua Python).
+fn show_session_rect(session: &mut WindowSession, pct: i32) {
+    let pct = window_scale::norm_scale(pct);
+    let dpi = window_geom::dpi(session.hwnd);
+    let work = window_geom::work_area(session.hwnd).unwrap_or([0, 0, 0, 0]);
+    if let Some(rect) = window_geom::get_rect(session.hwnd) {
+        let res = window_scale::on_show(session.scale, pct, dpi, rect, work);
+        set_size_limits(&session.window, res.min, res.max);
+        if res.rect != rect {
+            window_geom::set_rect(session.hwnd, res.rect);
+        }
+    }
+    if pct != session.scale {
+        let _ = session.webview.zoom(pct as f64 / 100.0);
+        session.scale = pct;
+    }
 }
 
 /// Thuc thi cac lenh cua may trang thai (theo thu tu).
@@ -485,15 +573,30 @@ fn execute_commands(
             }
             UiCommand::ShowWindow => {
                 let desired = state.controller.ui_scale();
+                let normal = state
+                    .session
+                    .as_ref()
+                    // Dang hien san thi giu nguyen khung, khong keo ve vung lam viec.
+                    .map(|s| !s.window.is_visible() && window_geom::is_normal(s.hwnd))
+                    .unwrap_or(false);
                 if let Some(s) = &mut state.session {
                     let _ = s.webview.set_memory_usage_level(MemoryUsageLevel::Normal);
                     // Ap dung muc phong da luu neu no doi trong luc cua so an.
-                    apply_scale(s, desired);
+                    // Cua so binh thuong: luon kep lai theo vung lam viec hien tai.
+                    // Cua so dang phong to/thu nho: giu hanh vi cu.
+                    if normal {
+                        show_session_rect(s, desired);
+                    } else {
+                        apply_scale(s, desired);
+                    }
                     let _ = s.webview.set_visible(true);
                     s.window.set_visible(true);
                     window_geom::bring_to_front(s.hwnd);
                     s.window.set_focus();
                     s.eval("window.__astryxSetHidden && window.__astryxSetHidden(false)");
+                }
+                if normal {
+                    state.machine.clear_limits();
                 }
                 state.controller.set_hidden(false);
             }
@@ -505,6 +608,11 @@ fn execute_commands(
                     s.window.set_visible(false);
                 }
                 state.controller.set_hidden(true);
+            }
+            UiCommand::SendHidden => {
+                if let Some(s) = &state.session {
+                    s.eval("window.__astryxSetHidden && window.__astryxSetHidden(true)");
+                }
             }
             UiCommand::DestroyWindow => {
                 if let Some(s) = state.session.take() {
@@ -735,6 +843,7 @@ pub fn run(
                 if !cmds.is_empty() {
                     apply_commands(&mut state, target, cmds);
                 }
+                poll_pending_limits(&mut state);
             }
             Event::WindowEvent {
                 event: WindowEvent::CloseRequested,
@@ -748,9 +857,27 @@ pub fn run(
                     apply_commands(&mut state, target, cmds);
                 }
             }
+            Event::WindowEvent {
+                event: WindowEvent::ScaleFactorChanged { .. },
+                window_id,
+                ..
+            } => {
+                let current = state.session.as_ref().map(|s| s.id());
+                if current == Some(window_id) {
+                    // Khong sua gioi han/co trong callback WM_DPICHANGED (Win11 bo qua
+                    // thay doi co, tao con xoa co MAXIMIZED); lam o user event sau do,
+                    // va chi khi cua so binh thuong.
+                    state.machine.request_limits();
+                    let _ = state.ui.clone_proxy().send_event(UserEvent::ApplyLimits);
+                }
+            }
             Event::UserEvent(ev) => match ev {
                 UserEvent::WindowLoaded => {
-                    state.machine.window_loaded();
+                    let cmds = state.machine.window_loaded();
+                    apply_commands(&mut state, target, cmds);
+                }
+                UserEvent::ApplyLimits => {
+                    poll_pending_limits(&mut state);
                 }
                 UserEvent::EvalJs(script) => {
                     if let Some(s) = &state.session {
@@ -763,7 +890,7 @@ pub fn run(
                             let ok = state
                                 .session
                                 .as_ref()
-                                .map(|s| s.window.drag_window().is_ok())
+                                .map(|s| window_geom::begin_drag(s.hwnd))
                                 .unwrap_or(false);
                             if let Some(s) = &state.session {
                                 s.resolve(&id, &json!({"ok": ok}));
@@ -836,10 +963,22 @@ pub fn run(
             },
             _ => {}
         }
+        let now = now_secs();
+        let retry_deadline = if state.machine.limits_pending() {
+            Some(now + 0.1)
+        } else {
+            None
+        };
+        let deadline = match (state.machine.next_deadline(), retry_deadline) {
+            (Some(a), Some(b)) => Some(a.min(b)),
+            (Some(a), None) => Some(a),
+            (None, Some(b)) => Some(b),
+            (None, None) => None,
+        };
         if state.machine.is_quitting() {
             *control_flow = ControlFlow::Exit;
-        } else if let Some(deadline) = state.machine.next_deadline() {
-            let rem = (deadline - now_secs()).max(0.01);
+        } else if let Some(deadline) = deadline {
+            let rem = (deadline - now).max(0.01);
             *control_flow = ControlFlow::WaitUntil(Instant::now() + Duration::from_secs_f64(rem));
         } else {
             *control_flow = ControlFlow::Wait;

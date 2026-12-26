@@ -142,7 +142,9 @@ StatusUninstalling=Đang gỡ %1...
 
 [Tasks]
 Name: "desktopicon"; Description: "Tạo icon ngoài Desktop"; GroupDescription: "Tuỳ chọn:"
+#ifndef TrialInstaller
 Name: "autostart"; Description: "Khởi động cùng Windows (chạy ẩn dưới khay hệ thống)"; GroupDescription: "Tuỳ chọn:"
+#endif
 
 [Files]
 Source: "{#AppSource}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
@@ -167,8 +169,12 @@ Filename: "{app}\{#AppExe}"; Description: "Mở Astryx ngay"; Flags: postinstall
 Filename: "{app}\{#AppExe}"; Parameters: "--tray"; Flags: nowait; Check: RestartApp
 
 [UninstallRun]
-Filename: "{app}\{#AppExe}"; Parameters: "--quit"; Flags: runhidden waituntilterminated; RunOnceId: "AstryxQuit"
+#ifndef TrialInstaller
 Filename: "{app}\{#AppExe}"; Parameters: "--autostart off"; Flags: runhidden waituntilterminated; RunOnceId: "AstryxAutostartOff"
+#else
+; Thay the muc --autostart off co the con trong uninstall log cua ban cu.
+Filename: "{app}\{#AppExe}"; Parameters: "--help"; Flags: runhidden waituntilterminated; RunOnceId: "AstryxAutostartOff"
+#endif
 
 [Code]
 const
@@ -184,14 +190,23 @@ const
   I_FILES = 0;
   I_WV2   = 1;
   I_PAWN  = 2;
+#ifndef TrialInstaller
   I_AUTO  = 3;
   I_ICONS = 4;
   I_COUNT = 5;
+#else
+  I_ICONS = 3;
+  I_COUNT = 4;
+#endif
 
   { trang thai task tu chay doc truoc khi OTA thay exe }
   AUTO_UNKNOWN = -1;
   AUTO_OFF     = 0;
   AUTO_ON      = 1;
+
+  PROCESS_UNKNOWN = -1;
+  PROCESS_GONE    = 0;
+  PROCESS_RUNNING = 1;
 
 type
   TLabels = array of TNewStaticText;
@@ -218,6 +233,8 @@ var
 
   { trang thai task Astryx doc truoc khi OTA chep de file }
   OtaAutostartState: Integer;
+  WmiService: Variant;
+  WmiTried, WmiReady: Boolean;
 
 { ---------------------------------------------------------------- kiem tra }
 // {app} da co san exe cua app -> dung la ban cai cu, duoc phep don thu muc con.
@@ -352,9 +369,26 @@ begin
   Result := (Pos('VEN_10DE&DEV_2B85', U) > 0) and (P > 0) and (Copy(U, P + 11, 4) = '1458');
 end;
 
+function ConnectWmi: Boolean;
+var
+  Locator: Variant;
+begin
+  if not WmiTried then begin
+    WmiTried := True;
+    try
+      Locator := CreateOleObject('WbemScripting.SWbemLocator');
+      WmiService := Locator.ConnectServer('.', 'root\CIMV2', '', '', '', '', $80);
+      WmiReady := True;
+    except
+      Log('Không kết nối được WMI: ' + GetExceptionMessage);
+    end;
+  end;
+  Result := WmiReady;
+end;
+
 procedure DetectHardware;
 var
-  Locator, Svc, Items, Item: Variant;
+  Items, Item: Variant;
   Keys: TArrayOfString;
   I: Integer;
   Pnp, Nm: String;
@@ -366,10 +400,8 @@ begin
 
   HwGpuOK := False;
   HwGpuName := '';
-  try
-    Locator := CreateOleObject('WbemScripting.SWbemLocator');
-    Svc := Locator.ConnectServer('.', 'root\CIMV2');
-    Items := Svc.ExecQuery('SELECT Name, PNPDeviceID FROM Win32_VideoController');
+  if ConnectWmi then try
+    Items := WmiService.ExecQuery('SELECT Name, PNPDeviceID FROM Win32_VideoController');
     WmiOK := True;
     for I := 0 to Items.Count - 1 do begin
       Item := Items.ItemIndex(I);
@@ -632,7 +664,9 @@ begin
   AddRow(P, InsIc, InsTi, InsDe, Y, TW, 'Chép file Astryx');                 Y := Y + ScaleY(27);
   AddRow(P, InsIc, InsTi, InsDe, Y, TW, 'Microsoft Edge WebView2');          Y := Y + ScaleY(27);
   AddRow(P, InsIc, InsTi, InsDe, Y, TW, 'Driver PawnIO');                    Y := Y + ScaleY(27);
+#ifndef TrialInstaller
   AddRow(P, InsIc, InsTi, InsDe, Y, TW, 'Khởi động cùng Windows');           Y := Y + ScaleY(27);
+#endif
   AddRow(P, InsIc, InsTi, InsDe, Y, TW, 'Shortcut Start Menu / Desktop');
   InsBuilt := True;
   for I := 0 to I_COUNT - 1 do
@@ -651,7 +685,9 @@ begin
   Names[I_FILES] := 'Astryx';
   Names[I_WV2] := 'WebView2';
   Names[I_PAWN] := 'PawnIO';
+#ifndef TrialInstaller
   Names[I_AUTO] := 'Khởi động cùng Windows';
+#endif
   Names[I_ICONS] := 'Shortcut';
 
   P := WizardForm.FinishedPage;
@@ -798,6 +834,7 @@ begin
   end;
 
   { 4. Khoi dong cung Windows }
+#ifndef TrialInstaller
   if IsOtaSilent then begin
     if OtaAutostartState = AUTO_ON then begin
       SetIns(I_AUTO, ST_WORK, 'Đang giữ tự chạy...');
@@ -820,6 +857,7 @@ begin
       SetIns(I_AUTO, ST_WARN, 'Chưa bật được · bật lại trong Cài đặt của app');
   end else
     SetIns(I_AUTO, ST_SKIP, 'Không chọn');
+#endif
 
   { 5. Shortcut ([Icons] da tao) }
   if WizardIsTaskSelected('desktopicon') then
@@ -937,48 +975,162 @@ begin
     InstallComponents;
 end;
 
-{ Kiem tra tien trinh theo ten + duong dan exe qua WMI (khong tat ep) }
-function ProcessRunning(const ExeName, FullPath: String): Boolean;
+type
+  TWaitMessage = record
+    Window: HWND;
+    Message, WParam: Cardinal;
+    LParam: Longint;
+    Time: Cardinal;
+    X, Y: Longint;
+    PrivateData: Cardinal;
+  end;
+
+function OpenProcessForWait(Access: Cardinal; InheritHandle: Integer; PID: Cardinal): THandle;
+  external 'OpenProcess@kernel32.dll stdcall';
+function OpenExeForProbe(FileName: String; Access, ShareMode: Cardinal; Security: Cardinal;
+  Creation, Flags: Cardinal; Template: THandle): THandle;
+  external 'CreateFileW@kernel32.dll stdcall';
+function CloseWaitHandle(Handle: THandle): Integer;
+  external 'CloseHandle@kernel32.dll stdcall';
+function WaitProcessHandle(Handle: THandle; Milliseconds: Cardinal): Cardinal;
+  external 'WaitForSingleObject@kernel32.dll stdcall';
+function WaitTickCount: Int64;
+  external 'GetTickCount64@kernel32.dll stdcall';
+function PeekWaitMessage(var Msg: TWaitMessage; Window: HWND; MinMsg, MaxMsg, Remove: Cardinal): Integer;
+  external 'PeekMessageW@user32.dll stdcall';
+function TranslateWaitMessage(var Msg: TWaitMessage): Integer;
+  external 'TranslateMessage@user32.dll stdcall';
+function DispatchWaitMessage(var Msg: TWaitMessage): Longint;
+  external 'DispatchMessageW@user32.dll stdcall';
+procedure PostWaitQuitMessage(ExitCode: Integer);
+  external 'PostQuitMessage@user32.dll stdcall';
+function CreateUninstallLog(Dir, Prefix: String; Unique: Cardinal; Buffer: String): Cardinal;
+  external 'GetTempFileNameW@kernel32.dll stdcall';
+
+{ Kiem tra theo ten + duong dan. Duong dan WMI an thi chua the ket luan. }
+function ProcessRunning(const ExeName, FullPath: String; var ProcessHandle: THandle): Integer;
 var
-  Locator, Svc, Items, Item: Variant;
+  Items, Item: Variant;
   P: String;
   I: Integer;
+  PID: Cardinal;
 begin
-  Result := False;
+  Result := PROCESS_UNKNOWN;
+  ProcessHandle := 0;
+  if not ConnectWmi then Exit;
   try
-    Locator := CreateOleObject('WbemScripting.SWbemLocator');
-    Svc := Locator.ConnectServer('.', 'root\CIMV2');
-    Items := Svc.ExecQuery('SELECT ExecutablePath FROM Win32_Process WHERE Name=''' + ExeName + '''');
+    Items := WmiService.ExecQuery('SELECT ProcessId, ExecutablePath FROM Win32_Process WHERE Name=''' + ExeName + '''');
+    Result := PROCESS_GONE;
     for I := 0 to Items.Count - 1 do begin
       Item := Items.ItemIndex(I);
       P := '';
       if not VarIsNull(Item.ExecutablePath) then P := Item.ExecutablePath;
-      if (P <> '') and (CompareText(P, FullPath) = 0) then begin
-        Result := True;
+      if P = '' then
+        Result := PROCESS_UNKNOWN
+      else if CompareText(P, FullPath) = 0 then begin
+        PID := Item.ProcessId;
+        ProcessHandle := OpenProcessForWait($00100000, 0, PID); { SYNCHRONIZE }
+        Result := PROCESS_RUNNING;
         Exit;
       end;
     end;
   except
-    Log('WMI process loi: ' + GetExceptionMessage);
+    WmiReady := False;
+    Result := PROCESS_UNKNOWN;
+    Log('Không kiểm tra được tiến trình qua WMI: ' + GetExceptionMessage);
   end;
 end;
 
-procedure WaitProcessGone(const ExeName, FullPath: String; TimeoutMs: Integer);
+{ Mo file da co voi quyen ghi doc quyen, khong sua noi dung hay tao file moi. }
+function ProbeExeInUse(const FullPath: String): Integer;
 var
-  Waited: Integer;
+  Handle: THandle;
+  ErrorCode: Integer;
 begin
-  Waited := 0;
-  while ProcessRunning(ExeName, FullPath) and (Waited < TimeoutMs) do begin
-    Sleep(250);
-    Waited := Waited + 250;
+  Handle := OpenExeForProbe(FullPath, $40000000, 0, 0, 3, $80, 0); { GENERIC_WRITE, OPEN_EXISTING }
+  if Handle <> $FFFFFFFF then begin
+    CloseWaitHandle(Handle);
+    Result := PROCESS_GONE;
+  end else begin
+    ErrorCode := DLLGetLastError;
+    case ErrorCode of
+      2, 3: Result := PROCESS_GONE; { file/duong dan khong ton tai }
+      32, 33: Result := PROCESS_RUNNING; { file dang bi giu }
+    else
+      begin { Pascal Script chi nhan mot lenh sau else cua case }
+        Result := PROCESS_UNKNOWN;
+        Log('Không kiểm tra được tệp ' + FullPath + ' (mã Windows ' + IntToStr(ErrorCode) + ').');
+      end;
+    end;
   end;
+end;
+
+{ Bom thong diep trong luc cho, gioi han so thong diep moi vong de kiem tra han. }
+procedure PumpWaitMessages;
+var
+  Msg: TWaitMessage;
+  I: Integer;
+begin
+  for I := 1 to 32 do begin
+    if PeekWaitMessage(Msg, 0, 0, 0, 1) = 0 then Exit; { PM_REMOVE }
+    if Msg.Message = $0012 then begin { WM_QUIT }
+      PostWaitQuitMessage(Msg.WParam);
+      Abort;
+    end;
+    TranslateWaitMessage(Msg);
+    DispatchWaitMessage(Msg);
+  end;
+end;
+
+function WaitProcessGone(const ExeName, FullPath: String; TimeoutMs: Integer): String;
+var
+  Deadline: Int64;
+  State: Integer;
+  Handle: THandle;
+begin
+  Result := '';
+  Deadline := WaitTickCount + TimeoutMs;
+  State := ProcessRunning(ExeName, FullPath, Handle);
+  if State = PROCESS_GONE then Exit;
+  try
+    while True do begin
+      { Neu co handle, cho dung tien trinh. Khong lap truy van COM trong vong cho. }
+      if (Handle = 0) or (WaitProcessHandle(Handle, 0) <> 258) then { WAIT_TIMEOUT }
+        State := ProbeExeInUse(FullPath);
+      if State = PROCESS_GONE then Exit;
+      if State = PROCESS_UNKNOWN then begin
+        Result := 'Không xác định được ' + ExeName + ' đã thoát hay chưa. Hãy đóng Astryx rồi thử lại.';
+        Exit;
+      end;
+      if WaitTickCount >= Deadline then begin
+        Result := ExeName + ' vẫn đang chạy hoặc tệp đang được sử dụng. Hãy thoát Astryx từ khay hệ thống rồi thử lại.';
+        Exit;
+      end;
+      PumpWaitMessages;
+      Sleep(100);
+    end;
+  finally
+    if Handle <> 0 then CloseWaitHandle(Handle);
+  end;
+end;
+
+function QuitAndWaitForAstryx: String;
+var
+  Old: String;
+  RC: Integer;
+begin
+  Old := ExpandConstant('{app}\{#AppExe}');
+  if FileExists(Old) then
+    if not Exec(Old, '--quit', '', SW_HIDE, ewWaitUntilTerminated, RC) or (RC <> 0) then
+      Log('Yêu cầu Astryx thoát trả về mã ' + IntToStr(RC) + '. Đang kiểm tra các tiến trình.');
+  Result := WaitProcessGone('{#AppExe}', Old, 30000);
+  if Result = '' then
+    Result := WaitProcessGone('AstryxSensors.exe', ExpandConstant('{app}\AstryxSensors.exe'), 30000);
+  if Result <> '' then Log(Result);
 end;
 
 { Cap nhat de len ban cu: dong Astryx dang chay mot cach em (tra quat ve BIOS) truoc khi chep file }
 function PrepareToInstall(var NeedsRestart: Boolean): String;
-var
-  Old: String;
-  RC: Integer;
 begin
   Result := '';
   { cai im lang khong qua trang San sang -> tai thanh phan thieu o day }
@@ -987,19 +1139,44 @@ begin
     Exit;
   end;
   { OTA im lang: doc trang thai task tu chay that truoc khi thay exe }
+#ifndef TrialInstaller
   if IsOtaSilent then
     OtaAutostartState := QueryAutostartTask
   else
     OtaAutostartState := AUTO_UNKNOWN;
-  Old := ExpandConstant('{app}\{#AppExe}');
-  if FileExists(Old) then
-    Exec(Old, '--quit', '', SW_HIDE, ewWaitUntilTerminated, RC);
-  { Cho ca Astryx.exe lan AstryxSensors.exe thoat han truoc khi chep de file }
-  WaitProcessGone('{#AppExe}', Old, 30000);
-  WaitProcessGone('AstryxSensors.exe', ExpandConstant('{app}\AstryxSensors.exe'), 30000);
-  if ProcessRunning('{#AppExe}', Old) or
-     ProcessRunning('AstryxSensors.exe', ExpandConstant('{app}\AstryxSensors.exe')) then
-    Result := 'Astryx vẫn đang chạy. Hãy thoát Astryx (khay hệ thống > Thoát) rồi chạy lại bộ cài.'
-  else
-    Result := '';
+#endif
+  Result := QuitAndWaitForAstryx;
+end;
+
+procedure LogSilentUninstallError(const ErrorText: String);
+var
+  Path: String;
+  Lines: TArrayOfString;
+begin
+  { Thu muc tam cua Inno se bi xoa khi thoat; tao log o thu muc cha khi vang /LOG. }
+  Path := StringOfChar(#0, 260);
+  if CreateUninstallLog(ExtractFileDir(ExpandConstant('{tmp}')), 'Ast', 0, Path) <> 0 then begin
+    Path := Copy(Path, 1, Pos(#0, Path) - 1);
+    SetArrayLength(Lines, 1);
+    Lines[0] := 'Chưa thể gỡ Astryx. ' + ErrorText;
+    if SaveStringsToUTF8File(Path, Lines, False) then
+      Log('Đã ghi lỗi gỡ Astryx vào ' + Path)
+    else
+      DeleteFile(Path);
+  end;
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  ErrorText: String;
+begin
+  if CurUninstallStep <> usUninstall then Exit;
+  ErrorText := QuitAndWaitForAstryx;
+  if ErrorText <> '' then begin
+    if UninstallSilent then
+      LogSilentUninstallError(ErrorText)
+    else
+      SuppressibleMsgBox('Chưa thể gỡ Astryx.' + #13#10 + ErrorText, mbError, MB_OK, IDOK);
+    Abort;
+  end;
 end;

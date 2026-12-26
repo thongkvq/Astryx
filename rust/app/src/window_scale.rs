@@ -21,6 +21,23 @@ pub struct ScaleResult {
     pub max: [i32; 2],
 }
 
+/// Ke hoach mo cua so: DPI/vung lam viec cua man dich + khung/min/max tinh theo do.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct OpenPlan {
+    pub dpi: u32,
+    pub work: [i32; 4],
+    pub frame: ScaleResult,
+}
+
+/// Ket qua xu ly `ScaleFactorChanged`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DpiChange {
+    pub min: [i32; 2],
+    pub max: [i32; 2],
+    /// Kich thuoc inner moi (vat ly) sau khi kep; chi khac khi vuot [min, max].
+    pub inner: [u32; 2],
+}
+
 /// Chuan hoa co giao dien: chi 100/125/150, khac -> 100 (nhu `win_guard.norm_scale`).
 pub fn norm_scale(pct: i32) -> i32 {
     if UI_SCALES.contains(&pct) {
@@ -87,6 +104,20 @@ fn clamp_pos(x: i32, y: i32, w: i32, h: i32, work: [i32; 4]) -> [i32; 4] {
         w,
         h,
     ]
+}
+
+/// Kep kich thuoc vao [min, max] nhung giu nguyen x, y; chi doi x/y khi
+/// khung da kep thuc su loi ra ngoai vung lam viec (giong `win_guard.lock`).
+fn clamp_rect_keep_xy(
+    rect: [i32; 4],
+    min: [i32; 2],
+    max: [i32; 2],
+    work: [i32; 4],
+) -> [i32; 4] {
+    let [x, y, w, h] = rect;
+    let nw = w.clamp(min[0], max[0]);
+    let nh = h.clamp(min[1], max[1]);
+    clamp_pos(x, y, nw, nh, work)
 }
 
 /// Doi co giao dien khi dang chay.
@@ -167,6 +198,116 @@ pub fn open_rect(
             }
         }
     }
+}
+
+/// Ke hoach mo cua so tren man dich: co `geom` hop le va `target` (DPI + vung lam viec
+/// cua man ma `MonitorFromRect` tra ve cho geom) thi tinh theo man dich, ke ca khi geom
+/// chi nam tren thanh tac vu (open_rect se kep vao vung lam viec, giong win_guard);
+/// khong co man nao chua geom thi bo qua `geom`, dung man hien tai voi vi tri/co mac dinh.
+pub fn plan_open(
+    pct: i32,
+    geom: Option<[i32; 4]>,
+    current_dpi: u32,
+    current_work: [i32; 4],
+    target: Option<(u32, [i32; 4])>,
+) -> OpenPlan {
+    let geom_ok = match geom {
+        Some(g) if g[2] > 0 && g[3] > 0 => Some(g),
+        _ => None,
+    };
+    let target_ok = match (geom_ok, target) {
+        (Some(_), Some(t)) => Some(t),
+        _ => None,
+    };
+    let (dpi, work, use_geom) = match target_ok {
+        Some((tdpi, twork)) => (dpi_or_96(tdpi) as u32, twork, true),
+        None => (dpi_or_96(current_dpi) as u32, current_work, false),
+    };
+    OpenPlan {
+        dpi,
+        work,
+        frame: open_rect(pct, dpi, if use_geom { geom_ok } else { None }, work),
+    }
+}
+
+/// Sau khi dat khung (`set_rect`) tren man dich, doc lai rect/DPI mot lan:
+/// neu khac thi dat lai mot lan nua (khong lap vo han).
+pub fn needs_reapply(
+    expected_rect: [i32; 4],
+    expected_dpi: u32,
+    actual_rect: Option<[i32; 4]>,
+    actual_dpi: u32,
+    retried: bool,
+) -> bool {
+    if retried {
+        return false;
+    }
+    match actual_rect {
+        Some(r) => r != expected_rect || actual_dpi != expected_dpi,
+        None => actual_dpi != expected_dpi,
+    }
+}
+
+/// DPI tu `scale_factor` cua tao (dpi/96), lam tron; rac/khong hop le -> 96.
+pub fn dpi_from_scale_factor(sf: f64) -> u32 {
+    if sf.is_finite() && sf > 0.0 {
+        let d = (sf * 96.0).round();
+        if d >= 1.0 && d <= u32::MAX as f64 {
+            return d as u32;
+        }
+    }
+    96
+}
+
+/// Xu ly `ScaleFactorChanged`: cap nhat min/max theo DPI moi + vung lam viec, chi kep
+/// kich thuoc khi thuc su vuot [min, max]; khong doi vi tri, khong ep ve vung lam viec.
+pub fn on_scale_factor_changed(
+    pct: i32,
+    new_dpi: u32,
+    inner: [u32; 2],
+    work: [i32; 4],
+) -> DpiChange {
+    let (min, max) = limits(pct, new_dpi, work);
+    let lo_w = min[0].max(1) as u64;
+    let lo_h = min[1].max(1) as u64;
+    let hi_w = max[0].max(min[0]).max(1) as u64;
+    let hi_h = max[1].max(min[1]).max(1) as u64;
+    let w = (inner[0] as u64).clamp(lo_w, hi_w) as u32;
+    let h = (inner[1] as u64).clamp(lo_h, hi_h) as u32;
+    DpiChange {
+        min,
+        max,
+        inner: [w, h],
+    }
+}
+
+/// Hien lai cua so: cung co thi luon kep vi tri/kich thuoc vao gioi han + vung lam viec
+/// hien tai; doi co thi theo ti le nhu `resize_for_scale`.
+pub fn on_show(
+    old_pct: i32,
+    new_pct: i32,
+    dpi: u32,
+    rect: [i32; 4],
+    work: [i32; 4],
+) -> ScaleResult {
+    if norm_scale(old_pct) == norm_scale(new_pct) {
+        let (min, max) = limits(new_pct, dpi, work);
+        ScaleResult {
+            rect: clamp_rect_keep_xy(rect, min, max, work),
+            min,
+            max,
+        }
+    } else {
+        resize_for_scale(old_pct, new_pct, dpi, rect, work)
+    }
+}
+
+/// Dong goi toa do con tro thanh lParam cho `WM_NCLBUTTONDOWN` (giong `win_guard.py`
+/// `begin_drag`): hai truong 16 bit, theo gia tri (toa do am van giu bit 16 dung).
+pub fn drag_lparam(x: i32, y: i32) -> isize {
+    let x16 = (x as u32 & 0xFFFF) as usize;
+    let y16 = (y as u32 & 0xFFFF) as usize;
+    ((y16 << 16) | x16) as isize
 }
 
 #[cfg(test)]

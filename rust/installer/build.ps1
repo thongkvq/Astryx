@@ -170,6 +170,20 @@ try {
     }
     if ($code -ne 0) { throw "cargo build that bai (ma $code)" }
 
+    $releaseDir = Join-Path $TargetDir 'release'
+    $builtExe = Join-Path $releaseDir 'astryx.exe'
+    if (-not (Test-Path -LiteralPath $builtExe -PathType Leaf)) {
+        $builtExe = Join-Path $releaseDir 'Astryx.exe'
+        if (-not (Test-Path -LiteralPath $builtExe -PathType Leaf)) {
+            throw "Không tìm thấy Astryx.exe trong $releaseDir."
+        }
+    }
+    # Ten DLL import/delay-load trong PE la chuoi ASCII ket thuc bang NUL.
+    $exeText = [System.Text.Encoding]::ASCII.GetString([System.IO.File]::ReadAllBytes($builtExe))
+    if ($exeText -match '(?i)(?:VCRUNTIME140|MSVCP140)[A-Z0-9_.-]*\.dll(?=\x00)') {
+        throw "Astryx.exe còn phụ thuộc $($Matches[0]). Hãy build MSVC với CRT tĩnh (+crt-static)."
+    }
+
     # 2. Bien dich sidecar C# bang csc .NET Framework 4.x (x64).
     #    X: la o mang: chep DLL + ma ve %TEMP% tren o may roi Unblock-File truoc khi bien dich.
     Write-Host '[2/4] Bien dich AstryxSensors.exe...'
@@ -227,14 +241,6 @@ try {
     Remove-OwnedDir -Dir $Stage -Parent $OutDir -Leaf 'Astryx'
     New-Item -ItemType Directory -Path $Stage -Force | Out-Null
 
-    $releaseDir = Join-Path $TargetDir 'release'
-    $builtExe = Join-Path $releaseDir 'astryx.exe'
-    if (-not (Test-Path -LiteralPath $builtExe -PathType Leaf)) {
-        $builtExe = Join-Path $releaseDir 'Astryx.exe'
-        if (-not (Test-Path -LiteralPath $builtExe -PathType Leaf)) {
-            throw "Khong thay astryx.exe trong $releaseDir"
-        }
-    }
     Copy-Item -LiteralPath $builtExe -Destination (Join-Path $Stage 'Astryx.exe') -Force
     Copy-Item -LiteralPath $exeTmp -Destination (Join-Path $Stage 'AstryxSensors.exe') -Force
 
@@ -276,9 +282,10 @@ try {
             '/Q',
             ('/DAppVersion=' + $Version),
             ('/DAppSource=' + $Stage),
-            ('/DAppOut=' + $OutDir),
-            $iss
+            ('/DAppOut=' + $OutDir)
         )
+        if ($Trial) { $isccArgs += '/DTrialInstaller=1' }
+        $isccArgs += $iss
         Push-Location -LiteralPath $ScriptDir
         try {
             & $iscc @isccArgs

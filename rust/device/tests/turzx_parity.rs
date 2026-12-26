@@ -4,6 +4,7 @@
 //! So tung byte gui ra va thu tu thao tac; rieng anh JPEG/PNG thi so header 512 byte
 //! (tinh theo do dai blob that cua Rust) va giai ma anh de so diem anh.
 
+use std::collections::BTreeSet;
 use std::env;
 use std::fmt::Write as _;
 use std::fs;
@@ -19,6 +20,21 @@ use astryx_device::io::{DeviceKind, IoError, WriteGate};
 use astryx_device::turzx::Screen;
 use image::{GenericImageView, RgbaImage};
 use serde_json::{json, Value};
+
+// Khac biet co chu y: Python tiep tuc doc phan hoi sau khi ghi thieu.
+const SHORT_WRITE_CASES: [&str; 11] = [
+    "open_sync_write_short",
+    "brightness_write_short",
+    "show_jpeg_write_short",
+    "show_png_write_short",
+    "start_stream_123_write_short",
+    "start_stream_111_write_short",
+    "start_stream_image_write_short",
+    "feed_121_write_short",
+    "feed_122_write_short",
+    "clear_overlay_102_write_short",
+    "close_streaming_123_write_short",
+];
 
 fn hex_encode(b: &[u8]) -> String {
     let mut s = String::with_capacity(b.len() * 2);
@@ -631,25 +647,7 @@ fn validate_image_write(
     compare_image(&root.join(file), blob)
 }
 
-fn run_case(scenario: &Value, root: &Path) -> Result<(), String> {
-    let now = scenario
-        .get("now")
-        .and_then(Value::as_f64)
-        .ok_or_else(|| "thieu now".to_string())?;
-    let tz = scenario.get("tz_offset").and_then(Value::as_i64).unwrap_or(0);
-    let bus = build_bus(scenario)?;
-    let clock = FakeClock::at(now);
-    let mut screen = Screen::new(Box::new(bus.clone()), Arc::new(clock), tz);
-    let calls = scenario
-        .get("calls")
-        .and_then(Value::as_array)
-        .ok_or_else(|| "thieu calls".to_string())?;
-    let our_results = run_calls(&mut screen, calls)?;
-    // So ket qua call.
-    let rec_results = scenario
-        .get("_rec_results")
-        .and_then(Value::as_array)
-        .ok_or_else(|| "thieu _rec_results".to_string())?;
+fn compare_results(rec_results: &[Value], our_results: &[Value]) -> Result<(), String> {
     if rec_results.len() != our_results.len() {
         return Err(format!(
             "so ket qua khac: Python {}, Rust {}",
@@ -662,12 +660,10 @@ fn run_case(scenario: &Value, root: &Path) -> Result<(), String> {
             return Err(format!("ket qua call {i} khac:\n  Python: {a}\n  Rust:   {b}"));
         }
     }
-    // So thao tac write/read theo thu tu.
-    let rec_ops = scenario
-        .get("_rec_ops")
-        .and_then(Value::as_array)
-        .ok_or_else(|| "thieu _rec_ops".to_string())?;
-    let our = raw_ops(&bus);
+    Ok(())
+}
+
+fn compare_ops(rec_ops: &[Value], our: &[RawOp], ts: i64, root: &Path) -> Result<(), String> {
     if rec_ops.len() != our.len() {
         return Err(format!(
             "so thao tac khac: Python {}, Rust {}\nPython ops: {}\nRust ops: {}",
@@ -686,7 +682,6 @@ fn run_case(scenario: &Value, root: &Path) -> Result<(), String> {
                 .join(" | ")
         ));
     }
-    let ts = turzx_proto::ms_since_midnight(now, tz);
     for (i, (rec, raw)) in rec_ops.iter().zip(our.iter()).enumerate() {
         let rec_kind = rec
             .get("op")
@@ -721,6 +716,92 @@ fn run_case(scenario: &Value, root: &Path) -> Result<(), String> {
     Ok(())
 }
 
+fn run_case(
+    scenario: &Value,
+    root: &Path,
+    short_write: Option<u64>,
+    close_probe: bool,
+) -> Result<(), String> {
+    let now = scenario
+        .get("now")
+        .and_then(Value::as_f64)
+        .ok_or_else(|| "thieu now".to_string())?;
+    let tz = scenario.get("tz_offset").and_then(Value::as_i64).unwrap_or(0);
+    let ts = turzx_proto::ms_since_midnight(now, tz);
+    let bus = build_bus(scenario)?;
+    let clock = FakeClock::at(now);
+    let mut screen = Screen::new(Box::new(bus.clone()), Arc::new(clock), tz);
+    let recorded_results = scenario["_rec_results"]
+        .as_array()
+        .ok_or("thieu _rec_results")?;
+    let recorded_ops = scenario["_rec_ops"].as_array().ok_or("thieu _rec_ops")?;
+    let calls = scenario["calls"].as_array().ok_or("thieu calls")?;
+    let Some(short_write) = short_write else {
+        let results = run_calls(&mut screen, calls)?;
+        compare_results(recorded_results, &results)?;
+        return compare_ops(recorded_ops, &raw_ops(&bus), ts, root);
+    };
+
+    let (last_call, previous_calls) = calls.split_last().ok_or("thieu lenh USB")?;
+    let (last_result, previous_results) = recorded_results.split_last().ok_or("thieu ket qua")?;
+    compare_results(previous_results, &run_calls(&mut screen, previous_calls)?)?;
+    let closing = last_call["m"] == "close";
+    // close() chi don dep va khong tra loi. Thu lai cung goi dung stream 123
+    // qua clear_overlay() de kiem DeviceLost, ngoai viec replay close that.
+    let probe = json!({"m": "clear_overlay"});
+    let call = if close_probe { &probe } else { last_call };
+    let results = run_calls(&mut screen, std::slice::from_ref(call))?;
+
+    let short_index = recorded_ops
+        .iter()
+        .position(|op| op["op"] == "write" && op["result"]["ok"] == short_write)
+        .ok_or("Python khong ghi nhan goi ghi thieu")?;
+    let actual_ops = raw_ops(&bus);
+    // Goi thuong so tung byte. Goi anh dung cung cach so header va diem anh
+    // voi cac ca parity khac vi hai bo ma hoa co the cho blob khac nhau.
+    compare_ops(&recorded_ops[..=short_index], &actual_ops, ts, root)?;
+    let Some(RawOp::Write {
+        data,
+        result: Ok(n),
+        ..
+    }) = actual_ops.last()
+    else {
+        return Err("thao tac cuoi phai la goi ghi thieu".into());
+    };
+    if *n as u64 != short_write || *n >= data.len() {
+        return Err(format!("ket qua ghi thieu sai: {n} / {}", data.len()));
+    }
+    if closing && !close_probe {
+        compare_results(std::slice::from_ref(last_result), &results)?;
+    } else {
+        let expected = json!({
+            "m": call["m"],
+            "err": "DeviceLost",
+            "msg": format!("lỗi USB khi gửi lệnh: ghi USB thiếu byte: {n} / {} byte", data.len()),
+        });
+        if !json_eq(&expected, &results[0]) {
+            return Err(format!(
+                "ket qua ghi thieu khac:\n  Mong doi Rust: {expected}\n  Thuc te: {}",
+                results[0]
+            ));
+        }
+        // Cung buoc dong man sau DeviceLost ma TurzxRunner thuc hien.
+        screen.close();
+    }
+    let ops = bus.ops();
+    if screen.is_open()
+        || !matches!(ops.last(), Some(FakeOp::Close { .. }))
+        || ops
+            .iter()
+            .filter(|op| matches!(op, FakeOp::Close { .. }))
+            .count()
+            != 1
+    {
+        return Err("man chua dong dung mot lan sau khi ghi thieu".into());
+    }
+    Ok(())
+}
+
 #[test]
 fn turzx_parity() {
     let path = env::var("ASTRYX_PARITY_DEV_TURZX").unwrap_or_else(|_| {
@@ -735,6 +816,8 @@ fn turzx_parity() {
         .join("..");
     let text = fs::read_to_string(&path).unwrap_or_else(|e| panic!("doc {path}: {e}"));
     let mut total = 0usize;
+    let mut pending: BTreeSet<_> = SHORT_WRITE_CASES.into_iter().collect();
+    assert_eq!(pending.len(), 11, "danh sach ca ghi thieu bi trung");
     for (lineno, line) in text.lines().enumerate() {
         if line.trim().is_empty() {
             continue;
@@ -762,10 +845,38 @@ fn turzx_parity() {
         } else {
             panic!("dong {} ({name}): args[0] khong phai object", lineno + 1);
         }
-        run_case(&case["args"][0], &root)
+        let scenario = &case["args"][0];
+        let partial_writes: Vec<_> = scenario["script"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|step| step["op"] == "write")
+            .filter_map(|step| step["ok"]["n"].as_u64())
+            .collect();
+        let short_write = if SHORT_WRITE_CASES.contains(&name.as_str()) {
+            assert!(pending.remove(name.as_str()), "trung ca ghi thieu {name}");
+            assert_eq!(
+                partial_writes.len(),
+                1,
+                "{name} phai co dung mot lan ghi thieu"
+            );
+            Some(partial_writes[0])
+        } else {
+            assert!(
+                partial_writes.is_empty(),
+                "ca ghi thieu ngoai danh sach: {name}"
+            );
+            None
+        };
+        run_case(scenario, &root, short_write, false)
             .unwrap_or_else(|e| panic!("dong {} ({name}): {e}", lineno + 1));
+        if name == "close_streaming_123_write_short" {
+            run_case(scenario, &root, short_write, true)
+                .unwrap_or_else(|e| panic!("dong {} ({name}, DeviceLost): {e}", lineno + 1));
+        }
         total += 1;
     }
+    assert!(pending.is_empty(), "thieu ca ghi thieu: {pending:?}");
     assert!(total >= 60, "chi co {total} ca");
     println!("turzx parity: {total} ca");
 }

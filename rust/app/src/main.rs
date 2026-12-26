@@ -129,12 +129,15 @@ fn run_main(args: cli::CliArgs, raw: Vec<String>) -> Result<i32, String> {
     #[cfg(not(windows))]
     let _ = &raw;
 
-    // --quit / --autostart (cung ma thoat voi ban Python).
+    // --quit / --autostart khong khoi dong backend.
     if args.quit || args.autostart.is_some() {
         let mut code = 0i32;
         if args.quit {
             let port = single::ipc_port(mode);
-            let _ = single::request_quit(port, Duration::from_secs(20));
+            if !single::request_quit(port, Duration::from_secs(20)) {
+                eprintln!("Không xác nhận được Astryx đã thoát.");
+                code = 1;
+            }
         }
         if let Some(on) = args.autostart {
             if let Err(e) = autostart::set_autostart(mode, on) {

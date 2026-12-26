@@ -17,11 +17,16 @@ use image::{DynamicImage, ExtendedColorType, ImageEncoder, ImageFormat, ImageRea
 
 use super::{Error, Image, Mode, Result, MAX_PIXELS};
 
+mod animation;
+pub(crate) use animation::{
+    decode_apng_limited, decode_webp_animated_limited, is_animated_webp, is_apng,
+};
+
 /// Gioi han bo nho decoder cua crate `image` (giong mac dinh 512 MiB).
 const MAX_ALLOC: u64 = 512 * 1024 * 1024;
 
-/// Tong so byte RGBA toi da khi doc het cac khung GIF (tranh OOM).
-const MAX_GIF_TOTAL: usize = 1024 * 1024 * 1024;
+/// Tong so byte RGBA toi da giu lai khi doc anh dong (tranh OOM).
+const MAX_ANIMATION_BYTES: usize = 1024 * 1024 * 1024;
 
 /// Mot khung GIF da ghep (dung disposal cua Pillow), kenh RGBA.
 #[derive(Clone, Debug)]
@@ -1257,7 +1262,7 @@ fn decode_gif_inner(data: &[u8], max_frames: usize, frames: &mut Vec<GifFrame>) 
                 let frame_img = {
                     let c = canvas.as_ref().ok_or(Error::Decode("gif thieu nen"))?;
                     total_bytes = total_bytes.checked_add(c.len()).ok_or(Error::Size)?;
-                    if total_bytes > MAX_GIF_TOTAL {
+                    if total_bytes > MAX_ANIMATION_BYTES {
                         return Err(Error::Size);
                     }
                     Image::from_raw(Mode::Rgba, width, height, c.clone())?

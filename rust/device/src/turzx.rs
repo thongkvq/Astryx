@@ -647,7 +647,15 @@ impl Screen {
             return Err(ScreenError::DeviceLost("chưa open() màn".to_string()));
         };
         let outcome: Result<Vec<u8>, IoError> = (|| {
-            dev.write(ep_out, data, timeout)?;
+            let n = dev.write(ep_out, data, timeout)?;
+            if n != data.len() {
+                // Giao thuc theo goi: khong ghi not phan thieu, bao loi de dong/mo lai man.
+                return Err(IoError::Other(format!(
+                    "ghi USB thiếu byte: {} / {} byte",
+                    n,
+                    data.len()
+                )));
+            }
             let mut reply = dev.read(ep_in, turzx_proto::REPLY_SIZE, turzx_proto::TIMEOUT_MS)?;
             if let Some(exp) = expect {
                 for _ in 0..(turzx_proto::DRAIN_READS * 2) {

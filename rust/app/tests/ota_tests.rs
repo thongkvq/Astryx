@@ -14,7 +14,7 @@ use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Condvar, Mutex};
+use std::sync::{mpsc, Arc, Condvar, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -1234,6 +1234,82 @@ where
 }
 
 #[test]
+fn ota_update_save_keeps_newest_value_and_bootstrap_only_reads() {
+    use astryx::backend::{files::NoPicker, previews::SampleSource, Controller, ControllerOptions};
+
+    let deadline = Duration::from_secs(3);
+    let (saving_old, old_started) = mpsc::channel();
+    let (release_old, old_may_finish) = mpsc::channel();
+    let old_may_finish = Mutex::new(old_may_finish);
+    let saved = Arc::new(Mutex::new(Vec::new()));
+    let saves = Arc::clone(&saved);
+    let opts = UpdaterOptions {
+        save_cfg: Some(Arc::new(move |cfg| {
+            let auto = cfg["update"]["auto_check"].as_bool().unwrap();
+            if auto {
+                saving_old.send(()).unwrap();
+                old_may_finish.lock().unwrap().recv_timeout(deadline).unwrap();
+            }
+            saves.lock().unwrap().push(auto);
+            Ok(())
+        })),
+        ..Default::default()
+    };
+    let up = Updater::new("1.0.1", json!({}), opts);
+    thread::scope(|scope| {
+        let old = scope.spawn(|| up.set_auto(true));
+        old_started.recv_timeout(deadline).unwrap();
+        let (saved_new, new_finished) = mpsc::channel();
+        let up_ref = &up;
+        let new = scope.spawn(move || {
+            up_ref.set_auto(false);
+            saved_new.send(()).unwrap();
+        });
+        wait_until(
+            || up.cfg_snapshot()["update"]["auto_check"] == false,
+            deadline,
+            "updater nhan auto_check moi",
+        );
+        let new_overtook_old = new_finished.recv_timeout(Duration::from_millis(300)).is_ok();
+        release_old.send(()).unwrap();
+        old.join().unwrap();
+        new.join().unwrap();
+        assert!(!new_overtook_old);
+    });
+    assert_eq!(*saved.lock().unwrap(), [true, false]);
+
+    let td = temp_dir("bootstrap_update");
+    let opts = ControllerOptions::new(repo_root(), &td).with_legacy_config(None);
+    let ctrl = Controller::with_source(opts, Arc::new(SampleSource::new())).unwrap();
+    ctrl.set_picker(Arc::new(NoPicker));
+    ctrl.update_set_auto(false);
+    let revision = ctrl.turzx_config_revision();
+    let bootstrap = ctrl.get_bootstrap().unwrap();
+    assert_eq!(bootstrap["cfg"]["update"], ctrl.updater().cfg_snapshot()["update"]);
+    assert_eq!(ctrl.turzx_config_revision(), revision);
+    fs::remove_dir_all(td).unwrap();
+}
+
+#[test]
+fn ota_install_refuses_after_stop_with_ready_installer() {
+    let td = temp_dir("stop_install");
+    let launches = Arc::new(AtomicUsize::new(0));
+    let count = Arc::clone(&launches);
+    let (up, path) = ready_updater_with_launcher(&td, b"installer-bytes", move |_| {
+        count.fetch_add(1, Ordering::SeqCst);
+        Ok(())
+    });
+    up.stop();
+    let out = up.install();
+    assert!(out["error"].as_str().unwrap().contains("đang thoát"));
+    assert_ne!(out["state"], "installing");
+    assert_ne!(up.state().state, "installing");
+    assert_eq!(launches.load(Ordering::SeqCst), 0);
+    assert!(path.is_file());
+    fs::remove_dir_all(td).unwrap();
+}
+
+#[test]
 fn ota_hold_launches_on_good_hash_and_releases_handle() {
     let td = temp_dir("hold_ok");
     let data = b"installer-bytes";
@@ -1526,6 +1602,52 @@ fn stop_stops_background_threads_within_one_second() {
     // Luong auto cung dung ngay ca khi auto_delay rat dai.
     let _ = &td;
     let _ = fs::remove_dir_all(&td);
+}
+
+#[test]
+fn ota_stop_during_check_keeps_last_check_and_skips_save_and_error() {
+    let gates = Arc::new(Gates::default());
+    let http = FakeHttp::new(
+        vec![
+            spec(200, None, vec![], None, Some("mất mạng")),
+            spec(200, None, vec![], Some("waiting"), None),
+        ],
+        gates,
+    );
+    let saves = Arc::new(Mutex::new(Vec::new()));
+    let logs = Arc::new(Mutex::new(Vec::new()));
+    let opts = UpdaterOptions {
+        save_cfg: Some(Arc::new({
+            let saves = Arc::clone(&saves);
+            move |cfg| {
+                saves.lock().unwrap().push(cfg["update"]["last_check"].clone());
+                Ok(())
+            }
+        })),
+        log: Some(Arc::new({
+            let logs = Arc::clone(&logs);
+            move |msg| logs.lock().unwrap().push(msg.to_string())
+        })),
+        http: Some(http.clone()),
+        clock: Some(Arc::new(|| 123.0)),
+        ..Default::default()
+    };
+    let up = Updater::new("1.0.1", json!({}), opts);
+    up.check(true);
+    wait_idle_state(&up, Duration::from_secs(3));
+    assert_eq!(up.state().state, "error");
+    assert!(up.state().error.contains("mất mạng"));
+    assert_eq!(*saves.lock().unwrap(), [json!(123)]);
+    assert_eq!(logs.lock().unwrap().len(), 1);
+
+    up.check(true);
+    wait_until(|| http.request_count() == 2, Duration::from_secs(3), "fetch");
+    up.stop();
+    assert!(up.is_idle());
+    assert_eq!(up.cfg_snapshot()["update"]["last_check"], 123);
+    assert_eq!(*saves.lock().unwrap(), [json!(123)]);
+    assert_eq!(logs.lock().unwrap().len(), 1);
+    assert!(up.state().error.is_empty());
 }
 
 #[test]

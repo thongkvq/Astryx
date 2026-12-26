@@ -6,6 +6,7 @@ Kiem:
 - AppId hai file .iss trung nhau; URL/SHA thanh phan tai trung nhau.
 - Moi file/thu muc ma build.ps1 chep co that; danh sach chep du file Rust doc luc chay.
 - [InstallDelete] chi trong {app}; khong dung APPDATA/LOCALAPPDATA.
+- Cho tien trinh khi cai/go, tach autostart Trial, CRT tinh va kiem tra exe.
 - Ngoac {} trong build.ps1 can.
 - build.rs (dich gia Windows MSVC) tao .res doc lai duoc: icon, group icon, version info.
 """
@@ -16,6 +17,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -71,6 +73,64 @@ def iss_section(text, name):
         if inside:
             out.append(line)
     return out
+
+
+def installer_variant(text, trial):
+    pattern = r"(?ms)^#ifndef TrialInstaller\n(.*?)(?:^#else\n(.*?))?^#endif\n"
+    return re.sub(pattern, lambda m: (m.group(2) or "") if trial else m.group(1), text)
+
+
+def check_trial_autostart(text):
+    trial = installer_variant(text, trial=True)
+    if re.search(r'''(?im)^[^;\n].*(?:Name:\s*"autostart"|--autostart\s+(?:on|off)|WizardIsTaskSelected\('autostart'\)|:= QueryAutostartTask|I_AUTO\b)''', trial):
+        err("Trial hiển thị, truy vấn hoặc chạy tác vụ tự chạy của Full.")
+    uninstall = "\n".join(iss_section(trial, "UninstallRun"))
+    if not re.search(r'(?m)^Filename: .*Parameters: "--help".*RunOnceId: "AstryxAutostartOff"', uninstall):
+        err("Trial phải thay mục gỡ tự chạy cũ trong nhật ký gỡ cài.")
+    full = installer_variant(text, trial=False)
+    tasks = "\n".join(iss_section(full, "Tasks"))
+    uninstall = "\n".join(iss_section(full, "UninstallRun"))
+    autostart = re.search(r'(?m)^Name: "autostart"[^\n]*$', tasks)
+    if not autostart or "unchecked" in autostart.group():
+        err("Full phải giữ mục tự chạy được chọn mặc định.")
+    if 'Parameters: "--autostart off"' not in uninstall:
+        err("Full phải xoá tác vụ tự chạy khi gỡ cài.")
+
+
+def check_uninstall_wait(text, prepare):
+    quit_body = text.partition("function QuitAndWaitForAstryx: String;")[2].partition("\nend;")[0]
+    for call in (
+        "WaitProcessGone('{#AppExe}', Old, 30000)",
+        "WaitProcessGone('AstryxSensors.exe', ExpandConstant('{app}\\AstryxSensors.exe'), 30000)",
+        "if Result <> '' then Log(Result)",
+    ):
+        if call not in quit_body:
+            err("QuitAndWaitForAstryx thiếu %s" % call)
+    if not re.search(r"Exec\(Old, '--quit'[^\n]*ewWaitUntilTerminated", quit_body):
+        err("Cài đè và gỡ cài phải chờ lệnh --quit của exe cũ trả về.")
+    event = text.partition("procedure CurUninstallStepChanged")[2].partition("\nend;")[0]
+    if not re.search(r"(?s)if CurUninstallStep <> usUninstall then Exit;\s*ErrorText := QuitAndWaitForAstryx;.*if ErrorText <> '' then begin\s*if UninstallSilent then\s*LogSilentUninstallError\(ErrorText\)\s*else\s*SuppressibleMsgBox\(.*?;\s*Abort;", event):
+        err("Gỡ cài phải chờ hai tiến trình trước khi xoá và dừng khi có lỗi, kể cả khi gỡ im lặng.")
+    if "Result := QuitAndWaitForAstryx" not in prepare:
+        err("PrepareToInstall phải chặn chép đè nếu không thể xác nhận app đã thoát.")
+
+
+def check_process_detection(text):
+    process = text.partition("function ProcessRunning")[2].partition("\nend;")[0]
+    wait = text.partition("function WaitProcessGone")[2].partition("\nend;")[0]
+    probe = text.partition("function ProbeExeInUse")[2].partition("\nend;")[0]
+    if (text.count("CreateOleObject('WbemScripting.SWbemLocator')") != 1
+            or "if not WmiTried then begin" not in text or "Result := WmiReady" not in text):
+        err("Bộ cài phải dùng lại kết nối WMI.")
+    if (not re.search(r"(?s)except\s+WmiReady := False;\s+Result := PROCESS_UNKNOWN", process)
+            or not all(state in process for state in ("PROCESS_GONE", "PROCESS_RUNNING"))
+            or not re.search(r"if P = '' then\s+Result := PROCESS_UNKNOWN", process)):
+        err("ProcessRunning phải phân biệt vắng, đang chạy và không xác định.")
+    if ("OpenExeForProbe(FullPath, $40000000, 0, 0, 3," not in probe
+            or "ErrorCode := DLLGetLastError" not in probe or "Result := PROCESS_UNKNOWN" not in probe):
+        err("Cách dự phòng phải thử mở độc quyền tệp đã có và giữ trạng thái không xác định khi gặp lỗi.")
+    if not re.search(r"(?s)State := ProbeExeInUse\(FullPath\);.*if State = PROCESS_UNKNOWN then begin\s*Result := '[^\n]+;\s*Exit;.*if WaitTickCount >= Deadline then begin.*?PumpWaitMessages;\s*Sleep\(100\);", wait):
+        err("Vòng chờ phải có hạn, xử lý thông điệp và báo lỗi nếu cách dự phòng không xác định được tiến trình.")
 
 
 def check_iss():
@@ -149,14 +209,8 @@ def check_iss():
     for needle in ("--quit", "--autostart on", "--autostart off", "--tray", "RESTARTAPP", "RestartApp"):
         if needle not in rs_text:
             err("Astryx-rs.iss thieu %s" % needle)
-    if not re.search(r'Exec\s*\(\s*Old\s*,\s*\'--quit\'', rs_text):
-        err("PrepareToInstall phai goi exe cu voi --quit")
-    if "AstryxSensors.exe" not in rs_text:
-        err("Astryx-rs.iss khong cho AstryxSensors.exe thoat truoc khi chep")
     if re.search(r'(?i)taskkill|terminateprocess|stop-process', rs_text):
         err("Astryx-rs.iss dung cach tat ep (taskkill/TerminateProcess/Stop-Process)")
-    if not re.search(r'(?im)^\s*Exec\s*\(\s*Old\s*,\s*\'--quit\'[^\n]*ewWaitUntilTerminated', rs_text):
-        err("PrepareToInstall phai cho exe cu thoat (ewWaitUntilTerminated) nhu Astryx.iss")
 
     # OTA bao toan trang thai tu chay: doc task that bang COM Schedule.Service truoc khi thay exe,
     # chi bat lai khi AUTO_ON (khong tu bat khi AUTO_OFF / AUTO_UNKNOWN), giu thu tu khai bao Pascal.
@@ -188,14 +242,20 @@ def check_iss():
     ):
         if needle not in query_body:
             err("QueryAutostartTask thieu %s cho COM Schedule.Service" % needle)
-    prepare_body = rs_text[pos_prepare:]
+    prepare_body = rs_text[pos_prepare:].partition("\nend;")[0]
     if "OtaAutostartState := QueryAutostartTask" not in prepare_body:
         err("PrepareToInstall phai doc OtaAutostartState := QueryAutostartTask truoc khi thay exe")
-    if prepare_body.find("QueryAutostartTask") > prepare_body.find("Exec(Old, '--quit'"):
+    if prepare_body.find("QueryAutostartTask") > prepare_body.find("Result := QuitAndWaitForAstryx"):
         err("PrepareToInstall phai doc trang thai task truoc khi dong/thay exe")
     install_body = rs_text[pos_install:pos_prepare]
     if "if IsOtaSilent then" not in install_body or "if OtaAutostartState = AUTO_ON then" not in install_body:
         err("InstallComponents phai re nhanh IsOtaSilent va chi bat autostart khi OtaAutostartState = AUTO_ON")
+    if not any('Parameters: "--tray"' in line and 'Check: RestartApp' in line
+               for line in iss_section(rs_text, "Run")):
+        err("OTA phải mở lại app bằng --tray khi RestartApp được yêu cầu.")
+    check_trial_autostart(rs_text)
+    check_uninstall_wait(rs_text, prepare_body)
+    check_process_detection(rs_text)
 
 
 # ------------------------------------------------------------------ build.ps1
@@ -277,6 +337,22 @@ def parse_manifest(text):
     return items
 
 
+def check_static_crt(ps):
+    config = tomllib.loads(read_text(RUST / ".cargo" / "config.toml"))
+    targets = config.get("target", {})
+    if (targets.get("x86_64-pc-windows-msvc", {}).get("rustflags") != ["-C", "target-feature=+crt-static"]
+            or sum("+crt-static" in repr(opts) for opts in targets.values()) != 1
+            or "+crt-static" in repr(config.get("build", {}))):
+        err("Chỉ đích x86_64-pc-windows-msvc phải bật CRT tĩnh.")
+    build = ps.find("& cargo build --release --offline -p astryx")
+    guard = re.search(
+        r"\[System\.IO\.File\]::ReadAllBytes\(\$builtExe\)\)\s*"
+        r"if \(\$exeText -match '[^']*VCRUNTIME140\|MSVCP140[^']*'\) \{\s*throw ", ps,
+    )
+    if not guard or not 0 <= build < guard.start() < ps.find("Copy-Item -LiteralPath $builtExe"):
+        err("build.ps1 phải từ chối Astryx.exe còn import VC++ sau khi build và trước khi đóng gói.")
+
+
 def check_ps1():
     if not PS1.is_file():
         err("thieu rust/installer/build.ps1")
@@ -315,6 +391,9 @@ def check_ps1():
             err("build.ps1 thieu buoc/chuoi: %s" % needle)
     if not re.search(r"if\s*\(\s*-not\s+\$Trial\s*\)\s*\{[^}]*astryx\.mode", text, re.S):
         err("build.ps1 phai chi ghi astryx.mode khi khong co -Trial")
+    if not re.search(r"if \(\$Trial\) \{ \$isccArgs \+= '/DTrialInstaller=1' \}.*?& \$iscc @isccArgs", text, re.S):
+        err("build.ps1 phải truyền TrialInstaller cho ISCC khi có -Trial.")
+    check_static_crt(text)
     if "Remove-OwnedDir" not in text or "IsNullOrWhiteSpace" not in text:
         err("build.ps1 thieu kiem tra duong dan truoc khi xoa thu muc")
     if not re.search(r"WriteAllText\(\(Join-Path \$Stage 'VERSION'\), \$Version", text):
@@ -758,16 +837,38 @@ def check_build_rs():
                 err("build.rs phai khong lam gi voi dich %s/%s" % (osname, envname))
 
 
+def check_quit_wait():
+    app = RUST / "app" / "src"
+    main = read_text(app / "main.rs")
+    single = read_text(app / "single.rs")
+    if not re.search(r"if !single::request_quit\(port, Duration::from_secs\(20\)\) \{[^}]*\bcode = 1;", main):
+        err("--quit phải trả mã lỗi nếu chờ thoát thất bại trong 20 giây.")
+    if not all(marker in single for marker in (
+        "request_quit_until(&mut env, deadline)",
+        "OpenProcess(PROCESS_SYNCHRONIZE, 0, pid)",
+        "WaitForSingleObject(handle.as_raw_handle(), ms)",
+        "let Some(wait) = env.open_process(pid) else {",
+        "let _ = send_quit_confirm(env, &mut stream, deadline);",
+        "wait(left)",
+    )):
+        err("--quit trên Windows phải chờ handle tiến trình có quyền đồng bộ.")
+    if not re.search(r"probe_pid\(env, &mut stream, probe_deadline\) else \{[^}]*request_legacy_quit\(env, deadline\)", single, re.S):
+        err("--quit phải lùi về đường chờ cổng cũ khi không hỏi được PID (bản cũ/quá hạn).")
+    if "e.kind() == ErrorKind::ConnectionRefused" in single:
+        err("--quit phải coi mọi lỗi kết nối là cổng đã đóng/không có app.")
+
+
 def main():
     check_iss()
     check_ps1()
+    check_quit_wait()
     check_build_rs()
     if ERRORS:
         for e in ERRORS:
             print("LOI: " + e, file=sys.stderr)
         print("That bai: %d loi." % len(ERRORS), file=sys.stderr)
         return 1
-    print("OK: AppId/URL/SHA, danh sach chep, InstallDelete, ngoac build.ps1, .res icon+version.")
+    print("OK: AppId/URL/SHA, danh sách chép, InstallDelete, .res, CRT, Trial, chờ thoát khi cài/gỡ và --quit.")
     return 0
 
 
