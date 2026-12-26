@@ -1125,9 +1125,55 @@ pub fn download(
     result
 }
 
-/// Bam SHA-256 mot file; tra (hex, so byte). Loi -> thong diep.
-pub(crate) fn hash_file(path: &Path) -> Result<(String, u64), String> {
-    let mut f = fs::File::open(path).map_err(|e| e.to_string())?;
+/// Tep co phai lien ket tuong trung / reparse point khong.
+fn is_link_or_reparse(meta: &fs::Metadata) -> bool {
+    if meta.file_type().is_symlink() {
+        return true;
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x0000_0400;
+        if meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+            return true;
+        }
+    }
+    false
+}
+
+/// Mo bo cai mot lan de bam va giu handle toi khi chay xong; tu choi
+/// symlink/reparse point de duong dan khong bi doi huong.
+/// Windows: chi cho mo doc khac (FILE_SHARE_READ), cam ghi/xoa/doi ten.
+pub(crate) fn open_installer_hold(path: &Path) -> Result<fs::File, String> {
+    let meta = fs::symlink_metadata(path).map_err(|e| e.to_string())?;
+    if is_link_or_reparse(&meta) {
+        return Err("tệp là liên kết tượng trưng hoặc reparse point".to_string());
+    }
+    if !meta.is_file() {
+        return Err("không phải tệp thường".to_string());
+    }
+    let mut opts = fs::OpenOptions::new();
+    opts.read(true);
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        const FILE_SHARE_READ: u32 = 0x0000_0001;
+        const FILE_FLAG_OPEN_REPARSE_POINT: u32 = 0x0020_0000;
+        // Mo chinh lien ket (khong di theo) de lan kiem duoi day thay duoc no.
+        opts.share_mode(FILE_SHARE_READ)
+            .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT);
+    }
+    let file = opts.open(path).map_err(|e| e.to_string())?;
+    // Kiem lai tren handle: duong dan co the bi thay sau lan kiem dau.
+    let held = file.metadata().map_err(|e| e.to_string())?;
+    if is_link_or_reparse(&held) || !held.is_file() {
+        return Err("tệp là liên kết tượng trưng hoặc reparse point".to_string());
+    }
+    Ok(file)
+}
+
+/// Bam SHA-256 tu handle da mo san; tra (hex, so byte). Loi -> thong diep.
+pub(crate) fn hash_open_file(f: &mut fs::File) -> Result<(String, u64), String> {
     let mut h = Sha256::new();
     let mut buf = vec![0u8; CHUNK];
     let mut n: u64 = 0;

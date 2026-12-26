@@ -384,6 +384,11 @@ fn aqua_autostop_long_running_stops_once_via_controller() {
         );
         thread::sleep(Duration::from_millis(120));
         assert_eq!(source.stop_calls.load(Ordering::SeqCst), 1);
+        // Log ghi sau khi lay khoa trang thai chung: cho log, khong canh gio.
+        wait_until(
+            || ctrl.get_logs().to_string().contains(LOG_AUTO_STOPPED),
+            Duration::from_secs(2),
+        );
         let logs = ctrl.get_logs().to_string();
         assert!(logs.contains(LOG_AUTO_STOPPED), "log tu tat: {logs}");
 
@@ -451,6 +456,11 @@ fn aqua_autostop_error_logged_and_no_retry_outside_window() {
         source.stop_calls.load(Ordering::SeqCst),
         1,
         "ngoai khoang canh khong thu lai"
+    );
+    // Log ghi sau khi lay khoa trang thai chung: cho log, khong canh gio.
+    wait_until(
+        || ctrl.get_logs().to_string().contains(LOG_AUTO_FAIL),
+        Duration::from_secs(2),
     );
     let logs = ctrl.get_logs().to_string();
     assert!(logs.contains(LOG_AUTO_FAIL), "phai ghi log loi tu tat: {logs}");

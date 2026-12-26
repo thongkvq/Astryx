@@ -1,5 +1,6 @@
 //! Duong dan, doc anh/GIF, video khung dau va transport hinh cho TURZX.
 
+use std::fs::File;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -13,6 +14,8 @@ use crate::pil::resample::Resample;
 use crate::pil::{self, ops, Color, Image, Mode};
 
 pub const DEFAULT_VIDEO_NAME: &str = "bg_rog.h264";
+const MAX_MEDIA_BYTES: u64 = 256 * 1024 * 1024;
+const MAX_GIF_FRAMES: usize = 120;
 
 fn is_truthy_value(v: Option<&Value>) -> bool {
     match v {
@@ -165,27 +168,39 @@ fn is_gif(data: &[u8]) -> bool {
 
 /// `_load_media` (khong cache).
 pub fn load_media_data(path: &str) -> Option<Media> {
-    let data = std::fs::read(path).ok()?;
+    let mut file = File::open(path).ok()?;
+    let meta = file.metadata().ok()?;
+    if !meta.is_file() || meta.len() > MAX_MEDIA_BYTES {
+        return None;
+    }
+    let mut data = Vec::new();
+    file.by_ref().take(16).read_to_end(&mut data).ok()?;
+    if !pil::io::is_supported_image(&data) {
+        return None;
+    }
+    // Chan tep tang kich thuoc sau khi doc metadata.
+    data.try_reserve_exact((meta.len() as usize).saturating_sub(data.len()))
+        .ok()?;
+    file.take(MAX_MEDIA_BYTES + 1 - data.len() as u64)
+        .read_to_end(&mut data)
+        .ok()?;
+    if data.len() as u64 > MAX_MEDIA_BYTES {
+        return None;
+    }
     if is_gif(&data) {
-        let frames = pil::io::decode_gif(&data).ok()?;
-        if frames.is_empty() {
-            return None;
-        }
-        let mut out_frames = Vec::new();
-        let mut durations = Vec::new();
-        for f in frames.into_iter().take(120) {
-            let d = if f.duration_ms == 0 {
-                100i64
-            } else {
-                f.duration_ms as i64
-            };
-            durations.push(d.max(20));
-            out_frames.push(f.image.convert(Mode::Rgba));
-        }
-        Some(Media {
-            frames: out_frames,
-            durations,
-        })
+        let frames = pil::io::decode_gif_limited(&data, MAX_GIF_FRAMES).ok()?;
+        let (frames, durations) = frames
+            .into_iter()
+            .map(|f| {
+                let duration = if f.duration_ms == 0 {
+                    100
+                } else {
+                    i64::from(f.duration_ms).max(20)
+                };
+                (f.image, duration)
+            })
+            .unzip();
+        Some(Media { frames, durations })
     } else {
         let im = pil::io::decode(&data).ok()?;
         Some(Media {

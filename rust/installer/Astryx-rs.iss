@@ -150,10 +150,11 @@ Source: "{#AppSource}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs 
 
 [InstallDelete]
 ; xoa ban cu truoc khi chep ban moi (tranh sot file thu vien cu)
-Type: filesandordirs; Name: "{app}\_internal"
-Type: filesandordirs; Name: "{app}\web"
-Type: filesandordirs; Name: "{app}\turzx"
-Type: filesandordirs; Name: "{app}\lhm"
+; chi xoa thu muc khi {app} dung la cho da cai Astryx: user chon nham thu muc khac thi khong dung vao
+Type: filesandordirs; Name: "{app}\_internal"; Check: IsAstryxDir
+Type: filesandordirs; Name: "{app}\web"; Check: IsAstryxDir
+Type: filesandordirs; Name: "{app}\turzx"; Check: IsAstryxDir
+Type: filesandordirs; Name: "{app}\lhm"; Check: IsAstryxDir
 Type: files; Name: "{app}\astryx.mode"
 
 [Icons]
@@ -219,6 +220,12 @@ var
   OtaAutostartState: Integer;
 
 { ---------------------------------------------------------------- kiem tra }
+// {app} da co san exe cua app -> dung la ban cai cu, duoc phep don thu muc con.
+function IsAstryxDir: Boolean;
+begin
+  Result := FileExists(ExpandConstant('{app}\{#AppExe}'));
+end;
+
 function PawnIOInstalled: Boolean;
 begin
   Result := RegKeyExists(HKLM, 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\PawnIO') or

@@ -9,11 +9,13 @@
 //!   `transport_image`); moi byte ra man di qua `TurzxScreen` (ban that la
 //!   `turzx::Screen`, khoa ghi cua `WriteGate` van kiem o do).
 
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
+use std::fs::{self, File, OpenOptions};
+use std::io::{self, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Condvar, Mutex, MutexGuard};
+use std::sync::{Arc, Condvar, LazyLock, Mutex, MutexGuard, OnceLock, Weak};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
@@ -36,6 +38,8 @@ pub const FLOW_POLL_SECONDS: f64 = turzx_proto::FLOW_POLL_SECONDS;
 pub const FPS_MAX: i64 = 10;
 pub const HISTORY_SECONDS: f64 = 600.0;
 pub const HISTORY_RATE: f64 = 1.0;
+const VIDEO_CONVERSION_TIMEOUT: Duration = Duration::from_secs(300);
+const VIDEO_CONVERSION_POLL: Duration = Duration::from_millis(20);
 
 /// Dieu khien dung vong lap: `is_set` nhu `threading.Event.is_set`,
 /// `wait` nhu `Event.wait(timeout)` nhung khong tra gia tri.
@@ -159,6 +163,10 @@ impl WakeHandle {
 
     pub fn is_set(&self) -> bool {
         self.flag.load(Ordering::SeqCst)
+    }
+
+    fn take(&self) -> bool {
+        self.flag.swap(false, Ordering::SeqCst)
     }
 }
 
@@ -589,11 +597,11 @@ fn turzx_data_dir() -> Option<PathBuf> {
 }
 
 /// `.mp4` -> `.h264` 1280x720 baseline 25 fps (nhu `ensure_h264`).
-fn ensure_h264(src: &str, log: &mut dyn FnMut(String)) -> Option<String> {
-    let low = src.to_lowercase();
-    if low.ends_with(".h264") {
-        return Some(src.to_string());
-    }
+fn ensure_h264(
+    src: &str,
+    log: &mut dyn FnMut(String),
+    cancelled: &dyn Fn() -> bool,
+) -> Option<String> {
     let ff = match media::find_ffmpeg() {
         Some(f) => f,
         None => {
@@ -630,17 +638,124 @@ fn ensure_h264(src: &str, log: &mut dyn FnMut(String)) -> Option<String> {
     let abs = std::fs::canonicalize(src).unwrap_or_else(|_| PathBuf::from(src));
     let hash = fnv10(abs.to_string_lossy().as_bytes());
     let out = out_dir.join(format!("{stem}_{hash}.h264"));
-    if let (Ok(ost), Ok(sst)) = (std::fs::metadata(&out), std::fs::metadata(src)) {
-        if ost.len() > 0 {
+    convert_h264(Path::new(&ff), src, &out, VIDEO_CONVERSION_TIMEOUT, cancelled, log)
+        .then(|| out.to_string_lossy().into_owned())
+}
+
+fn video_cache_is_current(src: &str, out: &Path) -> bool {
+    if let (Ok(ost), Ok(sst)) = (fs::metadata(out), fs::metadata(src)) {
+        if ost.is_file() && ost.len() > 0 {
             if let (Ok(om), Ok(sm)) = (ost.modified(), sst.modified()) {
-                if om >= sm {
-                    return Some(out.to_string_lossy().into_owned());
-                }
+                return om >= sm;
             }
         }
     }
-    let out_arg = out.to_string_lossy().into_owned();
-    let result = Command::new(ff)
+    false
+}
+
+struct VideoTempFile(PathBuf);
+
+impl VideoTempFile {
+    fn create(out: &Path, extension: &str) -> io::Result<(Self, File)> {
+        static NEXT_ID: AtomicU64 = AtomicU64::new(0);
+        loop {
+            let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
+            let path = out.with_extension(format!("{}.{id}.{extension}", std::process::id()));
+            match OpenOptions::new().read(true).write(true).create_new(true).open(&path) {
+                Ok(file) => return Ok((Self(path), file)),
+                Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
+                Err(e) => return Err(e),
+            }
+        }
+    }
+}
+
+impl Drop for VideoTempFile {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(&self.0);
+    }
+}
+
+/// Diem tiem chuong trinh va thoi han ffmpeg cho test.
+#[doc(hidden)]
+pub fn convert_h264(
+    ffmpeg: &Path,
+    src: &str,
+    out: &Path,
+    timeout: Duration,
+    cancelled: &dyn Fn() -> bool,
+    log: &mut dyn FnMut(String),
+) -> bool {
+    type Conversion = OnceLock<bool>;
+    static CONVERSIONS: LazyLock<Mutex<HashMap<PathBuf, Weak<Conversion>>>> =
+        LazyLock::new(|| Mutex::new(HashMap::new()));
+    if cancelled() {
+        return false;
+    }
+    let start = Instant::now();
+    let key = match (out.parent().and_then(|p| fs::canonicalize(p).ok()), out.file_name()) {
+        (Some(dir), Some(name)) => dir.join(name),
+        _ => out.to_path_buf(),
+    };
+    let (conversion, owner) = {
+        let mut conversions = lock(&CONVERSIONS);
+        conversions.retain(|_, entry| entry.strong_count() > 0);
+        match conversions.get(&key).and_then(Weak::upgrade) {
+            Some(active) if active.get().is_none() => (active, false),
+            _ => {
+                let active = Arc::new(Conversion::new());
+                conversions.insert(key, Arc::downgrade(&active));
+                (active, true)
+            }
+        }
+    };
+    if !owner {
+        loop {
+            if cancelled() {
+                return false;
+            }
+            if let Some(ok) = conversion.get() {
+                return *ok;
+            }
+            let remaining = timeout.saturating_sub(start.elapsed());
+            if remaining.is_zero() {
+                return false;
+            }
+            thread::sleep(VIDEO_CONVERSION_POLL.min(remaining));
+        }
+    }
+
+    // Kiem tra cache sau khi nhan quyen chuyen de tranh spawn lai khi vua rename.
+    let result = if video_cache_is_current(src, out) {
+        Ok(())
+    } else {
+        run_ffmpeg(ffmpeg, src, out, timeout.saturating_sub(start.elapsed()), cancelled)
+    };
+    let _ = conversion.set(result.is_ok());
+    if let Err(e) = &result {
+        if e.kind() != io::ErrorKind::Interrupted {
+            log(format!("TURZX: chuyển video lỗi ({e})."));
+        }
+    }
+    result.is_ok()
+}
+
+fn run_ffmpeg(
+    ffmpeg: &Path,
+    src: &str,
+    out: &Path,
+    timeout: Duration,
+    cancelled: &dyn Fn() -> bool,
+) -> io::Result<()> {
+    if cancelled() {
+        return Err(io::Error::from(io::ErrorKind::Interrupted));
+    }
+    let (temp, output_file) = VideoTempFile::create(out, "tmp")?;
+    drop(output_file);
+    // Ghi stderr ra tep de ong khong day khi cho; chi doc phan cuoi neu loi.
+    let (_stderr_temp, mut stderr) = VideoTempFile::create(out, "stderr")?;
+    let start = Instant::now();
+    let mut child = Command::new(ffmpeg)
         .args([
             "-y",
             "-loglevel",
@@ -664,34 +779,56 @@ fn ensure_h264(src: &str, log: &mut dyn FnMut(String)) -> Option<String> {
             "23",
             "-f",
             "h264",
-            &out_arg,
         ])
+        .arg(&temp.0)
         .stdin(Stdio::null())
-        .output();
-    let ok = match &result {
-        Ok(o) if o.status.success() => std::fs::metadata(&out)
-            .map(|m| m.len() > 0)
-            .unwrap_or(false),
-        Ok(o) => {
-            let text = String::from_utf8_lossy(&o.stderr);
-            let last = text.trim().lines().last().unwrap_or("");
-            if last.is_empty() {
-                log("TURZX: ffmpeg chuyển video lỗi.".to_string());
-            } else {
-                log(format!("TURZX: ffmpeg chuyển video lỗi: {last}"));
+        .stdout(Stdio::null())
+        .stderr(Stdio::from(stderr.try_clone()?))
+        .spawn()?;
+    let status = loop {
+        let remaining = timeout.saturating_sub(start.elapsed());
+        let error = if cancelled() {
+            io::Error::from(io::ErrorKind::Interrupted)
+        } else if remaining.is_zero() {
+            io::Error::new(io::ErrorKind::TimedOut, "ffmpeg quá thời hạn chuyển video")
+        } else {
+            match child.try_wait() {
+                Ok(Some(status)) => break status,
+                Ok(None) => {
+                    thread::sleep(VIDEO_CONVERSION_POLL.min(remaining));
+                    continue;
+                }
+                Err(e) => e,
             }
-            false
-        }
-        Err(e) => {
-            log(format!("TURZX: chuyển video lỗi ({e})."));
-            false
-        }
+        };
+        let _ = child.kill();
+        let _ = child.wait();
+        return Err(error);
     };
-    if !ok {
-        let _ = std::fs::remove_file(&out);
-        return None;
+    if !status.success() {
+        let mut tail = Vec::new();
+        if let Ok(meta) = stderr.metadata() {
+            const TAIL_BYTES: u64 = 8192;
+            if stderr.seek(SeekFrom::Start(meta.len().saturating_sub(TAIL_BYTES))).is_ok() {
+                let _ = stderr.take(TAIL_BYTES).read_to_end(&mut tail);
+            }
+        }
+        let text = String::from_utf8_lossy(&tail);
+        let detail = text.trim().lines().last().unwrap_or("");
+        let message = if detail.is_empty() {
+            format!("ffmpeg chuyển video lỗi ({status})")
+        } else {
+            format!("ffmpeg chuyển video lỗi: {detail}")
+        };
+        return Err(io::Error::other(message));
     }
-    Some(out_arg)
+    if fs::metadata(&temp.0)?.len() == 0 {
+        return Err(io::Error::other("ffmpeg tạo tệp video rỗng"));
+    }
+    if cancelled() {
+        return Err(io::Error::from(io::ErrorKind::Interrupted));
+    }
+    fs::rename(&temp.0, out)
 }
 
 /// `layout_video_path`: duong dan video H.264 cua bo cuc (None neu khong phai video).
@@ -699,6 +836,15 @@ pub fn layout_video_path(
     base_dir: &Path,
     layout: &Value,
     log: &mut dyn FnMut(String),
+) -> Option<String> {
+    layout_video_path_inner(base_dir, layout, log, &|| false)
+}
+
+fn layout_video_path_inner(
+    base_dir: &Path,
+    layout: &Value,
+    log: &mut dyn FnMut(String),
+    cancelled: &dyn Fn() -> bool,
 ) -> Option<String> {
     let bg = layout.get("background")?.as_object()?;
     if bg.get("type").and_then(Value::as_str).unwrap_or("") != "video" {
@@ -714,7 +860,7 @@ pub fn layout_video_path(
         return Some(src);
     }
     if low.ends_with(".mp4") {
-        return ensure_h264(&src, log);
+        return ensure_h264(&src, log, cancelled);
     }
     None
 }
@@ -1088,11 +1234,12 @@ impl RunnerState {
         cfg: &Value,
         layout: &Value,
         now: f64,
+        cancelled: &dyn Fn() -> bool,
     ) -> Result<bool, ScreenError> {
         let Some(mut screen) = self.screen.take() else {
             return Ok(false);
         };
-        let res = self.setup_screen_inner(&mut *screen, cfg, layout, now);
+        let res = self.setup_screen_inner(&mut *screen, cfg, layout, now, cancelled);
         self.screen = Some(screen);
         self.publish();
         res
@@ -1104,6 +1251,7 @@ impl RunnerState {
         cfg: &Value,
         layout: &Value,
         now: f64,
+        cancelled: &dyn Fn() -> bool,
     ) -> Result<bool, ScreenError> {
         let brightness = match cfg.get("brightness") {
             Some(v) => py_int(v).unwrap_or(80),
@@ -1122,10 +1270,13 @@ impl RunnerState {
             let mut log_lines: VecDeque<String> = VecDeque::new();
             video_path = {
                 let mut log_cb = |m: String| log_lines.push_back(m);
-                layout_video_path(&base, layout, &mut log_cb).unwrap_or_default()
+                layout_video_path_inner(&base, layout, &mut log_cb, cancelled).unwrap_or_default()
             };
             while let Some(m) = log_lines.pop_front() {
                 self.log(&m);
+            }
+            if cancelled() {
+                return Ok(false);
             }
             if !video_path.is_empty() {
                 match std::fs::read(&video_path) {
@@ -1413,6 +1564,7 @@ impl RunnerState {
     }
 
     fn iteration_inner(&mut self, stop: &dyn StopSignal) -> Result<(), String> {
+        let woke = self.wake.take();
         let prep = self.prepare_cfg()?;
         let Prepared {
             cfg,
@@ -1441,8 +1593,7 @@ impl RunnerState {
             self.log_state_change("reload", "TURZX: cấu hình thay đổi, thiết lập lại màn.");
         }
         if self.screen.is_none() {
-            if self.wake.is_set() {
-                self.wake.clear();
+            if woke {
                 self.next_try = 0.0;
             }
             if now < self.next_try {
@@ -1459,8 +1610,11 @@ impl RunnerState {
             self.setup_done = false;
         }
         if !self.setup_done {
-            match self.setup_screen(&cfg, &layout, now) {
-                Ok(_) => {}
+            let wake = self.wake.clone();
+            let cancelled = || stop.is_set() || wake.is_set();
+            match self.setup_screen(&cfg, &layout, now, &cancelled) {
+                Ok(true) => {}
+                Ok(false) => return Ok(()),
                 Err(e) => {
                     if let ScreenError::WriteLocked(_) = &e {
                         self.lose_locked(&e, self.clock.monotonic());
@@ -1721,7 +1875,7 @@ impl TurzxRunner {
         now: f64,
     ) -> Result<bool, ScreenError> {
         let mut st = lock(&self.inner.state);
-        st.setup_screen(cfg, layout, now)
+        st.setup_screen(cfg, layout, now, &|| false)
     }
 
     pub fn next_chunk(&self) -> (Vec<u8>, bool) {

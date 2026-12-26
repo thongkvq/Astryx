@@ -41,7 +41,7 @@ pub struct Decoded {
 /// Doc khung dau cua PNG/JPEG/BMP/GIF/WebP.
 pub fn decode(data: &[u8]) -> Result<Image> {
     if is_gif(data) {
-        let mut frames = decode_gif_inner(data, false)?;
+        let mut frames = read_gif_frames(data, 1, false)?;
         return match frames.pop() {
             Some(f) => Ok(f.image),
             None => Err(Error::Decode("gif khong co khung")),
@@ -62,7 +62,12 @@ pub fn decode_gif(data: &[u8]) -> Result<Vec<GifFrame>> {
     if !is_gif(data) {
         return Err(Error::Decode("khong phai gif"));
     }
-    decode_gif_inner(data, true)
+    read_gif_frames(data, usize::MAX, false)
+}
+
+/// Doc toi da `max_frames` khung GIF; giu cac khung da doc neu phan sau hong.
+pub fn decode_gif_limited(data: &[u8], max_frames: usize) -> Result<Vec<GifFrame>> {
+    read_gif_frames(data, max_frames, true)
 }
 
 /// Ghi anh PNG (L/RGB/RGBA).
@@ -673,7 +678,7 @@ fn check_pixels(w: u32, h: u32) -> Result<()> {
     Ok(())
 }
 
-fn decode_other(data: &[u8]) -> Result<Image> {
+fn guess_other_format(data: &[u8]) -> Result<ImageFormat> {
     let fmt = image::guess_format(data)
         .map_err(|_| Error::Decode("khong nhan dang duoc dinh dang anh"))?;
     if !matches!(
@@ -682,6 +687,15 @@ fn decode_other(data: &[u8]) -> Result<Image> {
     ) {
         return Err(Error::Decode("dinh dang anh khong duoc ho tro"));
     }
+    Ok(fmt)
+}
+
+pub(crate) fn is_supported_image(data: &[u8]) -> bool {
+    is_gif(data) || guess_other_format(data).is_ok()
+}
+
+fn decode_other(data: &[u8]) -> Result<Image> {
+    let fmt = guess_other_format(data)?;
 
     // Doc kich thuoc truoc de chan anh qua lon truoc khi cap phat bo nho lon.
     let reader = ImageReader::new(Cursor::new(data))
@@ -1079,8 +1093,16 @@ fn pal_color(pal: &[[u8; 3]], idx: usize) -> [u8; 3] {
     pal.get(idx).copied().unwrap_or([0, 0, 0])
 }
 
-/// Doc khung dau (`all == false`) hoac tat ca khung GIF (`all == true`).
-fn decode_gif_inner(data: &[u8], all: bool) -> Result<Vec<GifFrame>> {
+fn read_gif_frames(data: &[u8], max_frames: usize, keep_prefix: bool) -> Result<Vec<GifFrame>> {
+    let mut frames = Vec::new();
+    let result = decode_gif_inner(data, max_frames, &mut frames);
+    if !keep_prefix || frames.is_empty() {
+        result?;
+    }
+    Ok(frames)
+}
+
+fn decode_gif_inner(data: &[u8], max_frames: usize, frames: &mut Vec<GifFrame>) -> Result<()> {
     let n = data.len();
     if n < 13 || !is_gif(data) {
         return Err(Error::Decode("gif khong hop le"));
@@ -1112,13 +1134,12 @@ fn decode_gif_inner(data: &[u8], all: bool) -> Result<Vec<GifFrame>> {
     // Pillow chuyen sang che do RGBA khi khung dau co chi so trong suot.
     let mut rgba_mode = false;
     let mut total_bytes: usize = 0;
-    let mut frames: Vec<GifFrame> = Vec::new();
 
     let mut gce_transparency: Option<u8> = None;
     let mut gce_disposal: u8 = 0;
     let mut gce_delay_ms: u32 = 0;
 
-    while pos < n {
+    while pos < n && frames.len() < max_frames {
         let marker = data[pos];
         pos += 1;
         match marker {
@@ -1235,20 +1256,18 @@ fn decode_gif_inner(data: &[u8], all: bool) -> Result<Vec<GifFrame>> {
 
                 let frame_img = {
                     let c = canvas.as_ref().ok_or(Error::Decode("gif thieu nen"))?;
+                    total_bytes = total_bytes.checked_add(c.len()).ok_or(Error::Size)?;
+                    if total_bytes > MAX_GIF_TOTAL {
+                        return Err(Error::Size);
+                    }
                     Image::from_raw(Mode::Rgba, width, height, c.clone())?
                 };
-                total_bytes = total_bytes
-                    .checked_add(frame_img.data().len())
-                    .ok_or(Error::Size)?;
-                if total_bytes > MAX_GIF_TOTAL {
-                    return Err(Error::Size);
-                }
                 frames.push(GifFrame {
                     image: frame_img,
                     duration_ms: gce_delay_ms,
                 });
-                if !all {
-                    return Ok(frames);
+                if frames.len() == max_frames {
+                    break;
                 }
 
                 // Ap dung disposal de chuan bi nen cho khung sau.
@@ -1306,7 +1325,7 @@ fn decode_gif_inner(data: &[u8], all: bool) -> Result<Vec<GifFrame>> {
     if frames.is_empty() {
         return Err(Error::Decode("gif khong co khung"));
     }
-    Ok(frames)
+    Ok(())
 }
 
 // ---------------------------------------------------------------------------

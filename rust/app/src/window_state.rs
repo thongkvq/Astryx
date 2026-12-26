@@ -2,7 +2,8 @@
 //! thu tu thoat, va mot lan nap lai neu trang chua xong sau 12 giay.
 //! Giong `astryx.py` run_app (show_window, hide_to_tray, quit_app, _reload_if_stuck, on_closing).
 
-use std::sync::{Condvar, Mutex};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
 /// Cau hinh cua so doc tu `cfg` (close_to_tray / tray_release_ui).
@@ -449,6 +450,64 @@ impl DoneLatch {
 pub fn run_quit_and_wait<F: FnOnce()>(quit: F, done: &DoneLatch, timeout: Duration) -> bool {
     quit();
     done.wait(timeout)
+}
+
+#[doc(hidden)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EndSessionAction {
+    Forward,
+    RequestQuit,
+    Ignore,
+}
+
+#[doc(hidden)]
+pub fn endsession_action(busy: bool, quitting: bool, requested: bool) -> EndSessionAction {
+    if quitting {
+        EndSessionAction::Ignore
+    } else if !busy {
+        EndSessionAction::Forward
+    } else if requested {
+        EndSessionAction::Ignore
+    } else {
+        EndSessionAction::RequestQuit
+    }
+}
+
+/// Chia se yeu cau thoat voi khay va bao hoan tat sau khi luong giao dien don xong.
+#[doc(hidden)]
+#[derive(Default)]
+pub struct WindowExit {
+    requested: AtomicBool,
+    started: AtomicBool,
+    done: Arc<DoneLatch>,
+}
+
+impl WindowExit {
+    pub fn endsession_action(&self, busy: bool) -> EndSessionAction {
+        endsession_action(
+            busy,
+            self.started.load(Ordering::Relaxed),
+            self.requested.load(Ordering::Relaxed),
+        )
+    }
+
+    pub fn request(&self, post_quit: impl FnOnce()) {
+        if !self.started.load(Ordering::Relaxed) && !self.requested.swap(true, Ordering::Relaxed)
+        {
+            post_quit();
+        }
+    }
+
+    pub fn latch(&self) -> Arc<DoneLatch> {
+        Arc::clone(&self.done)
+    }
+
+    pub fn run(&self, cleanup: impl FnOnce()) {
+        if !self.started.swap(true, Ordering::Relaxed) {
+            cleanup();
+            self.done.signal();
+        }
+    }
 }
 
 #[cfg(test)]

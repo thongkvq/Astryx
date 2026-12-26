@@ -130,6 +130,8 @@ def check_iss():
         names.append(name.lower())
         if not (name.lower() == "{app}" or name.lower().startswith("{app}\\")):
             err("[InstallDelete] co duong dan ngoai {app}: %s" % name)
+        if "filesandordirs" in s.lower() and not re.search(r"Check:\s*IsAstryxDir\b", s):
+            err("[InstallDelete] xoa ca thu muc phai co Check: IsAstryxDir: %s" % name)
         if any(tok in name.lower() for tok in ("appdata", "localappdata", "userprofile")):
             err("[InstallDelete] dung vao du lieu nguoi dung: %s" % name)
     for need in ("{app}\\_internal", "{app}\\web", "{app}\\turzx", "{app}\\lhm", "{app}\\astryx.mode"):

@@ -4,8 +4,9 @@
 
 use super::http::{CancelToken, HttpClient};
 use super::{
-    download, fetch_latest_cancel, fill_cfg, hash_file, install_command, installer_log_path,
-    norm_ver, path_basename, py_int_or_zero, summarize_release, updates_dir, ReleaseSummary,
+    download, fetch_latest_cancel, fill_cfg, hash_open_file, install_command, installer_log_path,
+    norm_ver, open_installer_hold, path_basename, py_int_or_zero, summarize_release, updates_dir,
+    ReleaseSummary,
 };
 use super::launcher::launch_installer;
 use super::OtaError;
@@ -785,8 +786,8 @@ impl Updater {
                 .log("Bộ cài cập nhật không còn trên đĩa, hãy tải lại.");
             return self.info();
         }
-        let (got, n) = match hash_file(&path) {
-            Ok(v) => v,
+        let mut file = match open_installer_hold(&path) {
+            Ok(f) => f,
             Err(e) => {
                 {
                     let mut sh = lock(&self.inner.shared);
@@ -799,7 +800,24 @@ impl Updater {
                 return self.info();
             }
         };
+        let (got, n) = match hash_open_file(&mut file) {
+            Ok(v) => v,
+            Err(e) => {
+                drop(file);
+                {
+                    let mut sh = lock(&self.inner.shared);
+                    sh.state.state = "error".to_string();
+                    sh.state.error = format!("Không đọc được bộ cài: {}", e);
+                    sh.state.progress = 0.0;
+                }
+                self.inner
+                    .log(&format!("Không đọc được bộ cài cập nhật: {}", e));
+                return self.info();
+            }
+        };
         if got != sha || (size > 0 && n != size as u64) {
+            // Nha handle truoc khi xoa (Windows: handle khong cho xoa).
+            drop(file);
             // Theo yeu cau task: tu choi VA xoa file da bi doi (khac ban Python).
             let _ = fs::remove_file(&path);
             {
@@ -820,7 +838,10 @@ impl Updater {
             &log_path.to_string_lossy(),
         );
         let launcher = Arc::clone(&self.inner.cb.launcher);
-        if let Err(e) = launcher(&cmd) {
+        let launched = launcher(&cmd);
+        // Giu handle toi khi launcher da tra ve (ca khi loi), roi moi nha.
+        drop(file);
+        if let Err(e) = launched {
             let msg = format!("Không chạy được bộ cài: {}", e.message);
             {
                 let mut sh = lock(&self.inner.shared);

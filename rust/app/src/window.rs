@@ -13,11 +13,12 @@ use crate::http::HttpServer;
 use crate::mode::AppMode;
 use crate::single;
 use crate::tray::{theme_from_str, TrayTheme};
+use crate::win::endsession::EndSessionHook;
 use crate::win::system as win_system;
 use crate::win::tray::{self as win_tray, TrayCallbacks, TrayHandle, TrayOptions};
 use crate::win::window_geom;
 use crate::window_scale;
-use crate::window_state::{DoneLatch, Phase, UiCommand, WindowMachine};
+use crate::window_state::{DoneLatch, Phase, UiCommand, WindowExit, WindowMachine};
 use crate::{initial_bg_rgba, is_allowed_local_url};
 use serde_json::json;
 use std::env;
@@ -81,18 +82,27 @@ enum UserEvent {
 #[derive(Clone)]
 struct UiControl {
     proxy: Arc<Mutex<EventLoopProxy<UserEvent>>>,
+    exit: Arc<WindowExit>,
 }
 
 impl UiControl {
-    fn new(proxy: EventLoopProxy<UserEvent>) -> Self {
+    fn new(proxy: EventLoopProxy<UserEvent>, exit: Arc<WindowExit>) -> Self {
         Self {
             proxy: Arc::new(Mutex::new(proxy)),
+            exit,
         }
     }
 
     fn send(&self, msg: UiMsg) {
-        let proxy = self.clone_proxy();
-        let _ = proxy.send_event(UserEvent::Ui(msg));
+        let is_quit = matches!(msg, UiMsg::Quit);
+        let post = || {
+            let _ = self.clone_proxy().send_event(UserEvent::Ui(msg));
+        };
+        if is_quit {
+            self.exit.request(post);
+        } else {
+            post();
+        }
     }
 
     fn clone_proxy(&self) -> EventLoopProxy<UserEvent> {
@@ -169,8 +179,6 @@ struct AppState {
     rpc_tx: Option<mpsc::Sender<bridge::RpcRequest>>,
     http: Option<HttpServer>,
     ui: UiControl,
-    /// Bao luong khay (WM_ENDSESSION) khi da don xong duong thoat.
-    shutdown_done: Arc<DoneLatch>,
 }
 
 impl AppState {
@@ -190,6 +198,11 @@ impl AppState {
 
     fn release_rpc_workers(&mut self) {
         self.rpc_tx = None;
+    }
+
+    fn quit(&mut self, target: &EventLoopWindowTarget<UserEvent>) {
+        let cmds = self.machine.quit(now_secs());
+        apply_commands(self, target, cmds);
     }
 }
 
@@ -422,6 +435,22 @@ fn apply_commands(
     target: &EventLoopWindowTarget<UserEvent>,
     cmds: Vec<UiCommand>,
 ) {
+    if cmds.is_empty() {
+        return;
+    }
+    if state.machine.is_quitting() {
+        let exit = Arc::clone(&state.ui.exit);
+        exit.run(|| execute_commands(state, target, cmds));
+    } else {
+        execute_commands(state, target, cmds);
+    }
+}
+
+fn execute_commands(
+    state: &mut AppState,
+    target: &EventLoopWindowTarget<UserEvent>,
+    cmds: Vec<UiCommand>,
+) {
     for cmd in cmds {
         match cmd {
             UiCommand::CreateWindow => {
@@ -535,9 +564,6 @@ fn apply_commands(
             }
         }
     }
-    if state.machine.is_quitting() {
-        state.shutdown_done.signal();
-    }
 }
 
 fn spawn_tray(
@@ -607,7 +633,19 @@ pub fn run(
 ) -> Result<(), String> {
     let mut event_loop = EventLoopBuilder::<UserEvent>::with_user_event().build();
     let proxy = event_loop.create_proxy();
-    let ui = UiControl::new(proxy.clone());
+    let exit = Arc::new(WindowExit::default());
+    let hook = EndSessionHook::install(Arc::clone(&exit), {
+        let proxy = proxy.clone();
+        move || {
+            let _ = proxy.send_event(UserEvent::Ui(UiMsg::Quit));
+        }
+    });
+    // Tao chua co handler trong luc khoi tao khay/backend/WebView2.
+    let starting = hook.as_ref().map(EndSessionHook::enter);
+    if hook.is_none() {
+        controller.log_message("Không cài được xử lý đăng xuất cho cửa sổ sự kiện tao.");
+    }
+    let ui = UiControl::new(proxy, Arc::clone(&exit));
 
     // Hai cho noi: tin show/quit tu instance khac va request_quit noi bo.
     {
@@ -620,8 +658,7 @@ pub fn run(
     controller.set_ui_hooks(Arc::new(WindowHooks { ui: ui.clone() }));
     controller.set_hidden(opts.start_hidden);
 
-    let shutdown_done = Arc::new(DoneLatch::new());
-    let tray = match spawn_tray(&opts, &controller, &ui, Arc::clone(&shutdown_done)) {
+    let tray = match spawn_tray(&opts, &controller, &ui, exit.latch()) {
         Ok(t) => Some(t),
         Err(e) => {
             controller.log_message(&format!("Khay hệ thống lỗi: {e}"));
@@ -646,7 +683,6 @@ pub fn run(
         rpc_tx: None,
         http: Some(http),
         ui,
-        shutdown_done,
     };
 
     // Cua so ban dau (--tray + tray_release_ui thi khong tao).
@@ -676,19 +712,7 @@ pub fn run(
                 state
                     .controller
                     .log_message(&format!("Giao diện: tạo cửa sổ lỗi: {e}"));
-                state.shutdown_done.signal();
-                if let Some(t) = &state.tray {
-                    t.stop_async();
-                }
-                if let Some(s) = &state.single {
-                    s.release();
-                }
-                if let Some(mut h) = state.http.take() {
-                    h.stop();
-                }
-                if shutdown_backend {
-                    state.controller.shutdown();
-                }
+                state.quit(&event_loop);
                 app::clear_show_trigger();
                 app::clear_quit_trigger();
                 return Err(e);
@@ -696,10 +720,16 @@ pub fn run(
         }
     }
 
-    let shutdown_done_after = Arc::clone(&state.shutdown_done);
-    let controller_after = controller.clone();
-    let exit_code = event_loop.run_return(move |event, target, control_flow| {
+    drop(starting);
+    let exit_code = event_loop.run_return(|event, target, control_flow| {
+        let _busy = hook.as_ref().map(EndSessionHook::enter);
         match event {
+            Event::LoopDestroyed => {
+                if !state.machine.is_quitting() {
+                    state.quit(target);
+                }
+                return;
+            }
             Event::NewEvents(_) => {
                 let cmds = state.machine.tick(now_secs());
                 if !cmds.is_empty() {
@@ -759,8 +789,7 @@ pub fn run(
                             if let Some(s) = &state.session {
                                 s.resolve(&id, &json!({"ok": true}));
                             }
-                            let cmds = state.machine.quit(now_secs());
-                            apply_commands(&mut state, target, cmds);
+                            state.quit(target);
                         }
                     }
                 }
@@ -782,8 +811,7 @@ pub fn run(
                             apply_commands(&mut state, target, cmds);
                         }
                         UiMsg::Quit => {
-                            let cmds = state.machine.quit(now_secs());
-                            apply_commands(&mut state, target, cmds);
+                            state.quit(target);
                         }
                         UiMsg::Notify(msg) => {
                             if let Some(t) = &state.tray {
@@ -818,12 +846,8 @@ pub fn run(
         }
     });
 
-    shutdown_done_after.signal();
     app::clear_show_trigger();
     app::clear_quit_trigger();
-    if shutdown_backend {
-        controller_after.shutdown();
-    }
     if exit_code == 0 {
         Ok(())
     } else {

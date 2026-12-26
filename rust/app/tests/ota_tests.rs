@@ -1193,6 +1193,211 @@ fn make_updater(
     (Updater::new(current, cfg, opts), fake)
 }
 
+/// Dua updater toi state "ready" voi file cai that, dung launcher tuy y.
+fn ready_updater_with_launcher<F>(td: &Path, data: &[u8], launcher_fn: F) -> (Updater, PathBuf)
+where
+    F: Fn(&[String]) -> Result<(), OtaError> + Send + Sync + 'static,
+{
+    let url = "https://github.com/thongkvq/Astryx/releases/download/v1.0.2/Astryx_Setup_1.0.2.exe";
+    let release = release_json("1.0.2", data, url);
+    let gates = Arc::new(Gates::default());
+    let specs = vec![
+        spec(200, None, body_chunks(&release), None, None),
+        spec(200, None, vec![data.to_vec()], None, None),
+    ];
+    let fake = FakeHttp::new(specs, gates);
+    let mut cfg = json!({});
+    ota::fill_cfg(&mut cfg);
+    let log_cb: Arc<ota::updater::LogFn> = Arc::new(|_m: &str| {});
+    let dir_cb = {
+        let td = td.to_path_buf();
+        Arc::new(move || -> std::io::Result<PathBuf> { Ok(td.clone()) })
+            as Arc<ota::updater::DirFn>
+    };
+    let opts = UpdaterOptions {
+        log: Some(log_cb),
+        launcher: Some(Arc::new(launcher_fn) as Arc<ota::updater::LauncherFn>),
+        http: Some(fake as Arc<dyn HttpClient>),
+        dir_fn: Some(dir_cb),
+        quit_delay: 0.02,
+        ..Default::default()
+    };
+    let up = Updater::new("1.0.1", cfg, opts);
+    up.check(true);
+    wait_idle_state(&up, Duration::from_secs(3));
+    assert_eq!(up.state().state, "available");
+    up.download();
+    wait_idle_state(&up, Duration::from_secs(3));
+    assert_eq!(up.state().state, "ready");
+    let path = td.join("Astryx_Setup_1.0.2.exe");
+    (up, path)
+}
+
+#[test]
+fn ota_hold_launches_on_good_hash_and_releases_handle() {
+    let td = temp_dir("hold_ok");
+    let data = b"installer-bytes";
+    let launches: Arc<Mutex<Vec<Vec<String>>>> = Arc::new(Mutex::new(Vec::new()));
+    let launches_cb = Arc::clone(&launches);
+    let (up, path) = ready_updater_with_launcher(&td, data, move |cmd: &[String]| {
+        if let Ok(mut g) = launches_cb.lock() {
+            g.push(cmd.to_vec());
+        }
+        Ok(())
+    });
+    assert!(path.is_file());
+    let st = up.install();
+    assert_eq!(st["error"], "");
+    assert_eq!(st["state"], "installing");
+    let got = match launches.lock() {
+        Ok(g) => g.clone(),
+        Err(p) => p.into_inner().clone(),
+    };
+    assert_eq!(got.len(), 1, "launcher phai duoc goi dung mot lan");
+    assert_eq!(got[0][0], path.to_string_lossy().to_string());
+    assert_eq!(got[0].len(), 6);
+    // Handle da nha sau khi install xong: xoa duoc file.
+    fs::remove_file(&path).expect("phai xoa duoc file sau khi install xong");
+    assert!(!path.exists());
+    up.stop();
+    let _ = fs::remove_dir_all(&td);
+}
+
+#[test]
+fn ota_hold_wrong_hash_does_not_launch() {
+    let td = temp_dir("hold_bad_hash");
+    let data = b"installer-bytes";
+    let launches = Arc::new(AtomicUsize::new(0));
+    let launched = Arc::clone(&launches);
+    let (up, path) = ready_updater_with_launcher(&td, data, move |_: &[String]| {
+        launched.fetch_add(1, Ordering::SeqCst);
+        Ok(())
+    });
+    fs::write(&path, b"tampered").expect("sua file");
+    let st = up.install();
+    assert_eq!(st["state"], "error");
+    assert_eq!(
+        st["error"],
+        "Bộ cài không khớp SHA-256, không chạy để an toàn."
+    );
+    assert_eq!(launches.load(Ordering::SeqCst), 0, "sai hash khong duoc chay");
+    assert!(!path.exists(), "file bi doi phai bi xoa");
+    up.stop();
+    let _ = fs::remove_dir_all(&td);
+}
+
+#[test]
+fn ota_hold_rejects_symlink_installer() {
+    let td = temp_dir("hold_link");
+    let data = b"installer-bytes";
+    let launches = Arc::new(AtomicUsize::new(0));
+    let launched = Arc::clone(&launches);
+    let (up, path) = ready_updater_with_launcher(&td, data, move |_: &[String]| {
+        launched.fetch_add(1, Ordering::SeqCst);
+        Ok(())
+    });
+    let real = td.join("real_setup.exe");
+    fs::rename(&path, &real).expect("doi ten file that");
+    #[cfg(unix)]
+    let linked = std::os::unix::fs::symlink(&real, &path);
+    #[cfg(windows)]
+    let linked = std::os::windows::fs::symlink_file(&real, &path);
+    #[cfg(not(any(unix, windows)))]
+    let linked: std::io::Result<()> = Ok(());
+    if linked.is_err() {
+        // Windows thieu quyen tao symlink (khong bat Developer Mode): bo qua.
+        up.stop();
+        let _ = fs::remove_dir_all(&td);
+        return;
+    }
+    let st = up.install();
+    assert_eq!(st["state"], "error");
+    let msg = st["error"].as_str().unwrap_or("");
+    assert!(
+        msg.starts_with("Không đọc được bộ cài: "),
+        "error={msg}"
+    );
+    assert_eq!(launches.load(Ordering::SeqCst), 0, "symlink khong duoc chay");
+    assert!(real.is_file());
+    up.stop();
+    let _ = fs::remove_file(&path);
+    let _ = fs::remove_file(&real);
+    let _ = fs::remove_dir_all(&td);
+}
+
+#[cfg(windows)]
+#[test]
+fn ota_hold_windows_launcher_sees_locked_installer() {
+    let td = temp_dir("hold_win_lock");
+    let data = b"installer-bytes";
+    let checks: Arc<Mutex<Vec<(String, bool)>>> = Arc::new(Mutex::new(Vec::new()));
+    let checks_cb = Arc::clone(&checks);
+    let (up, path) = ready_updater_with_launcher(&td, data, move |cmd: &[String]| {
+        let p = PathBuf::from(&cmd[0]);
+        let read_ok = fs::File::open(&p).is_ok();
+        let write_ok = fs::OpenOptions::new().write(true).open(&p).is_ok();
+        let delete_ok = fs::remove_file(&p).is_ok();
+        let other = p.with_extension("renamed");
+        let rename_ok = fs::rename(&p, &other).is_ok();
+        if let Ok(mut g) = checks_cb.lock() {
+            g.push(("read".to_string(), read_ok));
+            g.push(("write".to_string(), write_ok));
+            g.push(("delete".to_string(), delete_ok));
+            g.push(("rename".to_string(), rename_ok));
+        }
+        Ok(())
+    });
+    let st = up.install();
+    assert_eq!(st["error"], "");
+    let got = match checks.lock() {
+        Ok(g) => g.clone(),
+        Err(p) => p.into_inner().clone(),
+    };
+    let find = |k: &str| got.iter().find(|(n, _)| n == k).map(|(_, v)| *v);
+    assert_eq!(find("read"), Some(true), "mo doc phai duoc");
+    assert_eq!(find("write"), Some(false), "mo ghi phai bi chan");
+    assert_eq!(find("delete"), Some(false), "xoa phai bi chan");
+    assert_eq!(find("rename"), Some(false), "doi ten phai bi chan");
+    assert!(path.is_file());
+    up.stop();
+    fs::remove_file(&path).expect("nha handle sau install");
+    let _ = fs::remove_dir_all(&td);
+}
+
+#[cfg(windows)]
+#[test]
+fn ota_hold_windows_existing_writer_blocks_install() {
+    let td = temp_dir("hold_win_writer");
+    let data = b"installer-bytes";
+    let launches = Arc::new(AtomicUsize::new(0));
+    let launched = Arc::clone(&launches);
+    let (up, path) = ready_updater_with_launcher(&td, data, move |_: &[String]| {
+        launched.fetch_add(1, Ordering::SeqCst);
+        Ok(())
+    });
+    // Giu file dang mo ghi (tuong trung tien trinh khac dang ghi).
+    let writer = fs::OpenOptions::new()
+        .write(true)
+        .open(&path)
+        .expect("mo ghi file cai");
+    let st = up.install();
+    assert_eq!(st["state"], "error");
+    let msg = st["error"].as_str().unwrap_or("");
+    assert!(
+        msg.starts_with("Không đọc được bộ cài: "),
+        "error={msg}"
+    );
+    assert_eq!(
+        launches.load(Ordering::SeqCst),
+        0,
+        "khong duoc chay launcher khi file dang bi ghi"
+    );
+    drop(writer);
+    up.stop();
+    let _ = fs::remove_file(&path);
+    let _ = fs::remove_dir_all(&td);
+}
+
 #[test]
 fn install_refuses_and_removes_tampered_file() {
     let td = temp_dir("tamper");

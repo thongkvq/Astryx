@@ -3,6 +3,8 @@ pub mod aquasuite;
 pub mod cim;
 pub mod display;
 pub mod elevate;
+#[doc(hidden)]
+pub mod endsession;
 pub mod files;
 pub mod foreground;
 pub mod fps_monitor;
