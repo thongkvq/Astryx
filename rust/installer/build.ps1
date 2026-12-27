@@ -159,13 +159,20 @@ try {
     # 1. Build ban Rust (release, offline, chi package astryx).
     Write-Host '[1/4] cargo build --release --offline -p astryx...'
     $oldTarget = $env:CARGO_TARGET_DIR
+    $oldFlags = $env:CARGO_ENCODED_RUSTFLAGS
     Push-Location -LiteralPath $RustDir
     try {
         $env:CARGO_TARGET_DIR = $TargetDir
+        # Bo duong dan may build (co ten tai khoan) khoi exe. Bien nay THAY rustflags
+        # trong .cargo/config.toml nen phai ghi lai crt-static.
+        $rustup = if ($env:RUSTUP_HOME) { $env:RUSTUP_HOME } else { Join-Path $env:USERPROFILE '.rustup' }
+        $env:CARGO_ENCODED_RUSTFLAGS = @('-C', 'target-feature=+crt-static',
+            "--remap-path-prefix=$rustup=rustup", "--remap-path-prefix=$RustDir=astryx") -join [char]0x1f
         & cargo build --release --offline -p astryx
         $code = $LASTEXITCODE
     } finally {
         $env:CARGO_TARGET_DIR = $oldTarget
+        $env:CARGO_ENCODED_RUSTFLAGS = $oldFlags
         Pop-Location
     }
     if ($code -ne 0) { throw "cargo build that bai (ma $code)" }
