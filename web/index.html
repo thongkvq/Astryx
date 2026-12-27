@@ -312,31 +312,57 @@
                 </button>
               </div>
 
-              <div class="console-spine"></div>
+            </div>
+          </div>
 
-              <!-- Right Column: Màn TURZX 5.2" -->
-              <div class="console-col console-col-turzx">
-                <div class="col-eyebrow eyebrow-ice">03 &nbsp;&middot;&nbsp; MÀN TURZX 5.2&quot;</div>
-                <button class="chan-row" data-nav="turzx" type="button">
-                  <span class="chan-main"><span class="dot dot-muted" id="st-dot-turzx"></span><strong>Màn 5.2&quot; TURZX</strong></span>
-                  <span class="chan-sub" id="st-sub-turzx">Đang kiểm tra...</span>
-                  <span class="chan-state offline" id="st-txt-turzx">Chờ kết nối</span>
-                  <span class="chan-chev">&rsaquo;</span>
-                </button>
-                <button class="home-turzx-thumb-btn" id="home-turzx-thumb-btn" data-nav="turzx" type="button" title="Nhấn để mở trình dựng màn 5.2&quot; TURZX">
-                  <img class="home-turzx-thumb-img hidden" id="home-turzx-thumb-img" alt="Giao diện TURZX đang chạy" draggable="false" />
-                  <span class="home-turzx-thumb-ph" id="home-turzx-thumb-ph">Đang tải ảnh xem trước...</span>
-                </button>
+          <div class="home-hw-card home-turzx-card glass-panel" id="home-turzx-thumb-btn" data-nav="turzx" role="button" tabindex="0" title="Nhấn để mở trình dựng màn 5.2&quot; TURZX">
+            <div class="home-hw-head">
+              <span class="micro-label">MÀN TURZX 5.2&quot;</span>
+              <span class="home-hw-chev" aria-hidden="true">&rsaquo;</span>
+            </div>
+            <span class="home-hw-st">
+              <span class="dot dot-muted" id="st-dot-turzx"></span>
+              <span id="st-txt-turzx">Chờ kết nối</span>
+            </span>
+            <div class="htz-stage" id="home-turzx-device">
+              <div class="htz-shadow" aria-hidden="true"></div>
+              <div class="htz-body">
+                <div class="htz-face htz-face-back" aria-hidden="true"></div>
+                <div class="htz-face htz-face-right" aria-hidden="true">
+                  <span class="htz-vents"><i></i><i></i><i></i><i></i></span>
+                </div>
+                <div class="htz-face htz-face-top" aria-hidden="true"></div>
+                <div class="htz-face htz-face-bottom" aria-hidden="true"></div>
+                <div class="htz-face htz-face-front">
+                  <div class="htz-glass">
+                    <img class="home-turzx-thumb-img hidden" id="home-turzx-thumb-img" alt="Giao diện TURZX đang chạy" draggable="false" />
+                    <span class="home-turzx-thumb-ph" id="home-turzx-thumb-ph">Đang tải ảnh xem trước...</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="home-hw-stats home-turzx-stats">
+              <div class="hhw-stat htz-stat-name">
+                <span class="hhw-val" id="htz-layout">--</span>
+                <span class="hhw-lbl">GIAO DIỆN</span>
+              </div>
+              <div class="hhw-stat">
+                <span class="hhw-val" id="htz-bright">--</span>
+                <span class="hhw-lbl">ĐỘ SÁNG</span>
+              </div>
+              <div class="hhw-stat">
+                <span class="hhw-val" id="htz-orient">--</span>
+                <span class="hhw-lbl">HƯỚNG</span>
               </div>
             </div>
           </div>
 
-          <div class="home-aqua-card glass-panel" id="home-aqua-trigger" role="button" tabindex="0" title="Nhấn để điều chỉnh Aqua Computer (D5 NEXT &amp; LEAKSHIELD)">
-            <div class="home-aqua-head">
+          <div class="home-hw-card home-aqua-card glass-panel" id="home-aqua-trigger" role="button" tabindex="0" title="Nhấn để điều chỉnh Aqua Computer (D5 NEXT &amp; LEAKSHIELD)">
+            <div class="home-hw-head">
               <span class="micro-label">AQUA COMPUTER</span>
-              <span class="home-aqua-chev" aria-hidden="true">&rsaquo;</span>
+              <span class="home-hw-chev" aria-hidden="true">&rsaquo;</span>
             </div>
-            <span class="home-aqua-st">
+            <span class="home-hw-st">
               <span class="dot dot-muted" id="ha-dot"></span>
               <span id="ha-status">Chưa có dữ liệu</span>
             </span>
@@ -344,18 +370,18 @@
               <img src="/assets/aqua/d5next.png" alt="D5 NEXT" draggable="false" />
               <img src="/assets/aqua/leakshield.png" alt="LEAKSHIELD" draggable="false" />
             </div>
-            <div class="home-aqua-stats">
-              <div class="ha-stat">
-                <span class="ha-val" id="ha-temp">--&deg;</span>
-                <span class="ha-lbl">NƯỚC</span>
+            <div class="home-hw-stats home-aqua-stats">
+              <div class="hhw-stat">
+                <span class="hhw-val ha-val" id="ha-temp">--&deg;</span>
+                <span class="hhw-lbl">NƯỚC</span>
               </div>
-              <div class="ha-stat">
-                <span class="ha-val" id="ha-rpm">--</span>
-                <span class="ha-lbl">BƠM RPM</span>
+              <div class="hhw-stat">
+                <span class="hhw-val ha-val" id="ha-rpm">--</span>
+                <span class="hhw-lbl">BƠM RPM</span>
               </div>
-              <div class="ha-stat">
-                <span class="ha-val" id="ha-press">--</span>
-                <span class="ha-lbl">ÁP SUẤT</span>
+              <div class="hhw-stat">
+                <span class="hhw-val ha-val" id="ha-press">--</span>
+                <span class="hhw-lbl">ÁP SUẤT</span>
               </div>
             </div>
           </div>

@@ -352,7 +352,7 @@
     } else {
       refreshMbLcdPreview(true);
       refreshGpuHero(true);
-      turzxSyncHomeThumb();
+      turzxSyncHomeStatus(state.tel && state.tel.status && state.tel.status.turzx);
       vgaSyncHomeStatus();
     }
   }
@@ -3319,12 +3319,17 @@
   }
 
   function turzxSyncHomeStatus(telTurzx) {
-    const dot = $("st-dot-turzx"), sub = $("st-sub-turzx"), txt = $("st-txt-turzx");
+    const dot = $("st-dot-turzx"), txt = $("st-txt-turzx");
+    const dev = $("home-turzx-device");
+    const elLay = $("htz-layout"), elBr = $("htz-bright"), elOr = $("htz-orient");
 
     if (!turzxHasCfg()) {
       if (dot) dot.className = "dot dot-muted";
-      if (sub) sub.textContent = "Backend cũ chưa hỗ trợ";
       if (txt) { txt.textContent = "Chưa hỗ trợ"; txt.classList.add("offline"); }
+      if (dev) { dev.classList.add("is-dim"); dev.classList.remove("is-portrait"); }
+      if (elLay) { elLay.textContent = "--"; elLay.removeAttribute("title"); }
+      if (elBr) elBr.textContent = "--";
+      if (elOr) elOr.textContent = "--";
       turzxSyncHomeThumb();
       return;
     }
@@ -3332,18 +3337,44 @@
     const tz = state.cfg.turzx;
     const info = turzx.info;
     const ok = telTurzx ? !!telTurzx.ok : !!(info && info.connected);
-    const activeLay = tz.active && tz.layouts && tz.layouts[tz.active];
-    const activeName = activeLay ? activeLay.name : "Chưa chọn mẫu";
-    const subText = (telTurzx && telTurzx.sub)
-      ? telTurzx.sub
-      : `${activeName} · ${tz.enabled === false ? "Đang tắt" : `${tz.brightness ?? 80}%`}`;
+    const isOff = tz.enabled === false;
+    const activeId = tz.active && tz.layouts && tz.layouts[tz.active]
+      ? tz.active
+      : Object.keys(tz.layouts || {})[0] || null;
+    const activeLay = activeId ? tz.layouts[activeId] : null;
+    const activeName = activeLay && activeLay.name ? String(activeLay.name) : "--";
 
-    if (dot) dot.className = "dot " + (ok ? "dot-emerald" : "dot-muted");
-    if (sub) sub.textContent = subText;
+    if (dot) dot.className = "dot " + (ok && !isOff ? "dot-emerald" : "dot-muted");
     if (txt) {
-      txt.textContent = ok ? "Hoạt động" : (info ? "Chưa kết nối" : "Chờ kết nối");
-      txt.classList.toggle("offline", !ok);
+      txt.textContent = !ok
+        ? (telTurzx || info ? "Chưa kết nối" : "Chờ kết nối")
+        : (isOff ? "Đang tắt" : "Hoạt động");
+      txt.classList.toggle("offline", !ok || isOff);
     }
+    if (dev) dev.classList.toggle("is-dim", !ok || isOff);
+
+    if (elLay) {
+      elLay.textContent = activeName;
+      if (activeName !== "--") elLay.title = activeName;
+      else elLay.removeAttribute("title");
+    }
+    if (elBr) {
+      const br = Number(tz.brightness);
+      elBr.textContent = tz.brightness != null && isFinite(br) ? `${Math.round(br)}%` : "--";
+    }
+    const img = $("home-turzx-thumb-img");
+    const hasImgDims = !!(img && !img.classList.contains("hidden") && img.complete && img.naturalWidth > 0 && img.naturalHeight > 0);
+    let portrait = null;
+    if (hasImgDims) {
+      portrait = img.naturalHeight > img.naturalWidth;
+    } else if (activeLay && activeLay.orient) {
+      portrait = activeLay.orient === "portrait";
+    } else if (activeLay) {
+      portrait = tz.rotation === 90 || tz.rotation === 270;
+    }
+    if (dev && portrait !== null) dev.classList.toggle("is-portrait", portrait);
+    if (elOr) elOr.textContent = portrait === null ? "--" : (portrait ? "Dọc" : "Ngang");
+
     turzxSyncHomeThumb();
   }
 
@@ -8187,6 +8218,32 @@
         navigate(v, s);
       });
     });
+    const homeTurzx = $("home-turzx-thumb-btn");
+    if (homeTurzx) {
+      homeTurzx.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          navigate("turzx");
+        }
+      });
+    }
+    const homeTurzxImg = $("home-turzx-thumb-img");
+    if (homeTurzxImg) {
+      homeTurzxImg.addEventListener("load", () => {
+        if (homeTurzxImg.naturalWidth > 0 && homeTurzxImg.naturalHeight > 0) {
+          const isPortrait = homeTurzxImg.naturalHeight > homeTurzxImg.naturalWidth;
+          const dev = $("home-turzx-device");
+          if (dev) dev.classList.toggle("is-portrait", isPortrait);
+          const elOr = $("htz-orient");
+          if (elOr && turzxHasCfg()) elOr.textContent = isPortrait ? "Dọc" : "Ngang";
+        }
+      });
+      homeTurzxImg.addEventListener("error", () => {
+        const ph = $("home-turzx-thumb-ph");
+        if (ph) ph.textContent = "Chưa có ảnh xem trước";
+        turzxSetHomeThumbImg(null);
+      });
+    }
 
     // Settings popover
     const pop = $("settings-popover");

@@ -978,7 +978,7 @@ html[data-theme="light"] .brand-icon-light { display: block; }
 }
 .console-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 1px minmax(0, 1fr) 1px minmax(0, 0.92fr);
+  grid-template-columns: minmax(0, 1fr) 1px minmax(0, 1fr);
   gap: 0 20px;
   align-items: stretch;
 }
@@ -1002,45 +1002,6 @@ html[data-theme="light"] .brand-icon-light { display: block; }
 }
 .eyebrow-garnet { color: var(--accent-hi); }
 .eyebrow-champagne { color: var(--accent-2); }
-.eyebrow-ice { color: var(--ice); }
-
-/* Cot 3 trang chu: anh thu nho giao dien TURZX dang chay */
-.home-turzx-thumb-btn {
-  position: relative;
-  flex: 1 1 0;
-  min-height: 68px;
-  max-height: 92px;
-  width: 100%;
-  margin-top: 6px;
-  padding: 5px;
-  border-radius: var(--radius-card);
-  border: 1px solid var(--hairline);
-  background: var(--surface-subtle);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  overflow: hidden;
-  cursor: pointer;
-  transition: border-color 0.16s ease, background 0.16s ease, transform 0.16s ease;
-}
-.home-turzx-thumb-btn:hover {
-  border-color: var(--glass-edge-hi);
-  background: var(--surface-hover);
-  transform: translateY(-1px);
-}
-.home-turzx-thumb-img {
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-  border-radius: 6px;
-  display: block;
-}
-.home-turzx-thumb-ph {
-  font-size: 11px;
-  color: var(--text-muted);
-  text-align: center;
-  padding: 0 8px;
-}
 
 .chan-row {
   display: grid;
@@ -4916,12 +4877,13 @@ html[data-skin] .ha-val.ha-alarm {
    HOME AQUA COMPUTER CARD & VIEW-AQUA (D5 NEXT + LEAKSHIELD)
    ========================================================================= */
 
-/* Hang cuoi trang chu: khung chon muc + the Aqua Computer, cao bang nhau */
+/* Hang cuoi trang chu: khung chon muc (2 cot) + the TURZX + the Aqua Computer, cao bang nhau */
 .home-bottom {
   flex-shrink: 0;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) clamp(214px, 22vw, 320px);
+  grid-template-columns: minmax(0, 1fr) repeat(2, clamp(214px, 21.5vw, 316px));
   gap: 16px;
+  align-items: stretch;
 }
 /* khung hep: mo ta nam duoi ten muc de khong bi cat chu */
 .home-bottom .chan-row {
@@ -4952,7 +4914,9 @@ html[data-skin] .ha-val.ha-alarm {
   max-width: 520px;
   max-height: min(240px, calc(100cqh - 34px));
 }
-.home-aqua-card {
+
+/* Lop dung chung cho the thiet bi trang chu (TURZX & Aqua Computer) */
+.home-hw-card {
   padding: 16px 18px;
   min-width: 0;
   display: flex;
@@ -4962,20 +4926,20 @@ html[data-skin] .ha-val.ha-alarm {
   outline: none;
   transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1), border-color 0.18s ease, box-shadow 0.2s ease;
 }
-.home-aqua-card:hover,
-.home-aqua-card:focus-visible {
+.home-hw-card:hover,
+.home-hw-card:focus-visible {
   transform: translateY(-3px);
   border-color: var(--glass-edge-hi);
   box-shadow: var(--glass-shadow), 0 0 0 1px var(--accent-ring), inset 0 1px 0 var(--glass-shine-top);
 }
-.home-aqua-head {
+.home-hw-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
   padding-right: 6px;
 }
-.home-aqua-st {
+.home-hw-st {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -4987,16 +4951,237 @@ html[data-skin] .ha-val.ha-alarm {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.home-aqua-chev {
+.home-hw-chev {
   font-size: 16px;
   line-height: 1;
   color: var(--text-muted);
   transition: transform 0.16s ease, color 0.16s ease;
 }
-.home-aqua-card:hover .home-aqua-chev {
+.home-hw-card:hover .home-hw-chev {
   transform: translateX(3px);
   color: var(--text-primary);
 }
+.home-hw-stats {
+  display: grid;
+  grid-template-columns: repeat(3, auto);
+  justify-content: space-between;
+  gap: 6px;
+  padding-top: 7px;
+  border-top: 1px solid var(--hairline);
+}
+.home-turzx-stats {
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 10px;
+}
+.hhw-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.hhw-val {
+  font-family: var(--font-display);
+  font-size: clamp(13px, 1.2vw, 16px);
+  font-weight: 600;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hhw-lbl {
+  font-family: var(--font-label);
+  font-size: 8.5px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+/* Thiet bi TURZX 5.2" 3D (chup cheo 3/4, nhua den mo, vien phai day, khe tan nhiet) */
+.htz-stage {
+  --tz-h: clamp(68px, 10.6vh, 108px);
+  --tz-w: calc(var(--tz-h) * 1.747); /* mat kinh ra dung 16:9 */
+  --tz-d: clamp(10px, 1.35vh, 14px);
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: clamp(64px, 11vh, 112px);
+  margin: auto 0;
+  perspective: 700px;
+  perspective-origin: 47% 44%;
+  overflow: visible;
+}
+.htz-stage.is-portrait {
+  --tz-h: clamp(68px, 11vh, 110px);
+  --tz-w: calc(var(--tz-h) * 0.569);
+  --tz-d: clamp(9px, 1.2vh, 13px);
+}
+.htz-shadow {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  width: calc(var(--tz-w) * 0.96);
+  height: 15px;
+  transform: translateX(-48%) rotate(-1.4deg);
+  background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.78) 0%, rgba(0, 0, 0, 0.38) 52%, rgba(0, 0, 0, 0) 78%);
+  filter: blur(6px);
+  pointer-events: none;
+  transition: transform 0.22s ease, opacity 0.22s ease, filter 0.22s ease;
+}
+.htz-stage.is-portrait .htz-shadow {
+  width: calc(var(--tz-w) * 1.24);
+  height: 12px;
+  bottom: -1px;
+}
+.htz-body {
+  position: relative;
+  width: var(--tz-w);
+  height: var(--tz-h);
+  max-width: 90%;
+  transform-style: preserve-3d;
+  transform: rotateX(7deg) rotateY(-26deg) rotateZ(-0.6deg);
+  transition: transform 0.22s ease;
+}
+.htz-stage.is-portrait .htz-body {
+  transform: rotateX(5deg) rotateY(-24deg) rotateZ(-0.4deg);
+}
+.home-turzx-card:hover .htz-body {
+  transform: translateY(-2px) rotateX(6deg) rotateY(-23deg) rotateZ(-0.4deg);
+}
+.home-turzx-card:hover .htz-stage.is-portrait .htz-body {
+  transform: translateY(-2px) rotateX(4deg) rotateY(-21deg) rotateZ(-0.2deg);
+}
+.home-turzx-card:hover .htz-shadow {
+  transform: translateX(-48%) rotate(-1.4deg) scale(1.04);
+  opacity: 0.88;
+  filter: blur(8px);
+}
+.htz-face {
+  position: absolute;
+  box-sizing: border-box;
+  backface-visibility: hidden;
+}
+.htz-face-front {
+  inset: 0;
+  border-radius: 6px;
+  /* vien tren/duoi/trai mong, vien phai day hon han */
+  padding: 5% 13% 5% 3%;
+  background: linear-gradient(152deg, #323640 0%, #1b1e24 34%, #101217 100%);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    inset 1px 0 0 rgba(255, 255, 255, 0.16),
+    inset -1px -1px 2px rgba(0, 0, 0, 0.78),
+    0 3px 8px rgba(0, 0, 0, 0.5);
+  transform: translateZ(calc(var(--tz-d) / 2));
+}
+.htz-stage.is-portrait .htz-face-front {
+  /* dung doc: vien day chuyen sang canh duoi */
+  padding: 3.5% 5.5% 14% 5.5%;
+}
+.htz-face-back {
+  inset: 0;
+  border-radius: 6px;
+  background: #090a0d;
+  transform: translateZ(calc(var(--tz-d) / -2)) rotateY(180deg);
+}
+.htz-face-right {
+  top: 2px;
+  left: 100%;
+  width: var(--tz-d);
+  height: calc(100% - 4px);
+  border-radius: 1px 3px 3px 1px;
+  background: linear-gradient(180deg, #3c414d 0%, #242730 42%, #15181e 100%);
+  border-top: 1px solid rgba(255, 255, 255, 0.26);
+  border-bottom: 1px solid rgba(0, 0, 0, 0.7);
+  border-right: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: inset 1px 0 0 rgba(255, 255, 255, 0.22), inset -2px 0 3px rgba(0, 0, 0, 0.65);
+  transform-origin: left center;
+  transform: translateZ(calc(var(--tz-d) / 2)) rotateY(90deg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.htz-vents {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 64%;
+  width: 54%;
+}
+.htz-vents i {
+  display: block;
+  width: 100%;
+  height: 7px;
+  border-radius: 2px;
+  background: #040507;
+  box-shadow: inset 0 1px 1px rgba(0, 0, 0, 0.95), 0 1px 0 rgba(255, 255, 255, 0.18);
+}
+.htz-face-top {
+  bottom: 100%;
+  left: 3px;
+  width: calc(100% - 6px);
+  height: var(--tz-d);
+  background: linear-gradient(90deg, #353942 0%, #24272e 55%, #16181d 100%);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.22);
+  transform-origin: center bottom;
+  transform: translateZ(calc(var(--tz-d) / 2)) rotateX(90deg);
+}
+.htz-face-bottom {
+  top: 100%;
+  left: 3px;
+  width: calc(100% - 6px);
+  height: var(--tz-d);
+  background: linear-gradient(90deg, #121418 0%, #090a0c 100%);
+  transform-origin: center top;
+  transform: translateZ(calc(var(--tz-d) / 2)) rotateX(-90deg);
+}
+.htz-glass {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: 2.5px;
+  overflow: hidden;
+  background: radial-gradient(circle at 30% 25%, #191d24 0%, #090b0f 70%, #050608 100%);
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.85), 0 0 0 0.5px rgba(255, 255, 255, 0.08);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+/* vet phan chieu kinh rat nhe, khong lam kho doc noi dung */
+.htz-glass::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(122deg, rgba(255, 255, 255, 0.13) 0%, rgba(255, 255, 255, 0.04) 24%, rgba(255, 255, 255, 0) 46%, rgba(255, 255, 255, 0.025) 100%);
+  pointer-events: none;
+}
+.home-turzx-thumb-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+  transition: filter 0.2s ease, opacity 0.2s ease;
+}
+.htz-stage.is-dim .home-turzx-thumb-img {
+  filter: brightness(0.28) saturate(0.35);
+  opacity: 0.72;
+}
+.home-turzx-thumb-ph {
+  position: relative;
+  z-index: 1;
+  font-size: 9.5px;
+  line-height: 1.25;
+  color: rgba(226, 232, 240, 0.78);
+  text-align: center;
+  padding: 4px 6px;
+}
+
 .home-aqua-thumbs {
   display: flex;
   align-items: flex-end;
@@ -5016,49 +5201,28 @@ html[data-skin] .ha-val.ha-alarm {
 .home-aqua-card:hover .home-aqua-thumbs img {
   transform: translateY(-2px);
 }
-.home-aqua-stats {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 6px;
-  padding-top: 7px;
-  border-top: 1px solid var(--hairline);
-  grid-template-columns: repeat(3, auto);
-  justify-content: space-between;
-}
-.ha-stat {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  min-width: 0;
-}
-.ha-val {
-  font-family: var(--font-display);
-  font-size: clamp(13px, 1.2vw, 16px);
-  font-weight: 600;
-  line-height: 1.15;
-  font-variant-numeric: tabular-nums;
-  color: var(--text-primary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.ha-lbl {
-  font-family: var(--font-label);
-  font-size: 8.5px;
-  font-weight: 600;
-  letter-spacing: 0.14em;
-  color: var(--text-muted);
-  white-space: nowrap;
+
+@media (prefers-reduced-motion: reduce) {
+  .home-hw-card,
+  .home-hw-chev,
+  .home-aqua-thumbs img,
+  .htz-body,
+  .htz-shadow {
+    transition: none;
+  }
+  .home-turzx-card:hover .htz-body { transform: rotateX(7deg) rotateY(-26deg) rotateZ(-0.6deg); }
+  .home-turzx-card:hover .htz-stage.is-portrait .htz-body { transform: rotateX(5deg) rotateY(-24deg) rotateZ(-0.4deg); }
+  .home-turzx-card:hover .htz-shadow { transform: translateX(-48%) rotate(-1.4deg); }
 }
 
 @media (max-width: 1180px) {
   .home-bottom {
-    grid-template-columns: minmax(0, 1fr) 210px;
+    grid-template-columns: minmax(0, 1fr) repeat(2, clamp(190px, 20vw, 214px));
     gap: 10px;
   }
   .home-bottom .home-console { padding: 12px 14px; }
   .home-bottom .console-grid {
-    grid-template-columns: minmax(0, 1fr) 1px minmax(0, 1fr) 1px minmax(0, 0.88fr);
+    grid-template-columns: minmax(0, 1fr) 1px minmax(0, 1fr);
     gap: 0 12px;
   }
   .home-bottom .col-eyebrow {
@@ -5075,8 +5239,9 @@ html[data-skin] .ha-val.ha-alarm {
   .home-bottom .chan-main { font-size: 12px; gap: 6px; }
   .home-bottom .chan-sub { font-size: 11px; padding-left: 12px; }
   .home-bottom .chan-state { font-size: 11px; white-space: nowrap; }
-  .home-turzx-thumb-btn { min-height: 58px; max-height: 76px; }
-  .home-aqua-card { padding: 12px 14px; }
+  .home-hw-card { padding: 12px 14px; }
+  .htz-stage { --tz-h: clamp(56px, 8.6vh, 78px); }
+  .htz-stage.is-portrait { --tz-h: clamp(60px, 9.6vh, 88px); }
 }
 @container (max-height: 138px) {
   .home-devices-row .hw-eyebrow { display: none; }
