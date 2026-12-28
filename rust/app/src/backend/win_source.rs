@@ -12,6 +12,7 @@ use std::time::{Duration, Instant};
 use serde_json::{json, Map, Value};
 
 use astryx_core::py::round_nd;
+use astryx_core::quota::{self, MergedCache};
 use astryx_device::fan::FanHardware;
 use astryx_device::io::WriteGate;
 use astryx_device::ram_led::EneBus;
@@ -57,6 +58,11 @@ struct NvmlSlot {
     nvml: Option<system::Nvml>,
 }
 
+struct QuotaSlot {
+    cache: Option<MergedCache>,
+    last: Option<(Option<String>, Option<Value>)>,
+}
+
 /// Nguon so lieu Windows cho trait `LiveSource`.
 pub struct WinSource {
     root: PathBuf,
@@ -67,7 +73,7 @@ pub struct WinSource {
     sensor_retry_at: Mutex<Option<Instant>>,
     nvml: Mutex<NvmlSlot>,
     fps: Mutex<Option<FpsSession>>,
-    quota_cache: Mutex<astryx_core::quota::Cache>,
+    quota: Mutex<QuotaSlot>,
     /// Bo do % CPU (psutil.cpu_percent(None)); tao lan dau nhu BasicSensors.__init__.
     cpu_meter: Mutex<Option<system::SystemMeter>>,
     /// Chu ky CPU/RAM da gui cho sidecar (tranh gui lai moi lan doc).
@@ -83,7 +89,10 @@ impl WinSource {
             sensor_retry_at: Mutex::new(None),
             nvml: Mutex::new(NvmlSlot::default()),
             fps: Mutex::new(None),
-            quota_cache: Mutex::new(astryx_core::quota::Cache::new()),
+            quota: Mutex::new(QuotaSlot {
+                cache: Some(MergedCache::default()),
+                last: None,
+            }),
             cpu_meter: Mutex::new(None),
             intervals: Mutex::new(None),
         }
@@ -695,33 +704,48 @@ impl LiveSource for WinSource {
     }
 
     fn quota_block(&self, override_path: Option<&str>, now: f64) -> Option<Value> {
-        // Giong turzx.quota.load(override): doc state.json (co cache), khong ghi file.
-        let path_v = match override_path {
-            Some(p) if !p.is_empty() => Value::String(p.to_string()),
-            _ => Value::Null,
+        self.quota_block_with_logs(override_path, now).0
+    }
+
+    fn quota_block_with_logs(
+        &self,
+        override_path: Option<&str>,
+        now: f64,
+    ) -> (Option<Value>, Vec<String>) {
+        let mut cache = {
+            let mut slot = lock(&self.quota);
+            let Some(cache) = slot.cache.take() else {
+                // Luong dang doc giu cache; tra khoi gan nhat neu cung cau hinh.
+                let block = slot
+                    .last
+                    .as_ref()
+                    .filter(|(path, _)| path.as_deref() == override_path)
+                    .and_then(|(_, block)| block.clone());
+                return (block, Vec::new());
+            };
+            cache
         };
         let secs = now.floor() as i64;
         let micros = ((now - now.floor()) * 1_000_000.0).max(0.0) as u32;
-        let dt = astryx_core::quota::DateTime {
+        let dt = quota::DateTime {
             secs,
             micros: micros.min(999_999),
         };
         let computer = std::env::var("COMPUTERNAME").ok();
-        let root_env = std::env::var(astryx_core::quota::STATE_ROOT_ENV).ok();
-        let mono = self.mono();
-        let mut cache = lock(&self.quota_cache);
-        astryx_core::quota::load(
-            &path_v,
+        let root_env = std::env::var(quota::STATE_ROOT_ENV).ok();
+        let (block, logs) = quota::load_merged(
+            override_path,
             &dt,
-            cfg!(windows),
             computer.as_deref(),
             root_env.as_deref(),
             &mut cache,
-            mono,
-            &astryx_core::quota::RealFs,
-        )
-        .ok()
-        .flatten()
+            || self.mono(),
+            &quota::RealFs,
+        );
+        let mut slot = lock(&self.quota);
+        slot.last = Some((override_path.map(str::to_string), block.clone()));
+        slot.cache = Some(cache);
+        (block, logs)
     }
 
     fn diag_startup(&self) -> Vec<String> {

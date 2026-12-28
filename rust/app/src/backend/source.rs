@@ -131,9 +131,16 @@ pub trait LiveSource: Send + Sync {
             "disk": Value::Null,
         }))
     }
-    /// Khoi quota AI (`quota.load`); None neu khong doc duoc.
+    /// Khoi quota AI; None neu khong co so lieu.
     fn quota_block(&self, _override_path: Option<&str>, _now: f64) -> Option<Value> {
         None
+    }
+    fn quota_block_with_logs(
+        &self,
+        override_path: Option<&str>,
+        now: f64,
+    ) -> (Option<Value>, Vec<String>) {
+        (self.quota_block(override_path, now), Vec::new())
     }
 
     // ------------------------------------------------------------ Aqua

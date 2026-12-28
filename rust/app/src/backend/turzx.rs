@@ -282,14 +282,6 @@ fn feed_raw(g: &Inner, source: &dyn LiveSource, now_wall: f64, hub_data: Value) 
         .cloned()
         .unwrap_or_else(|| json!([]));
     let turzx_val = g.store.cfg.get("turzx");
-    let mut override_path: Option<String> = None;
-    if let Some(t) = turzx_val.and_then(Value::as_object) {
-        let qs = t.get("quota_state").map(|v| py_str(v)).unwrap_or_default();
-        let qs = qs.trim();
-        if !qs.is_empty() {
-            override_path = Some(qs.to_string());
-        }
-    }
     // DataFeed.build chi doc `cfg.turzx.quota_state` (gia tri override khong dung);
     // khong chep ca config 195 KB vao `raw`.
     let cfg = match turzx_val {
@@ -306,8 +298,6 @@ fn feed_raw(g: &Inner, source: &dyn LiveSource, now_wall: f64, hub_data: Value) 
         }
         _ => g.store.cfg.clone(),
     };
-    let quota_block = source.quota_block(override_path.as_deref(), now_wall);
-
     let mut m = Map::new();
     m.insert("hub".to_string(), hub_data);
     m.insert("cpu_temp".to_string(), cpu_temp);
@@ -316,7 +306,6 @@ fn feed_raw(g: &Inner, source: &dyn LiveSource, now_wall: f64, hub_data: Value) 
     m.insert("fan_snap".to_string(), fan_snap);
     m.insert("ssd_drives".to_string(), ssd_drives);
     m.insert("cfg".to_string(), cfg);
-    m.insert("quota_block".to_string(), quota_block.unwrap_or(Value::Null));
     match source.psutil_snapshot() {
         Some(ps) => {
             m.insert("has_psutil".to_string(), Value::Bool(true));
@@ -376,15 +365,29 @@ fn feed_build_with(
             fresh_hub(source.as_ref(), &cfg)
         }
     };
-    let (raw, applied) = {
+    let (mut raw, applied) = {
         let g = lock_mutex(inner);
         (
             feed_raw(&g, source.as_ref(), now_wall, hub),
             applied_for_feed(&g.store.applied),
         )
     };
+    let override_path = raw["cfg"]["turzx"]
+        .get("quota_state")
+        .filter(|value| !value.is_null())
+        .map(py_str);
+    let override_path = override_path
+        .as_deref()
+        .map(str::trim)
+        .filter(|p| !p.is_empty());
+    // Khong giu khoa Controller trong luc doc tep quota.
+    let (quota_block, quota_logs) = source.quota_block_with_logs(override_path, now_wall);
+    raw["quota_block"] = quota_block.unwrap_or(Value::Null);
     let state = {
-        let g = lock_mutex(inner);
+        let mut g = lock_mutex(inner);
+        for msg in quota_logs {
+            super::system::push_log(&mut g, &msg, now_wall);
+        }
         let mut s = g.feed_state.clone();
         match s.as_object_mut() {
             Some(m) => {

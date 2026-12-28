@@ -540,9 +540,22 @@ impl Renderer {
             ]));
         }
         let media_key = self.media_frame_key(layout, t)?;
-        let stale = match layout.get("widgets").and_then(Value::as_array) {
-            Some(ws) => ws.iter().any(|wd| widgets::is_stale_quota(wd, data_obj)),
-            None => false,
+        let layout_widgets = layout.get("widgets").and_then(Value::as_array);
+        let stale = if data_obj.get("quota_stale_pools").is_some_and(Value::is_array) {
+            // Hai khung co cung so lieu van phai ve lai neu doi widget bi danh dau cu.
+            Value::Array(
+                layout_widgets
+                    .into_iter()
+                    .flatten()
+                    .enumerate()
+                    .filter(|(_, wd)| widgets::is_stale_quota(wd, data_obj))
+                    .map(|(index, _)| Value::from(index))
+                    .collect(),
+            )
+        } else {
+            Value::Bool(layout_widgets.is_some_and(|ws| {
+                ws.iter().any(|wd| widgets::is_stale_quota(wd, data_obj))
+            }))
         };
         Ok(Value::Array(vec![
             get(layout, "name").cloned().unwrap_or(Value::Null),
@@ -550,7 +563,7 @@ impl Renderer {
             Value::Array(vals),
             Value::Array(graphs),
             media_key,
-            Value::Bool(stale),
+            stale,
         ]))
     }
 }

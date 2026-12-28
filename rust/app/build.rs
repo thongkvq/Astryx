@@ -118,7 +118,7 @@ fn wide(text: &str) -> Vec<u8> {
 }
 
 /// Bon so phien ban Windows: bo phan sau '-'/'+', toi da 4 phan so.
-/// Vi du "2.0.0-alpha.1" -> [2, 0, 0, 0].
+/// Vi du "2.0.0-alpha.2" -> [2, 0, 0, 0].
 fn version_numbers(version: &str) -> [u16; 4] {
     let core = version.split(['-', '+']).next().unwrap_or("");
     let mut out = [0u16; 4];

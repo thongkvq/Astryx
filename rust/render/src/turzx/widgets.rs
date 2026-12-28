@@ -130,24 +130,25 @@ fn composite_clipped(canvas: &mut Image, layer: &Image, x: i64, y: i64) -> Res<(
 }
 
 pub(super) fn is_stale_quota(wd: &Value, data: &Value) -> bool {
-    let stale = data
-        .as_object()
-        .and_then(|o| o.get("quota_stale"))
-        .map(truthy)
-        .unwrap_or(false);
-    if !stale {
+    let src = str_prop(props_of(wd), "source", "");
+    let Some(id) = src.strip_prefix("quota_") else {
         return false;
+    };
+    if let Some(pools) = data.get("quota_stale_pools").and_then(Value::as_array) {
+        let pool_id = id.split('_').next().unwrap_or(id);
+        return pools.iter().any(|pool| pool.as_str() == Some(pool_id));
     }
-    let props = props_of(wd);
-    let src = str_prop(props, "source", "");
-    src.starts_with("quota_")
+    data.get("quota_stale").is_some_and(truthy)
 }
 
 fn mark_stale(wd: &Value, labels: Option<&Value>) -> Res<Value> {
     let mut props: Map<String, Value> = props_of(wd).cloned().unwrap_or_default();
     let src = str_prop(Some(&props), "source", "");
     let label = widget_label(Some(&props), &src, labels)?;
-    props.insert("label".to_string(), Value::String(format!("{} · cũ", label)));
+    props.insert(
+        "label".to_string(),
+        Value::String(format!("{} · cũ", label)),
+    );
     props.insert(
         "label_color".to_string(),
         Value::String("#ffb826".to_string()),
@@ -158,6 +159,54 @@ fn mark_stale(wd: &Value, labels: Option<&Value>) -> Res<Value> {
     let mut out = wd.as_object().cloned().unwrap_or_default();
     out.insert("props".to_string(), Value::Object(props));
     Ok(Value::Object(out))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn stale_quota_matches_pool_id_and_supports_legacy_data() {
+        let plus = json!({"props": {"source": "quota_chatgpt_5h", "label": "GPT Plus"}});
+        let biz = json!({"props": {"source": "quota_chatgptbiz_5h", "label": "GPT Biz"}});
+        let plus_total = json!({"props": {"source": "quota_chatgpt"}});
+        let cpu = json!({"props": {"source": "cpu_temp"}});
+        let stale_plus = json!({"quota_stale": false, "quota_stale_pools": ["chatgpt"]});
+        assert!(is_stale_quota(&plus, &stale_plus));
+        assert!(is_stale_quota(&plus_total, &stale_plus));
+        assert!(!is_stale_quota(&biz, &stale_plus));
+        assert_eq!(
+            mark_stale(&plus, None).unwrap()["props"]["label"],
+            "GPT Plus · cũ"
+        );
+
+        let stale_biz = json!({"quota_stale": false, "quota_stale_pools": ["chatgptbiz"]});
+        assert!(is_stale_quota(&biz, &stale_biz));
+        assert!(!is_stale_quota(&plus, &stale_biz));
+        let legacy = json!({"quota_stale": true});
+        assert!(is_stale_quota(&plus, &legacy));
+        assert!(is_stale_quota(&biz, &legacy));
+        assert!(!is_stale_quota(&cpu, &legacy));
+    }
+
+    #[test]
+    fn render_key_changes_when_the_stale_widget_changes() {
+        let layout = json!({"widgets": [
+            {"type": "value", "props": {"source": "quota_chatgpt_5h"}},
+            {"type": "value", "props": {"source": "quota_chatgptbiz_5h"}},
+        ]});
+        let mut data = json!({
+            "quota_chatgpt_5h": 25,
+            "quota_chatgptbiz_5h": 75,
+            "quota_stale_pools": ["chatgpt"],
+        });
+        let mut renderer = Renderer::new(".", ".");
+        let plus_key = renderer.render_key(&layout, &data, None, 0.0).unwrap();
+        data["quota_stale_pools"] = json!(["chatgptbiz"]);
+        let biz_key = renderer.render_key(&layout, &data, None, 0.0).unwrap();
+        assert_ne!(plus_key, biz_key);
+    }
 }
 
 impl Renderer {

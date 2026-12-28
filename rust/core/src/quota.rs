@@ -599,6 +599,310 @@ pub fn load(
     Ok(None)
 }
 
+const SOURCE_TOLERANCE_SECONDS: f64 = 5.0 * 60.0;
+const RETENTION_SECONDS: f64 = 6.0 * 60.0 * 60.0;
+const POOLS: [(&str, &str); 5] = [
+    ("claude", "Claude"),
+    ("chatgpt", "GPT Plus"),
+    ("chatgptbiz", "GPT Biz"),
+    ("gemini", "Gemini"),
+    ("opencode", "DeepSeek"),
+];
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Source {
+    Override,
+    Server(usize),
+    Pc(usize),
+}
+
+impl Source {
+    fn label(self) -> String {
+        match self {
+            Self::Override => "tệp cấu hình".into(),
+            Self::Server(root) => format!("máy chủ (gốc {})", root + 1),
+            Self::Pc(root) => format!("máy cá nhân (gốc {})", root + 1),
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+struct SampleTime {
+    saved_at: Option<DateTime>,
+    first_seen: f64,
+}
+
+impl SampleTime {
+    fn age(self, now: &DateTime) -> Option<f64> {
+        self.saved_at
+            .map(|saved| seconds_between(now, &saved))
+            .filter(|age| *age >= -SOURCE_TOLERANCE_SECONDS)
+    }
+
+    fn expired(self, now: &DateTime, mono: f64) -> bool {
+        mono - self.first_seen >= RETENTION_SECONDS
+            || self.age(now).is_some_and(|age| age >= RETENTION_SECONDS)
+    }
+
+    fn stale(self, now: &DateTime) -> bool {
+        self.age(now)
+            .is_none_or(|age| age > STALE_AFTER_SECONDS as f64)
+    }
+}
+
+fn seconds_between(a: &DateTime, b: &DateTime) -> f64 {
+    (i128::from(a.secs) - i128::from(b.secs)) as f64
+        + (f64::from(a.micros) - f64::from(b.micros)) / 1_000_000.0
+}
+
+#[derive(Clone)]
+struct MergedDoc {
+    time: SampleTime,
+    pools: [Option<Value>; POOLS.len()],
+}
+
+struct MergedFile {
+    checked: f64,
+    mtime: Option<f64>,
+    doc: Option<MergedDoc>,
+}
+
+#[derive(Clone)]
+struct RememberedPool {
+    value: Value,
+    time: SampleTime,
+    source: Source,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct PoolStatus {
+    source: Source,
+    cached: bool,
+    stale: bool,
+}
+
+#[derive(Default)]
+pub struct MergedCache {
+    files: std::collections::HashMap<String, MergedFile>,
+    override_path: Option<String>,
+    remembered: [Option<RememberedPool>; POOLS.len()],
+    status: [Option<PoolStatus>; POOLS.len()],
+}
+
+impl MergedCache {
+    fn read(
+        &mut self,
+        path: &str,
+        monotonic: &impl Fn() -> f64,
+        fs: &dyn QuotaFs,
+    ) -> Option<MergedDoc> {
+        if let Some(entry) = self.files.get(path) {
+            if monotonic() - entry.checked < CACHE_TTL_SECONDS {
+                return entry.doc.clone();
+            }
+        }
+        let mtime = fs.stat_mtime(path);
+        if let Some(entry) = self.files.get_mut(path) {
+            if entry.doc.is_some() && mtime.is_some() && mtime == entry.mtime {
+                entry.checked = monotonic();
+                return entry.doc.clone();
+            }
+        }
+        // Doc lai sau loi du mtime chua doi.
+        let value = mtime
+            .and_then(|_| fs.read_text(path))
+            .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok());
+        let checked = monotonic();
+        let doc = value.and_then(|value| {
+            let obj = value.as_object()?;
+            let saved_at = obj
+                .get("saved_at")
+                .and_then(|v| _parse_dt(v).ok().flatten());
+            let claude = obj.get("claude").filter(|section| section_ok(section));
+            let quota = obj.get("quota").filter(|section| section_ok(section));
+            let pools = std::array::from_fn(|i| {
+                let (id, name) = POOLS[i];
+                let pool = if id == "claude" {
+                    _claude_pool(claude?)
+                } else {
+                    let section = quota?;
+                    let raw = section["data"]["pools"]
+                        .as_array()?
+                        .iter()
+                        .find(|pool| meta_pool_id_of(&pool["id"]) == Some(id))?;
+                    if !section_ok(raw) {
+                        return None;
+                    }
+                    _meta_pool(section, id, name)
+                };
+                pool["buckets"]
+                    .as_array()?
+                    .iter()
+                    .any(|bucket| bucket["left"].is_number())
+                    .then_some(pool)
+            });
+            Some(MergedDoc {
+                time: SampleTime {
+                    saved_at,
+                    first_seen: checked,
+                },
+                pools,
+            })
+        });
+        self.files.insert(
+            path.to_string(),
+            MergedFile {
+                checked,
+                mtime,
+                doc: doc.clone(),
+            },
+        );
+        doc
+    }
+}
+
+fn section_ok(section: &Value) -> bool {
+    section.is_object() && section["error"].is_null()
+}
+
+/// Nap quota TURZX va tra thong bao chi khi nguon/trang thai cua pool thay doi.
+pub fn load_merged(
+    override_path: Option<&str>,
+    now: &DateTime,
+    computer_name: Option<&str>,
+    root_env: Option<&str>,
+    cache: &mut MergedCache,
+    monotonic: impl Fn() -> f64,
+    fs: &dyn QuotaFs,
+) -> (Option<Value>, Vec<String>) {
+    let override_path = override_path.map(py_strip).filter(|p| !p.is_empty());
+    if cache.override_path.as_deref() != override_path {
+        cache.override_path = override_path.map(str::to_string);
+        cache.remembered.fill(None);
+        cache.status.fill(None);
+    }
+
+    let mut preferred = None;
+    let mut pc = None;
+    if let Some(path) = override_path {
+        preferred = cache
+            .read(path, &monotonic, fs)
+            .map(|doc| (Source::Override, doc));
+    } else {
+        let name = py_strip(computer_name.unwrap_or("")).to_lowercase();
+        for (index, root) in state_roots(root_env).iter().enumerate() {
+            let server_path = ntpath_join(&ntpath_join(root, "server"), STATE_FILENAME);
+            preferred = cache
+                .read(&server_path, &monotonic, fs)
+                .map(|doc| (Source::Server(index), doc));
+            if !name.is_empty() && name != "server" {
+                let pc_path = ntpath_join(&ntpath_join(root, &name), STATE_FILENAME);
+                pc = cache
+                    .read(&pc_path, &monotonic, fs)
+                    .map(|doc| (Source::Pc(index), doc));
+            }
+            if preferred.is_some() || pc.is_some() {
+                break;
+            }
+        }
+    }
+
+    let mono = monotonic();
+    let mut pools = Vec::new();
+    let mut logs = Vec::new();
+    let mut all_stale = true;
+    for (i, (_, name)) in POOLS.iter().enumerate() {
+        let candidate = |input: Option<&(Source, MergedDoc)>| {
+            let (source, doc) = input?;
+            let value = doc.pools[i].as_ref()?;
+            Some(RememberedPool {
+                value: value.clone(),
+                time: doc.time,
+                source: *source,
+            })
+        };
+        let primary = candidate(preferred.as_ref());
+        let current = match (primary, candidate(pc.as_ref())) {
+            (Some(server), Some(pc)) => match (server.time.age(now), pc.time.age(now)) {
+                (None, Some(_)) => Some(pc),
+                (Some(server_age), Some(pc_age))
+                    if server_age - pc_age > SOURCE_TOLERANCE_SECONDS =>
+                {
+                    Some(pc)
+                }
+                _ => Some(server),
+            },
+            (primary, pc) => primary.or(pc),
+        };
+
+        let remembered = &mut cache.remembered[i];
+        let cached = current.is_none();
+        if current.is_some() {
+            *remembered = current;
+        } else if remembered
+            .as_ref()
+            .is_some_and(|pool| pool.time.expired(now, mono))
+        {
+            *remembered = None;
+        }
+        let status = remembered.as_ref().map(|pool| {
+            let stale = pool.time.stale(now);
+            all_stale &= stale;
+            let mut value = pool.value.clone();
+            value["stale"] = Value::Bool(stale);
+            pools.push(value);
+            PoolStatus {
+                source: pool.source,
+                cached,
+                stale,
+            }
+        });
+        log_pool_change(name, cache.status[i], status, &mut logs);
+        cache.status[i] = status;
+    }
+
+    let block = (!pools.is_empty()).then(|| {
+        serde_json::json!({
+            "stale": all_stale,
+            "pools": pools,
+        })
+    });
+    (block, logs)
+}
+
+fn log_pool_change(
+    name: &str,
+    previous: Option<PoolStatus>,
+    current: Option<PoolStatus>,
+    logs: &mut Vec<String>,
+) {
+    if previous == current {
+        return;
+    }
+    let Some(status) = current else {
+        logs.push(format!("Quota AI {name} đã hết hạn lưu."));
+        return;
+    };
+    if previous.is_none_or(|old| old.source != status.source || old.cached != status.cached) {
+        let action = if status.cached {
+            "đang dùng số đã nhớ từ"
+        } else {
+            "đang lấy số từ"
+        };
+        logs.push(format!(
+            "Quota AI {name} {action} {}.",
+            status.source.label()
+        ));
+    }
+    if status.stale && previous.is_none_or(|old| !old.stale) {
+        logs.push(format!("Quota AI {name} đã chuyển sang số cũ."));
+    } else if !status.stale
+        && previous.is_some_and(|old| old.stale || (old.cached && !status.cached))
+    {
+        logs.push(format!("Quota AI {name} đã có lại số mới."));
+    }
+}
+
 fn fnum(x: f64) -> Value {
     match Number::from_f64(x) {
         Some(n) => Value::Number(n),

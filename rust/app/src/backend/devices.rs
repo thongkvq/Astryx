@@ -2114,6 +2114,13 @@ impl LiveSource for DeviceSource {
     fn quota_block(&self, override_path: Option<&str>, now: f64) -> Option<Value> {
         self.inner.quota_block(override_path, now)
     }
+    fn quota_block_with_logs(
+        &self,
+        override_path: Option<&str>,
+        now: f64,
+    ) -> (Option<Value>, Vec<String>) {
+        self.inner.quota_block_with_logs(override_path, now)
+    }
     fn d5_snapshot(&self) -> Value {
         match self.devices() {
             Some(d) => d.d5_snapshot(),

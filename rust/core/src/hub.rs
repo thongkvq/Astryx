@@ -5149,6 +5149,8 @@ fn datafeed_build(state: &mut Value, raw: &Value, now_arg: &Value) -> R<Value> {
         } else {
             Vec::new()
         };
+        let mut stale_pools = Vec::new();
+        let mut has_pool_stale = false;
         for pool in pools.iter() {
             let pm = match as_obj(pool) {
                 Some(m) => m,
@@ -5158,6 +5160,12 @@ fn datafeed_build(state: &mut Value, raw: &Value, now_arg: &Value) -> R<Value> {
             let pid = py_strip(&pid0).to_string();
             if pid.is_empty() {
                 continue;
+            }
+            if let Some(stale) = pm.get("stale").and_then(Value::as_bool) {
+                has_pool_stale = true;
+                if stale {
+                    stale_pools.push(Value::String(pid.clone()));
+                }
             }
             let name_raw = pm.get("name").cloned().unwrap_or(Value::Null);
             let pname = if truthy(&name_raw) { py_str(&name_raw) } else { pid.clone() };
@@ -5212,6 +5220,9 @@ fn datafeed_build(state: &mut Value, raw: &Value, now_arg: &Value) -> R<Value> {
                     },
                 );
             }
+        }
+        if has_pool_stale {
+            data.insert("quota_stale_pools".to_string(), Value::Array(stale_pools));
         }
     }
 
